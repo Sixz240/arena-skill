@@ -11391,7 +11391,7 @@ function ehAdminDesteCelular(cb){
   try {
     if(typeof db !== "undefined" && db){
       const dev = getDeviceId();
-      db.ref("nicksUnicos/"+nickSeguro(NICK_ADMIN)).set({ nick:NICK_ADMIN, deviceId:dev, t:Date.now() });
+      db.ref("nicksUnicos/"+nickSeguro(NICK_ADMIN)).transaction(function(a){ return { nick:NICK_ADMIN, deviceId:dev, t:(a&&a.t)||Date.now() }; });
     }
   } catch(e){}
   cb(true);
@@ -11724,7 +11724,7 @@ function salvarNick(){
   ref.transaction(function(atual){
     // Só cria a reserva se estiver vazia ou se já pertencer a este aparelho.
     if(atual && atual.deviceId && atual.deviceId!==dev && n!==NICK_ADMIN) return;
-    return {nick:n,deviceId:dev,t:Date.now()};
+    return {nick:n,deviceId:dev,t:(atual&&atual.deviceId===dev&&atual.t)||Date.now()};
   },undefined,false).then(function(tx){
     if(!tx || !tx.committed){
       if(btn){btn.disabled=false;btn.textContent="Salvar Nick →";}
@@ -28280,7 +28280,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     var c = ov.querySelector("#pf-corpo");
     if(aba === "meu"){
       var n = nick(), ins = minhasInsignias(), red = lerRedes();
-      var pinta = function(desde, online){ c.innerHTML = cabecalho(n, desde, online, ins) + '<div class="card"><h2>🏆 Troféus e insígnias</h2>' + blocoInsig(ins, true) + '</div><div class="card"><h2>🌐 Redes sociais</h2>' + blocoRedes(red, true) + '<button class="bt s" id="pf-ir-redes">✏️ Editar redes sociais</button></div>' + (n ? "" : '<p class="vazio">Crie um nick no menu para os outros jogadores verem o seu perfil.</p>'); ligar(c); };
+      var pinta = function(desde, online){ c.innerHTML = cabecalho(n, desde, online, ins) + '<div class="card" id="pf-dt"><h2>📅 Data de entrada</h2><p class="vazio" style="margin:0 0 6px">Se você entrou antes da data que aparece aí em cima, coloque o dia certo (só dá para colocar uma data mais antiga).</p><div class="campo"><input type="date" id="pf-data" min="2025-01-01" max="' + new Date(desde).toISOString().slice(0, 10) + '" value="' + new Date(desde).toISOString().slice(0, 10) + '"></div><button class="bt s" id="pf-data-ok">✏️ Corrigir data de entrada</button><div class="msg" id="pf-data-msg"></div></div>' + '<div class="card"><h2>🏆 Troféus e insígnias</h2>' + blocoInsig(ins, true) + '</div><div class="card"><h2>🌐 Redes sociais</h2>' + blocoRedes(red, true) + '<button class="bt s" id="pf-ir-redes">✏️ Editar redes sociais</button></div>' + (n ? "" : '<p class="vazio">Crie um nick no menu para os outros jogadores verem o seu perfil.</p>'); ligar(c); };
       pinta(Number(localStorage.getItem(KENT)) || Date.now(), false);
       buscarEntrada(n, function(t, online){ if(ov && aba === "meu") pinta(t, online); });
       publicar();
@@ -28310,7 +28310,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
           if(!pf && !tc && !un){ m2.textContent = "❌ Não achei nenhum jogador com o nick “" + alvo + "”."; res.innerHTML = ""; return; }
           m2.textContent = "";
           var ins = (pf && Array.isArray(pf.insig) ? pf.insig : []).filter(function(x){ return x && x.n; }).map(function(x){ return { n: String(x.n).slice(0, 60), q: Number(x.q) || 0 }; });
-          var desde = (un && Number(un.t)) || (pf && Number(pf.desde)) || Date.now();
+          var ds = [un && Number(un.t), pf && Number(pf.desde)].filter(function(x){ return x > 1577836800000 && x <= Date.now(); }), desde = ds.length ? Math.min.apply(null, ds) : Date.now();
           var red = {}; if(pf && pf.redes) REDES.forEach(function(rd){ var v = limpar(rd, pf.redes[rd.k]); if(v) red[rd.k] = v; });
           var antigos = "";
           if(!ins.length && tc){ try{ antigos = typeof badgesTodas === "function" ? badgesTodas(unpackTacas(tc, tc.copa || 0)) : ""; }catch(e){} }
@@ -28323,6 +28323,15 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     }
   }
   function ligar(root){
+    var dk = root.querySelector("#pf-data-ok");
+    if(dk) dk.onclick = function(){
+      var v = root.querySelector("#pf-data").value, m = root.querySelector("#pf-data-msg"); if(!v){ return; }
+      var p = v.split("-"), t = new Date(+p[0], +p[1] - 1, +p[2], 12).getTime(), atual = Number(localStorage.getItem(KENT)) || Date.now();
+      if(!(t > 1577836800000)){ m.textContent = "⚠️ Data inválida."; return; }
+      if(t >= atual){ m.textContent = "⚠️ Só dá para colocar uma data mais antiga que " + dataBR(atual) + "."; return; }
+      try{ localStorage.setItem(KENT, String(t)); }catch(e){}
+      publicar().then(function(){ if(ov && aba === "meu"){ render(); } });
+    };
     var b = root.querySelector("#pf-ir-redes"); if(b) b.onclick = function(){ aba = "redes"; render(); };
     root.querySelectorAll("[data-copiar]").forEach(function(x){ x.onclick = function(ev){ ev.preventDefault(); var v = x.getAttribute("data-copiar"); try{ navigator.clipboard.writeText(v); x.textContent = "Copiado!"; }catch(e){ prompt("Copie:", v); } }; });
   }
