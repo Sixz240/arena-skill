@@ -22352,6 +22352,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       var hum = time.filter(function (q) { return q.humano; }).sort(function (a, c) { return a.tronco.position.distanceTo(b.position) - c.tronco.position.distanceTo(b.position); })[0];
       var caca = perto === P;
       if (hum && hum !== P) caca = caca && P.tronco.position.distanceTo(b.position) < Math.min(2.5, hum.tronco.position.distanceTo(b.position) - 1);
+      if (J.gkSeg) caca = false; // goleiro com a bola na mão: ninguém vai em cima da bola
       if (caca) {
         var dirG = golAlvo.vsub(b.position); dirG.y = 0; dirG.normalize();
         var atras = b.position.vsub(dirG.scale(.55)); atras.y = 0;
@@ -22359,9 +22360,16 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
         alvo = dA > .7 ? atras : b.position.vadd(dirG.scale(1.2));
         var dGol = b.position.distanceTo(golAlvo);
         var dB = b.position.distanceTo(tb.position);
-        if (dB < 1.15 && P.cool <= 0 && dA >= 1.1 && rnd() < .06) { chutar(P, 13 + rnd() * 6, v3((rnd() - .5) * J.GW, 0, s * L / 2), rnd() < .25); P.cool = 1; }
+        // está atrás da bola em relação ao gol? (a bola fica entre ele e o gol)
+        var pb = b.position.vsub(tb.position); pb.y = 0; var pbl = pb.length() || 1, atrasOk = (pb.x * dirG.x + pb.z * dirG.z) / pbl > .25;
+        var canto = function () { return v3((rnd() < .5 ? -1 : 1) * J.GW * (.15 + rnd() * .2), 0, s * L / 2); };
+        // está na frente da bola (entre a bola e o gol): contorna por fora, sem empurrar a bola para trás
+        if (!atrasOk && dB < 2.6) { var lat = v3(dirG.z, 0, -dirG.x), ladoL = ((tb.position.x - b.position.x) * lat.x + (tb.position.z - b.position.z) * lat.z) >= 0 ? 1 : -1;
+          alvo = v3(b.position.x + lat.x * ladoL * 1.3 - dirG.x * .4, 0, b.position.z + lat.z * ladoL * 1.3 - dirG.z * .4); }
+        if (dB < 1.25 && P.cool <= 0 && dGol < L * .45 && atrasOk) { P.face = Math.atan2(golAlvo.x - tb.position.x, golAlvo.z - tb.position.z); chutar(P, 17 + rnd() * 5, canto(), rnd() < .12); P.cool = 1.2; }
+        else if (dB < 1.15 && P.cool <= 0 && dA >= 1.1 && dGol < L * .5 && rnd() < .03) { chutar(P, 13 + rnd() * 6, canto(), rnd() < .1); P.cool = 1; }
         if (dA < 1.1 && P.cool <= 0) {
-          if (dGol < L * .42) { chutar(P, 17 + rnd() * 5, v3((rnd() - .5) * J.GW * .8, 0, s * L / 2), rnd() < .3); P.cool = 1.2; }
+          if (dGol < L * .42) { P.face = Math.atan2(golAlvo.x - tb.position.x, golAlvo.z - tb.position.z); chutar(P, 17 + rnd() * 5, canto(), rnd() < .12); P.cool = 1.2; }
           else if (rnd() < .02) { var comp = time.filter(function (q) { return q !== P && (q.tronco.position.z - tb.position.z) * s > 1; })[0]; if (comp) { chutar(P, 11, comp.tronco.position.vadd(v3(0, 0, s * 1.5)), false); P.cool = 1; } }
         }
       } else {
@@ -22369,6 +22377,11 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
         var p = posBase(P.func, J.jog.filter(function (q) { return q.lado === P.lado && !q.gk; }).indexOf(P), J.jog.filter(function (q) { return q.lado === P.lado && !q.gk; }).map(function (q) { return q.func; }), P.lado);
         alvo = v3(clamp(p.x + b.position.x * .45, -W / 2 + 1, W / 2 - 1), 0, clamp(p.z + b.position.z * .35, -L / 2 + 2, L / 2 - 2));
         vmax = 4.5;
+        if (J.gkSeg) { // goleiro segurando: rivais recuam (longe dele), companheiros abrem para receber
+          var G = J.gkSeg.P, gp = G.tronco.position;
+          if (G.lado !== P.lado) { var af = v3(alvo.x - gp.x, 0, alvo.z - gp.z), afl = af.length(); if (afl < 6) { if (afl < .1) af = v3(0, 0, -(G.lado ? -1 : 1)); af.normalize(); alvo = v3(clamp(gp.x + af.x * 6, -W / 2 + 1, W / 2 - 1), 0, clamp(gp.z + af.z * 6, -L / 2 + 2, L / 2 - 2)); } }
+          else { alvo.z = clamp(p.z + s * 4, -L / 2 + 2, L / 2 - 2); }
+        }
       }
     }
     var d = alvo.vsub(v3(tb.position.x, 0, tb.position.z)), dl = d.length();
@@ -27995,7 +28008,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.122", DATA_V = "28/11/2026", KEY = "eaConfig";
+  var VERSAO = "2.123", DATA_V = "28/11/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
