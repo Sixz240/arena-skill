@@ -11620,7 +11620,7 @@ function socOuvir(){
         }
         return "";
       }
-      return '<div style="margin:0 0 .4rem"><b style="color:#ffdf00">'+fotoNickHTML(m.from,18)+(m.from||"?")+'</b>: '+(m.txt||"")+'</div>';
+      return '<div style="margin:0 0 .4rem"><b style="color:#ffdf00">'+fotoNickHTML(m.from,18)+String(m.from||"?").replace(/[<>&"']/g,"")+'</b>: '+String(m.txt||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")+'</div>';
     }).join("");
     box.scrollTop=box.scrollHeight;
   });
@@ -27995,7 +27995,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.121", DATA_V = "28/11/2026", KEY = "eaConfig";
+  var VERSAO = "2.122", DATA_V = "28/11/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -28250,11 +28250,17 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     "#pf-ov .redes{display:grid;gap:8px}#pf-ov .rede{display:flex;align-items:center;gap:10px;background:#0d1117;border:1px solid #30363d;border-radius:12px;padding:10px;color:#e6edf3;text-decoration:none;font-weight:800}#pf-ov .rede .ic{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:none}#pf-ov .rede small{display:block;font-weight:600;opacity:.75;word-break:break-all}" +
     "#pf-ov .campo{display:flex;align-items:center;gap:8px;margin:8px 0}#pf-ov .campo .ic{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex:none}#pf-ov .campo input{flex:1;min-width:0;padding:10px;border-radius:10px;border:1px solid #30363d;background:#0d1117;color:#fff;font:inherit;margin:0}" +
     "#pf-ov .bt{width:100%;margin:8px 0 0;padding:11px;border-radius:10px;border:0;background:#238636;color:#fff;font-weight:900;cursor:pointer}#pf-ov .bt.s{background:#21262d;border:1px solid #30363d}" +
+    "#pf-ov .tabs{flex-wrap:wrap}#pf-ov .tabs button{flex:1 1 30%;font-size:.82rem;padding:9px 6px}#pf-ov .bdg{display:inline-block;min-width:18px;padding:1px 5px;border-radius:99px;background:#f85149;color:#fff;font-size:.72rem;margin-left:3px}" +
+    "#pf-ov .conv{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 8px;padding:10px;border-radius:12px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;text-align:left;cursor:pointer}#pf-ov .conv b{display:block}#pf-ov .conv small{display:block;opacity:.7;font-size:.78rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}#pf-ov .conv .av{width:36px;height:36px;border-radius:50%;overflow:hidden;flex:none;display:flex;align-items:center;justify-content:center;background:#21262d}#pf-ov .conv .av img{width:100%;height:100%;object-fit:cover}#pf-ov .conv .bdg{margin-left:auto}" +
+    "#pf-ov .msgs{height:52vh;min-height:260px;overflow:auto;background:#0d1117;border:1px solid #30363d;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px}#pf-ov .bl{max-width:80%;padding:7px 10px;border-radius:12px;font-size:.9rem;line-height:1.35;word-wrap:break-word;white-space:pre-wrap}#pf-ov .bl.eu{align-self:flex-end;background:#1f6f3a}#pf-ov .bl.ele{align-self:flex-start;background:#21262d}#pf-ov .bl small{display:block;opacity:.6;font-size:.68rem;margin-top:2px;text-align:right}" +
+    "#pf-ov .envia{display:flex;gap:6px;margin-top:8px}#pf-ov .envia input{flex:1;min-width:0;padding:10px;border-radius:10px;border:1px solid #30363d;background:#0d1117;color:#fff;font:inherit;margin:0}#pf-ov .envia button{width:auto;margin:0;padding:10px 14px;border-radius:10px;border:0;background:#238636;color:#fff;font-weight:900;cursor:pointer}" +
+    "#pf-ov .chips{display:flex;gap:6px;flex-wrap:wrap}#pf-ov .chips button{width:auto;margin:0;padding:7px 10px;border-radius:99px;border:1px solid #30363d;background:#161b22;color:#e6edf3;font-weight:800;cursor:pointer;font-size:.82rem}" +
+    "#pf-ov #tela-amigos-card h2{display:none}#pf-ov #tela-amigos-card #btn-amigos-voltar{display:none}" +
     "#pf-ov .msg{font-size:.84rem;margin-top:8px;font-weight:700}#pf-ov .vazio{opacity:.7;font-size:.88rem}";
   document.head.appendChild(css);
 
   var ov = null, aba = "meu", msg = "", visto = null;
-  function fechar(){ if(ov){ ov.remove(); ov = null; } }
+  function fechar(){ devolverAmigos(); pararConversa(); if(ov){ ov.remove(); ov = null; } }
   function foto(n){ try{ if(typeof fotoNickHTML === "function"){ var h = fotoNickHTML(n, 72); if(/<img/i.test(h)) return h.replace(/style="[^"]*"/, ""); } }catch(e){} return "👤"; }
   function blocoRedes(red, editar){
     var lst = REDES.filter(function(r){ return red[r.k]; });
@@ -28273,11 +28279,14 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   }
   function render(){
     var h = '<div class="pw"><div class="ptop"><button class="px" id="pf-sair">← Menu</button><h1>👤 Perfil</h1><span style="width:70px"></span></div>' +
-      '<div class="tabs"><button data-aba="meu" class="' + (aba === "meu" ? "on" : "") + '">👤 Meu perfil</button><button data-aba="redes" class="' + (aba === "redes" ? "on" : "") + '">🌐 Redes sociais</button><button data-aba="ver" class="' + (aba === "ver" ? "on" : "") + '">🔎 Ver perfil</button></div><div id="pf-corpo"></div></div>';
+      '<div class="tabs"><button data-aba="meu" class="' + (aba === "meu" ? "on" : "") + '">👤 Meu perfil</button><button data-aba="redes" class="' + (aba === "redes" ? "on" : "") + '">🌐 Redes sociais</button><button data-aba="ver" class="' + (aba === "ver" ? "on" : "") + '">🔎 Ver perfil</button><button data-aba="amigos" class="' + (aba === "amigos" ? "on" : "") + '">👥 Amigos & Chat</button><button data-aba="dm" class="' + (aba === "dm" ? "on" : "") + '">💬 Mensagens' + (naoLidas ? ' <span class="bdg">' + naoLidas + '</span>' : '') + '</button></div><div id="pf-corpo"></div></div>';
+    devolverAmigos(); pararConversa();
     ov.innerHTML = h;
     ov.querySelector("#pf-sair").onclick = function(){ fechar(); try{ mostrar("menu"); }catch(e){} };
     ov.querySelectorAll("[data-aba]").forEach(function(b){ b.onclick = function(){ aba = b.getAttribute("data-aba"); msg = ""; render(); }; });
     var c = ov.querySelector("#pf-corpo");
+    if(aba === "amigos"){ telaAmigos(c); return; }
+    if(aba === "dm"){ telaDM(c); return; }
     if(aba === "meu"){
       var n = nick(), ins = minhasInsignias(), red = lerRedes();
       var pinta = function(desde, online){ c.innerHTML = cabecalho(n, desde, online, ins) + '<div class="card" id="pf-dt"><h2>📅 Data de entrada</h2><p class="vazio" style="margin:0 0 6px">Se você entrou antes da data que aparece aí em cima, coloque o dia certo (só dá para colocar uma data mais antiga).</p><div class="campo"><input type="date" id="pf-data" min="2025-01-01" max="' + new Date(desde).toISOString().slice(0, 10) + '" value="' + new Date(desde).toISOString().slice(0, 10) + '"></div><button class="bt s" id="pf-data-ok">✏️ Corrigir data de entrada</button><div class="msg" id="pf-data-msg"></div></div>' + '<div class="card"><h2>🏆 Troféus e insígnias</h2>' + blocoInsig(ins, true) + '</div><div class="card"><h2>🌐 Redes sociais</h2>' + blocoRedes(red, true) + '<button class="bt s" id="pf-ir-redes">✏️ Editar redes sociais</button></div>' + (n ? "" : '<p class="vazio">Crie um nick no menu para os outros jogadores verem o seu perfil.</p>'); ligar(c); };
@@ -28314,7 +28323,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
           var red = {}; if(pf && pf.redes) REDES.forEach(function(rd){ var v = limpar(rd, pf.redes[rd.k]); if(v) red[rd.k] = v; });
           var antigos = "";
           if(!ins.length && tc){ try{ antigos = typeof badgesTodas === "function" ? badgesTodas(unpackTacas(tc, tc.copa || 0)) : ""; }catch(e){} }
-          res.innerHTML = cabecalho(alvo, desde, !!un, ins) + '<div class="card"><h2>🏆 Troféus e insígnias</h2>' + (ins.length ? blocoInsig(ins, false) : (antigos ? '<div>' + antigos + '</div><p class="vazio">Esse jogador ainda não abriu o Perfil na versão nova, então só aparecem os troféus principais.</p>' : '<p class="vazio">Nenhum troféu publicado.</p>')) + '</div><div class="card"><h2>🌐 Redes sociais</h2>' + blocoRedes(red, false) + '</div>' + (pf && pf.versao ? '<p class="vazio">Última vez no Perfil com a versão v' + esc(pf.versao) + ' em ' + dataBR(pf.t) + '.</p>' : "");
+          res.innerHTML = cabecalho(alvo, desde, !!un, ins) + '<div class="card"><h2>🏆 Troféus e insígnias</h2>' + (ins.length ? blocoInsig(ins, false) : (antigos ? '<div>' + antigos + '</div><p class="vazio">Esse jogador ainda não abriu o Perfil na versão nova, então só aparecem os troféus principais.</p>' : '<p class="vazio">Nenhum troféu publicado.</p>')) + '</div><div class="card"><h2>🌐 Redes sociais</h2>' + blocoRedes(red, false) + '</div>' + (alvo.toLowerCase() !== nick().toLowerCase() ? '<button class="bt" data-dm="' + esc(alvo) + '">💬 Mandar mensagem privada</button>' : '') + (pf && pf.versao ? '<p class="vazio">Última vez no Perfil com a versão v' + esc(pf.versao) + ' em ' + dataBR(pf.t) + '.</p>' : "");
           ligar(res);
         }).catch(function(){ m2.textContent = "⚠️ Não deu para buscar agora. Tente de novo."; });
       };
@@ -28323,6 +28332,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     }
   }
   function ligar(root){
+    root.querySelectorAll("[data-dm]").forEach(function(x){ x.onclick = function(ev){ ev.preventDefault(); conversa = x.getAttribute("data-dm"); aba = "dm"; render(); }; });
     var dk = root.querySelector("#pf-data-ok");
     if(dk) dk.onclick = function(){
       var v = root.querySelector("#pf-data").value, m = root.querySelector("#pf-data-msg"); if(!v){ return; }
@@ -28335,13 +28345,100 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     var b = root.querySelector("#pf-ir-redes"); if(b) b.onclick = function(){ aba = "redes"; render(); };
     root.querySelectorAll("[data-copiar]").forEach(function(x){ x.onclick = function(ev){ ev.preventDefault(); var v = x.getAttribute("data-copiar"); try{ navigator.clipboard.writeText(v); x.textContent = "Copiado!"; }catch(e){ prompt("Copie:", v); } }; });
   }
+  // ---------- 👥 Amigos & Chat (a tela antiga, agora dentro do Perfil) ----------
+  var amigosCard = null, amigosLar = null;
+  function telaAmigos(c){
+    if(!nick()){ c.innerHTML = '<div class="card"><p class="vazio">Crie um nick para usar Amigos e Chat.</p><button class="bt" id="pf-nick">Criar nick</button></div>'; var bn = c.querySelector("#pf-nick"); if(bn) bn.onclick = function(){ fechar(); try{ abrirNick(); }catch(e){} }; return; }
+    var card = document.querySelector("#tela-amigos .card") || amigosCard;
+    if(!card){ c.innerHTML = '<p class="vazio">Amigos indisponível.</p>'; return; }
+    if(!amigosCard){ amigosCard = card; amigosLar = card.parentNode; }
+    card.id = "tela-amigos-card"; card.style.margin = "0";
+    c.appendChild(card);
+    try{ var mn = document.getElementById("amigos-meu-nick"); if(mn) mn.textContent = nick(); }catch(e){}
+    try{ if(typeof socOuvir === "function") socOuvir(); }catch(e){}
+  }
+  function devolverAmigos(){ if(amigosCard && amigosLar && amigosCard.parentNode !== amigosLar){ amigosLar.appendChild(amigosCard); } }
+
+  // ---------- 💬 Mensagens privadas ----------
+  var conversa = null, ouvConversa = null, naoLidas = 0, ouvLista = null, ultimaLista = {};
+  function k(n){ try{ return typeof socKey === "function" ? socKey(n) : chave(n); }catch(e){ return chave(n); } }
+  function par(a, b){ return [k(a), k(b)].sort().join("__"); }
+  function hora(t){ try{ var d = new Date(Number(t)); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + (new Date().toDateString() === d.toDateString() ? "" : " • " + dataBR(t).slice(0, 5)); }catch(e){ return ""; } }
+  function pararConversa(){ if(ouvConversa){ try{ ouvConversa.r.off("value", ouvConversa.f); }catch(e){} ouvConversa = null; } }
+  function avatar(n){ try{ if(typeof fotoNickHTML === "function"){ var h = fotoNickHTML(n, 36); if(/<img/i.test(h)) return h.replace(/style="[^"]*"/, ""); } }catch(e){} return "👤"; }
+  function enviarDM(para, txt){
+    var eu = nick(); txt = String(txt || "").trim().slice(0, 300);
+    if(!eu || !para || !txt || !temDb()) return;
+    var t = Date.now();
+    db.ref("social/dm/" + par(eu, para)).push({ from: eu, to: para, txt: txt, t: t });
+    db.ref("social/dmLista/" + k(eu) + "/" + k(para)).set({ nick: para, ult: txt.slice(0, 80), de: eu, t: t, novas: 0 });
+    db.ref("social/dmLista/" + k(para) + "/" + k(eu)).transaction(function(a){ return { nick: eu, ult: txt.slice(0, 80), de: eu, t: t, novas: ((a && Number(a.novas)) || 0) + 1 }; });
+  }
+  function telaDM(c){
+    var eu = nick();
+    if(!eu){ c.innerHTML = '<div class="card"><p class="vazio">Crie um nick para mandar mensagens privadas.</p></div>'; return; }
+    if(!temDb()){ c.innerHTML = '<div class="card"><p class="vazio">⚠️ Sem conexão com o servidor agora.</p></div>'; return; }
+    if(conversa){
+      var com = conversa;
+      c.innerHTML = '<div class="card"><div class="cab" style="margin-bottom:8px"><button class="px" id="pf-dm-volta">←</button><div class="foto" style="width:40px;height:40px;font-size:1.2rem">' + avatar(com) + '</div><div><b class="nk" style="font-size:1.05rem">' + esc(com) + '</b><small>🔒 Conversa privada: só vocês dois veem</small></div></div>' +
+        '<div class="msgs" id="pf-msgs"><p class="vazio">Carregando…</p></div><div class="envia"><input id="pf-dm-in" maxlength="300" placeholder="Escreve uma mensagem pra ' + esc(com) + '…"><button id="pf-dm-env">Enviar</button></div>' +
+        '<div class="chips" style="margin-top:8px"><button data-ver="' + esc(com) + '">👤 Ver perfil</button></div></div>';
+      c.querySelector("#pf-dm-volta").onclick = function(){ conversa = null; render(); };
+      c.querySelector("[data-ver]").onclick = function(){ visto = com; aba = "ver"; conversa = null; render(); };
+      var inp = c.querySelector("#pf-dm-in"), env = function(){ var v = inp.value; if(!v.trim()) return; enviarDM(com, v); inp.value = ""; inp.focus(); };
+      c.querySelector("#pf-dm-env").onclick = env; inp.onkeydown = function(e){ if(e.key === "Enter") env(); };
+      var r = db.ref("social/dm/" + par(eu, com)).limitToLast(100);
+      var f = function(snap){
+        var v = (snap && snap.val && snap.val()) || {}, box = document.getElementById("pf-msgs"); if(!box) return;
+        var arr = Object.keys(v).map(function(x){ return v[x]; }).filter(function(m){ return m && m.txt; }).sort(function(a, b){ return (a.t || 0) - (b.t || 0); });
+        box.innerHTML = arr.length ? arr.map(function(m){ var meu = String(m.from || "").toLowerCase() === eu.toLowerCase(); return '<div class="bl ' + (meu ? "eu" : "ele") + '">' + esc(m.txt) + '<small>' + hora(m.t) + '</small></div>'; }).join("") : '<p class="vazio">Nenhuma mensagem ainda. Manda um oi! 👋</p>';
+        box.scrollTop = box.scrollHeight;
+        try{ db.ref("social/dmLista/" + k(eu) + "/" + k(com) + "/novas").set(0); }catch(e){}
+      };
+      ouvConversa = { r: r, f: f }; r.on("value", f);
+      return;
+    }
+    c.innerHTML = '<div class="card"><h2>💬 Mensagens privadas</h2><p class="vazio" style="margin-top:0">Conversa só entre você e a outra pessoa. Para começar, toque num amigo ou procure o nick em 🔎 Ver perfil.</p><div class="chips" id="pf-dm-amigos"></div></div><div class="card"><h2>Conversas</h2><div id="pf-dm-lista"><p class="vazio">Carregando…</p></div></div>';
+    db.ref("social/amigos/" + k(eu)).once("value").then(function(s){ var v = (s && s.val()) || {}, box = c.querySelector("#pf-dm-amigos"); if(!box) return; var ns = Object.keys(v).map(function(x){ return (v[x] && v[x].nick) || x; });
+      box.innerHTML = ns.length ? ns.map(function(n){ return '<button data-dm="' + esc(n) + '">💬 ' + esc(n) + '</button>'; }).join("") : '<span class="vazio">Você ainda não tem amigos. Adicione na aba 👥 Amigos & Chat.</span>'; ligar(box); }).catch(function(){});
+    pintarLista();
+  }
+  function pintarLista(){
+    var box = ov && ov.querySelector("#pf-dm-lista"); if(!box) return;
+    var v = ultimaLista || {}, arr = Object.keys(v).map(function(x){ return v[x]; }).filter(function(x){ return x && x.nick; }).sort(function(a, b){ return (b.t || 0) - (a.t || 0); });
+    box.innerHTML = arr.length ? arr.map(function(x){ return '<button class="conv" data-dm="' + esc(x.nick) + '"><span class="av">' + avatar(x.nick) + '</span><span><b>' + esc(x.nick) + '</b><small>' + (String(x.de || "").toLowerCase() === nick().toLowerCase() ? "Você: " : "") + esc(x.ult || "") + ' • ' + hora(x.t) + '</small></span>' + (Number(x.novas) > 0 ? '<span class="bdg">' + Number(x.novas) + '</span>' : '') + '</button>'; }).join("") : '<p class="vazio">Nenhuma conversa ainda.</p>';
+    ligar(box);
+  }
+  // fica ouvindo as conversas para mostrar quantas mensagens novas tem
+  var ouvNick = "";
+  function ouvirLista(){
+    var eu = nick(); if(!eu || !temDb() || ouvNick === eu) return;
+    if(ouvLista){ try{ ouvLista.r.off("value", ouvLista.f); }catch(e){} }
+    ouvNick = eu; var antes = null;
+    var r = db.ref("social/dmLista/" + k(eu)), f = function(snap){
+      ultimaLista = (snap && snap.val && snap.val()) || {};
+      var tot = 0, novo = null; Object.keys(ultimaLista).forEach(function(x){ var it = ultimaLista[x]; var n = Number(it && it.novas) || 0; tot += n; if(antes && n > ((antes[x] && Number(antes[x].novas)) || 0) && !(ov && aba === "dm" && conversa && k(conversa) === x)) novo = it; });
+      antes = JSON.parse(JSON.stringify(ultimaLista)); naoLidas = tot; badge();
+      if(ov && aba === "dm" && !conversa) pintarLista();
+      if(ov){ var tb = ov.querySelector('[data-aba="dm"]'); if(tb) tb.innerHTML = "💬 Mensagens" + (tot ? ' <span class="bdg">' + tot + '</span>' : ""); }
+      if(novo) toast("💬 " + novo.nick + ": " + String(novo.ult || "").slice(0, 50));
+    };
+    ouvLista = { r: r, f: f }; r.on("value", f);
+  }
+  function badge(){ var b = document.getElementById("btn-perfil"); if(!b) return; var h = b.querySelector("h3"); if(h) h.innerHTML = "👤 Perfil, Amigos e Chat" + (naoLidas ? ' <span style="display:inline-block;min-width:20px;padding:1px 6px;border-radius:99px;background:#f85149;color:#fff;font-size:.75rem;vertical-align:middle">💬 ' + naoLidas + '</span>' : ""); }
+  function toast(t){ var d = document.createElement("div"); d.textContent = t; d.style.cssText = "position:fixed;left:50%;top:14px;transform:translateX(-50%);max-width:92vw;background:#1f6feb;color:#fff;padding:10px 14px;border-radius:12px;font-weight:800;z-index:100002;box-shadow:0 6px 20px rgba(0,0,0,.4);cursor:pointer"; d.onclick = function(){ d.remove(); abrir("dm"); }; document.body.appendChild(d); setTimeout(function(){ d.remove(); }, 4000); }
+  setInterval(ouvirLista, 3000);
+  // quem chamar a tela antiga de Amigos vai para o Perfil
+  try{ if(typeof abrirAmigos === "function"){ window.abrirAmigos = abrirAmigos = function(){ if(!nick()){ try{ abrirNick(); }catch(e){} return; } abrir("amigos"); }; } }catch(e){}
+
   function abrir(qual){ fechar(); aba = qual || "meu"; ov = document.createElement("div"); ov.id = "pf-ov"; document.body.appendChild(ov); render(); }
   window.abrirPerfil = abrir;
   function botao(){
-    if(document.getElementById("btn-perfil")) return;
+    var velho = document.getElementById("btn-amigos"); if(velho) velho.style.setProperty("display", "none", "important");
+    if(document.getElementById("btn-perfil")){ badge(); return; }
     var ref = document.getElementById("btn-config") || document.getElementById("btn-sera"); if(!ref || !ref.parentNode) return;
     var b = document.createElement("button"); b.type = "button"; b.className = "menu-btn"; b.id = "btn-perfil"; b.style.borderColor = "#58a6ff";
-    b.innerHTML = '<h3>👤 Perfil e Redes Sociais</h3><p>Seus troféus, quando entrou no NWS 26, seu YouTube, Discord, Instagram e ver o perfil dos outros</p>';
+    b.innerHTML = '<h3>👤 Perfil, Amigos e Chat</h3><p>Seus troféus, redes sociais, amigos, chat online e mensagens privadas</p>';
     b.addEventListener("click", function(ev){ ev.preventDefault(); ev.stopPropagation(); abrir(); });
     ref.insertAdjacentElement("afterend", b);
   }
