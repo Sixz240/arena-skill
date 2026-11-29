@@ -28008,7 +28008,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.134", DATA_V = "29/11/2026", KEY = "eaConfig";
+  var VERSAO = "2.135", DATA_V = "29/11/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -29110,10 +29110,10 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 
 </script>
 <script id="futebol-mesa">
-// ===== Futebol de Mesa (bonecos chutadores nos cantos + goleiro deslizante) • 2:30 =====
+// ===== Futebol de Mesa • estilo arcade de mesa: 2 a 4 jogadores ao mesmo tempo, 10 vidas, 2:30 =====
 (function(){
-  var DUR = 150;
-  var box = null, st = null;
+  var DUR = 150, VIDAS = 10;
+  var box = null, st = null, actx = null;
   function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
   function times(){
     var l = [];
@@ -29125,7 +29125,22 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   function bandeira(t){ try{ return (typeof bandeiras !== "undefined" && bandeiras[t]) || "⚽"; }catch(e){ return "⚽"; } }
   function icone(t, s){ var im = imgDe(t); return im ? '<img src="' + im.src + '" style="width:' + s + 'px;height:' + s + 'px;object-fit:contain;vertical-align:middle">' : '<span style="font-size:' + Math.round(s * 0.8) + 'px;vertical-align:middle">' + bandeira(t) + '</span>'; }
   function forca(t){ try{ var v = Number(forcaDe(t)); if(v) return v; }catch(e){} return 75; }
-  function cor(t, def){ try{ var k = window.P3D_KITS && window.P3D_KITS[t]; if(k && k.cor) return k.cor; }catch(e){} return def; }
+  var CORES = ["#2f81f7", "#f85149", "#e3b341", "#a371f7"];
+
+  // ---------- sons (WebAudio, sem arquivos) ----------
+  function som(tipo){
+    try{
+      if(!actx){ var AC = window.AudioContext || window.webkitAudioContext; if(!AC) return; actx = new AC(); }
+      if(actx.state === "suspended") actx.resume();
+      var t0 = actx.currentTime, o = actx.createOscillator(), g = actx.createGain(); o.connect(g); g.connect(actx.destination);
+      var cfg = { chute:[520, 260, 0.09, "square", 0.08], bump:[880, 660, 0.07, "triangle", 0.07], parede:[300, 240, 0.04, "sine", 0.04],
+                  gol:[700, 180, 0.6, "sawtooth", 0.09], elim:[220, 70, 0.9, "sawtooth", 0.1], vit:[523, 1046, 0.7, "square", 0.08], vai:[440, 880, 0.25, "square", 0.07] }[tipo];
+      if(!cfg) return;
+      o.type = cfg[3]; o.frequency.setValueAtTime(cfg[0], t0); o.frequency.exponentialRampToValueAtTime(cfg[1], t0 + cfg[2]);
+      g.gain.setValueAtTime(cfg[4], t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + cfg[2]);
+      o.start(t0); o.stop(t0 + cfg[2] + 0.02);
+    }catch(e){}
+  }
 
   function abrirBox(){
     if(!box){
@@ -29137,196 +29152,243 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   }
   function fechar(){ parar(); if(box){ box.style.display = "none"; box.innerHTML = ""; } document.body.style.overflow = ""; }
 
-  // ---------- escolha dos times ----------
-  var escolha = { eu:null, adv:null, passo:1, filtro:"" };
+  // ---------- escolha ----------
+  var escolha = { n:2, eu:null, advs:[], passo:0, filtro:"" };
   function telaEscolha(){
     parar(); abrirBox();
-    var l = times(), f = escolha.filtro.toLowerCase();
-    var lista = l.filter(function(t){ return !f || t.toLowerCase().indexOf(f) >= 0; });
-    var tit = escolha.passo === 1 ? "Escolha o SEU time" : "Escolha o ADVERSÁRIO";
     var h = '<div style="max-width:520px;margin:0 auto;padding:14px 14px 90px">' +
       '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><button type="button" data-m="voltar" style="width:auto;padding:.45rem .8rem;margin:0" class="sec">←</button><h2 style="margin:0;color:#ffd23f;font-size:1.25rem">🎮 Futebol de Mesa</h2></div>' +
-      '<p style="margin:.2rem 0 .6rem;opacity:.85;font-size:.85rem">Mesa de botão com bonecos chutadores nos cantos e um goleiro deslizante em cada gol • partida de 2:30 • todos os times liberados nas categorias da Batalha Livre e as seleções.</p>' +
-      (escolha.eu ? '<div style="margin:.3rem 0;font-size:.9rem">Seu time: ' + icone(escolha.eu, 22) + ' <b>' + esc(escolha.eu) + '</b></div>' : '') +
-      '<h3 style="margin:.6rem 0 .4rem;font-size:1rem">' + tit + '</h3>' +
-      '<input id="mesa-busca" type="search" placeholder="Buscar time ou país..." value="' + esc(escolha.filtro) + '" style="width:100%;padding:.6rem;border-radius:10px;border:1px solid #30363d;background:#161b22;color:#e6edf3;font-size:.95rem;margin-bottom:.5rem">' +
-      (escolha.passo === 2 ? '<button type="button" data-m="aleatorio" style="margin:0 0 .5rem">🎲 Adversário aleatório</button>' : '') +
-      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px">';
-    lista.forEach(function(t){
-      if(escolha.passo === 2 && t === escolha.eu) return;
-      h += '<button type="button" data-t="' + esc(t) + '" style="display:flex;align-items:center;gap:6px;justify-content:flex-start;text-align:left;padding:.45rem .5rem;margin:0;background:#161b22;border:1px solid #30363d;border-radius:10px;color:#e6edf3;font-weight:700;font-size:.82rem">' + icone(t, 26) + '<span style="overflow:hidden;text-overflow:ellipsis">' + esc(t) + '</span></button>';
-    });
-    h += '</div>' + (lista.length ? '' : '<p style="opacity:.7">Nenhum time encontrado.</p>') + '</div>';
-    box.innerHTML = h;
-    var bu = document.getElementById("mesa-busca");
-    if(bu){ bu.oninput = function(){ escolha.filtro = bu.value; var pos = bu.selectionStart; telaEscolha(); var b2 = document.getElementById("mesa-busca"); if(b2){ b2.focus(); try{ b2.setSelectionRange(pos, pos); }catch(e){} } }; }
+      '<p style="margin:.2rem 0 .6rem;opacity:.85;font-size:.85rem">Arcade de mesa: todo mundo joga ao mesmo tempo, cada um defende o seu gol. Cada time começa com <b>10 vidas</b> e perde 1 quando a bola entra no seu gol. Zerou, está fora. Ganha quem sobrar, ou quem tiver mais vidas quando acabar os <b>2:30</b>.</p>';
+    if(escolha.passo === 0){
+      h += '<h3 style="margin:.6rem 0 .4rem;font-size:1rem">Quantos jogadores na mesa?</h3><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">' +
+        [2, 3, 4].map(function(n){ return '<button type="button" data-n="' + n + '" style="margin:0;padding:1rem 0;font-size:1.2rem;font-weight:900">' + n + '<br><small style="font-size:.7rem;font-weight:600">você + ' + (n - 1) + ' CPU' + (n > 2 ? 's' : '') + '</small></button>'; }).join("") + '</div>';
+      box.innerHTML = h + '</div>';
+    } else {
+      var l = times(), f = escolha.filtro.toLowerCase(), usados = [escolha.eu].concat(escolha.advs);
+      var lista = l.filter(function(t){ return (!f || t.toLowerCase().indexOf(f) >= 0) && usados.indexOf(t) < 0; });
+      var tit = escolha.passo === 1 ? "Escolha o SEU time" : "Escolha o adversário " + (escolha.advs.length + 1) + " de " + (escolha.n - 1);
+      h += '<div style="margin:.2rem 0;font-size:.85rem;opacity:.9">Mesa de ' + escolha.n + ' jogadores' + (escolha.eu ? ' • você: ' + icone(escolha.eu, 20) + ' <b>' + esc(escolha.eu) + '</b>' : '') + escolha.advs.map(function(a){ return ' • ' + icone(a, 18) + ' ' + esc(a); }).join("") + '</div>' +
+        '<h3 style="margin:.6rem 0 .4rem;font-size:1rem">' + tit + '</h3>' +
+        '<input id="mesa-busca" type="search" placeholder="Buscar time ou país..." value="' + esc(escolha.filtro) + '" style="width:100%;padding:.6rem;border-radius:10px;border:1px solid #30363d;background:#161b22;color:#e6edf3;font-size:.95rem;margin-bottom:.5rem">' +
+        (escolha.passo === 2 ? '<button type="button" data-m="aleatorio" style="margin:0 0 .5rem">🎲 Completar com adversários aleatórios</button>' : '') +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px">' +
+        lista.map(function(t){ return '<button type="button" data-t="' + esc(t) + '" style="display:flex;align-items:center;gap:6px;justify-content:flex-start;text-align:left;padding:.45rem .5rem;margin:0;background:#161b22;border:1px solid #30363d;border-radius:10px;color:#e6edf3;font-weight:700;font-size:.82rem">' + icone(t, 26) + '<span style="overflow:hidden;text-overflow:ellipsis">' + esc(t) + '</span></button>'; }).join("") +
+        '</div>' + (lista.length ? '' : '<p style="opacity:.7">Nenhum time encontrado.</p>') + '</div>';
+      box.innerHTML = h;
+      var bu = document.getElementById("mesa-busca");
+      if(bu){ bu.oninput = function(){ escolha.filtro = bu.value; var pos = bu.selectionStart; telaEscolha(); var b2 = document.getElementById("mesa-busca"); if(b2){ b2.focus(); try{ b2.setSelectionRange(pos, pos); }catch(e){} } }; }
+    }
+    box.onpointerdown = null; box.onpointerup = null; box.onpointercancel = null; box.onpointerleave = null;
     box.onclick = function(ev){
       var b = ev.target.closest("button"); if(!b) return;
-      if(b.getAttribute("data-m") === "voltar"){ if(escolha.passo === 2){ escolha.passo = 1; escolha.filtro = ""; telaEscolha(); } else { fechar(); try{ voltarMenu(); }catch(e){} } return; }
-      if(b.getAttribute("data-m") === "aleatorio"){ var op = times().filter(function(t){ return t !== escolha.eu; }); escolha.adv = op[Math.floor(Math.random() * op.length)]; jogo(); return; }
+      if(b.getAttribute("data-m") === "voltar"){
+        if(escolha.passo === 2 && escolha.advs.length){ escolha.advs.pop(); }
+        else if(escolha.passo === 2){ escolha.passo = 1; escolha.eu = null; }
+        else if(escolha.passo === 1){ escolha.passo = 0; }
+        else { fechar(); try{ voltarMenu(); }catch(e){} return; }
+        escolha.filtro = ""; telaEscolha(); return;
+      }
+      if(b.getAttribute("data-n")){ escolha.n = Number(b.getAttribute("data-n")); escolha.passo = 1; escolha.eu = null; escolha.advs = []; escolha.filtro = ""; telaEscolha(); return; }
+      if(b.getAttribute("data-m") === "aleatorio"){
+        var op = times().filter(function(t){ return t !== escolha.eu && escolha.advs.indexOf(t) < 0; });
+        while(escolha.advs.length < escolha.n - 1 && op.length){ escolha.advs.push(op.splice(Math.floor(Math.random() * op.length), 1)[0]); }
+        jogo(); return;
+      }
       var t = b.getAttribute("data-t"); if(!t) return;
       if(escolha.passo === 1){ escolha.eu = t; escolha.passo = 2; escolha.filtro = ""; telaEscolha(); }
-      else { escolha.adv = t; jogo(); }
+      else { escolha.advs.push(t); escolha.filtro = ""; if(escolha.advs.length >= escolha.n - 1) jogo(); else telaEscolha(); }
     };
   }
 
   // ---------- partida ----------
   function parar(){ if(st){ st.fim = true; if(st.raf) cancelAnimationFrame(st.raf); window.removeEventListener("keydown", st.kd); window.removeEventListener("keyup", st.ku); window.removeEventListener("resize", st.rs); } st = null; }
+  // lados: b = baixo (você), t = cima, l = esquerda, r = direita
+  var LADOS = { 2:["b", "t"], 3:["b", "t", "l"], 4:["b", "r", "t", "l"] };
+  var CANTOS = { 2:{ b:["BL", "BR"], t:["TL", "TR"] }, 3:{ b:["BL", "BR"], t:["TR"], l:["TL"] }, 4:{ b:["BR"], r:["TR"], t:["TL"], l:["BL"] } };
   function jogo(){
     parar(); abrirBox();
-    var eu = escolha.eu, adv = escolha.adv;
+    var nomes = [escolha.eu].concat(escolha.advs), N = nomes.length;
+    var T = nomes.map(function(n, i){ return { nome:n, lado:LADOS[N][i], vidas:VIDAS, vivo:true, cor:CORES[i], cpu:i > 0, f:forca(n), pisca:0 }; });
+    var eu = T[0], umChute = CANTOS[N].b.length === 1;
+    function chips(){ return T.map(function(t){ return '<div style="display:flex;align-items:center;gap:4px;min-width:0;background:#161b22;border:2px solid ' + (t.vivo ? t.cor : '#30363d') + ';border-radius:10px;padding:3px 6px;opacity:' + (t.vivo ? 1 : .45) + '">' + icone(t.nome, 20) + '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.72rem;font-weight:800;flex:1">' + esc(t.nome) + (t === eu ? ' (você)' : '') + '</span><b style="font-size:.85rem;color:' + (t.vivo ? '#ff7b72' : '#8b949e') + '">' + (t.vivo ? '❤️' + t.vidas : '💀') + '</b></div>'; }).join(""); }
     box.innerHTML = '<div style="max-width:520px;margin:0 auto;padding:8px 10px;user-select:none;-webkit-user-select:none">' +
-      '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:#161b22;border:1px solid #30363d;border-radius:12px;padding:6px 10px;font-weight:800">' +
-        '<span style="display:flex;align-items:center;gap:5px;min-width:0;flex:1">' + icone(adv, 24) + '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85rem">' + esc(adv) + '</span></span>' +
-        '<span id="mesa-placar" style="font-size:1.3rem;padding:0 8px">0 x 0</span>' +
-        '<span style="display:flex;align-items:center;gap:5px;min-width:0;flex:1;justify-content:flex-end"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85rem">' + esc(eu) + '</span>' + icone(eu, 24) + '</span></div>' +
+      '<div id="mesa-chips" style="display:grid;grid-template-columns:' + (N > 2 ? '1fr 1fr' : '1fr 1fr') + ';gap:5px">' + chips() + '</div>' +
       '<div style="text-align:center;margin:4px 0;font-weight:900;color:#3fe07a" id="mesa-tempo">2:30</div>' +
-      '<div style="position:relative"><canvas id="mesa-cv" style="display:block;width:100%;border-radius:16px;touch-action:none;background:#3b2a1a"></canvas>' +
-        '<div id="mesa-msg" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;font-size:2.2rem;font-weight:900;color:#fff;text-shadow:0 3px 12px rgba(0,0,0,.9);text-align:center;padding:10px"></div></div>' +
-      '<div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;margin-top:8px">' +
-        '<button type="button" data-c="chE" style="margin:0;padding:.9rem 0;background:#e3b341;color:#1b1300;font-weight:900">⚽ ESQ</button>' +
+      '<div style="position:relative"><canvas id="mesa-cv" style="display:block;margin:0 auto;border-radius:18px;touch-action:none;background:#2a1d10"></canvas>' +
+        '<div id="mesa-msg" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;font-size:2rem;font-weight:900;color:#fff;text-shadow:0 3px 12px rgba(0,0,0,.9);text-align:center;padding:10px"></div></div>' +
+      '<div style="display:grid;grid-template-columns:' + (umChute ? '1fr 1fr 1.3fr' : '1fr 1fr 1fr 1fr') + ';gap:6px;margin-top:8px">' +
+        (umChute ? '' : '<button type="button" data-c="chE" style="margin:0;padding:.9rem 0;background:#e3b341;color:#1b1300;font-weight:900">⚽ ESQ</button>') +
         '<button type="button" data-c="esq" style="margin:0;padding:.9rem 0;font-size:1.3rem" class="sec">◀</button>' +
         '<button type="button" data-c="dir" style="margin:0;padding:.9rem 0;font-size:1.3rem" class="sec">▶</button>' +
-        '<button type="button" data-c="chD" style="margin:0;padding:.9rem 0;background:#e3b341;color:#1b1300;font-weight:900">DIR ⚽</button></div>' +
-      '<p style="font-size:.75rem;opacity:.75;margin:.4rem 0;text-align:center">◀ ▶ (ou arrastar embaixo) movem o goleiro • ⚽ ESQ e DIR ⚽ chutam com o boneco de cada canto quando a bola está perto • a perna fica girando: chute na hora certa! (teclado: ← → , A , D)</p>' +
+        (umChute ? '<button type="button" data-c="chD" style="margin:0;padding:.9rem 0;background:#e3b341;color:#1b1300;font-weight:900">⚽ CHUTE</button>' : '<button type="button" data-c="chD" style="margin:0;padding:.9rem 0;background:#e3b341;color:#1b1300;font-weight:900">DIR ⚽</button>') + '</div>' +
+      '<p style="font-size:.75rem;opacity:.75;margin:.4rem 0;text-align:center">Você é o gol de baixo (' + icone(eu.nome, 14) + '). ◀ ▶ (ou arrastar embaixo) movem o goleiro • ⚽ chuta com o boneco do canto quando a bola entra no círculo amarelo • a perna fica girando: chute na hora certa! (teclado: ← → , A , D)</p>' +
       '<button type="button" data-c="sair" class="sec" style="margin-top:.2rem">← Sair</button></div>';
     var cv = document.getElementById("mesa-cv"), ctx = cv.getContext("2d");
-    var S = st = { fim:false, t:DUR, placar:{ eu:0, adv:0 }, pausa:0, parada:0, esq:false, dir:false, alvoX:null, msgAte:0 };
+    var S = st = { fim:false, t:DUR, pausa:0, parada:0, esq:false, dir:false, alvo:null, msgAte:0, acabou:false };
     var W, H, DPR = Math.min(2, window.devicePixelRatio || 1);
-    function medir(){ W = Math.min(cv.parentNode.clientWidth || 360, 500); H = Math.round(W * 1.42); if(H > window.innerHeight * 0.62){ H = Math.round(window.innerHeight * 0.62); W = Math.round(H / 1.42); cv.style.width = W + "px"; cv.style.margin = "0 auto"; } else cv.style.width = "100%"; cv.width = W * DPR; cv.height = H * DPR; cv.style.height = H + "px"; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); montar(); }
-    var C, GL, GR, segs, K, gk, ball, BR;
+    var C, G1, G2, segs, K, ball, BR, bumps;
+    function medir(){
+      var w = Math.min(cv.parentNode.clientWidth || 360, 500, Math.round(window.innerHeight * 0.58));
+      W = H = w; cv.width = W * DPR; cv.height = H * DPR; cv.style.width = W + "px"; cv.style.height = H + "px"; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); montar();
+    }
+    function ladoDe(l){ for(var i = 0; i < T.length; i++) if(T[i].lado === l) return T[i]; return null; }
+    function aberto(l){ var t = ladoDe(l); return !!(t && t.vivo); }
     function montar(){
-      var old = ball; C = W * 0.13; GL = W * 0.34; GR = W * 0.66; BR = W * 0.024;
-      var p = [[C,0,GL,0],[GR,0,W-C,0],[W-C,0,W,C],[W,C,W,H-C],[W,H-C,W-C,H],[W-C,H,GR,H],[GL,H,C,H],[C,H,0,H-C],[0,H-C,0,C],[0,C,C,0]];
-      segs = p.map(function(a){ return { x1:a[0], y1:a[1], x2:a[2], y2:a[3] }; });
-      // bumpers no meio das laterais (os discos coloridos)
-      segs.bump = [{ x:W * 0.035, y:H * 0.5, r:W * 0.05, c:"#e3b341" }, { x:W * 0.965, y:H * 0.5, r:W * 0.05, c:"#f85149" }];
-      var kr = W * 0.22, ko = W * 0.17;
-      K = [
-        { lado:"adv", x:ko, y:ko, ph:0, reach:kr, chute:0, cd:0 },
-        { lado:"adv", x:W - ko, y:ko, ph:2.1, reach:kr, chute:0, cd:0 },
-        { lado:"eu", x:ko, y:H - ko, ph:1.0, reach:kr, chute:0, cd:0, tecla:"chE" },
-        { lado:"eu", x:W - ko, y:H - ko, ph:3.0, reach:kr, chute:0, cd:0, tecla:"chD" }
+      var old = ball; C = W * 0.15; G1 = W * 0.32; G2 = W * 0.68; BR = W * 0.024;
+      // paredes: cada lado em 2 pedaços (o meio é o gol, que só fica aberto se o time daquele lado estiver vivo)
+      segs = [
+        { x1:C, y1:0, x2:G1, y2:0 }, { x1:G2, y1:0, x2:W - C, y2:0 }, { x1:G1, y1:0, x2:G2, y2:0, gol:"t" },
+        { x1:W - C, y1:0, x2:W, y2:C, canto:"TR" },
+        { x1:W, y1:C, x2:W, y2:G1 }, { x1:W, y1:G2, x2:W, y2:H - C }, { x1:W, y1:G1, x2:W, y2:G2, gol:"r" },
+        { x1:W, y1:H - C, x2:W - C, y2:H, canto:"BR" },
+        { x1:W - C, y1:H, x2:G2, y2:H }, { x1:G1, y1:H, x2:C, y2:H }, { x1:G2, y1:H, x2:G1, y2:H, gol:"b" },
+        { x1:C, y1:H, x2:0, y2:H - C, canto:"BL" },
+        { x1:0, y1:H - C, x2:0, y2:G2 }, { x1:0, y1:G1, x2:0, y2:C }, { x1:0, y1:G2, x2:0, y2:G1, gol:"l" },
+        { x1:0, y1:C, x2:C, y2:0, canto:"TL" }
       ];
-      var gw = W * 0.15;
-      gk = { adv:{ x:W / 2, y:H * 0.055, w:gw, v:0 }, eu:{ x:W / 2, y:H * 0.945, w:gw, v:0 } };
+      bumps = N === 2 ? [{ x:W * 0.03, y:H * 0.5, r:W * 0.05, c:"#e3b341" }, { x:W * 0.97, y:H * 0.5, r:W * 0.05, c:"#f85149" }] : [{ x:W * 0.5, y:H * 0.5, r:W * 0.045, c:"#e3b341" }];
+      var ko = W * 0.16, kr = W * 0.23, pos = { TL:[ko, ko], TR:[W - ko, ko], BL:[ko, H - ko], BR:[W - ko, H - ko] };
+      K = [];
+      T.forEach(function(t){ (CANTOS[N][t.lado] || []).forEach(function(c, j){ K.push({ time:t, canto:c, x:pos[c][0], y:pos[c][1], reach:kr, ph:Math.random() * 6, chute:0, cd:0, tecla:t === eu ? (CANTOS[N].b.length === 1 ? "chD" : (c === "BL" ? "chE" : "chD")) : null }); }); });
+      var gw = W * 0.12, off = W * 0.05;
+      T.forEach(function(t){ var p = t.gk = t.gk || { s:0.5, v:0 }; p.w = gw; p.off = off; });
       ball = old && old.W === W ? old : { x:W / 2, y:H / 2, vx:0, vy:0, W:W };
-      if(!old) saque(Math.random() < 0.5 ? 1 : -1);
+      if(!old) saque();
     }
-    function saque(dirY){ ball.x = W / 2; ball.y = H / 2; var a = (Math.random() - 0.5) * 1.2; ball.vx = Math.sin(a) * W * 0.55 * (Math.random() < 0.5 ? 1 : -1); ball.vy = dirY * Math.cos(a) * W * 0.35; S.parada = 0; }
-    function fEu(){ return forca(eu); } function fAdv(){ return forca(adv); }
-    function mira(k, now){
-      var gx = W / 2, gy = k.lado === "eu" ? 0 : H, base = Math.atan2(gy - k.y, gx - k.x);
-      return base + Math.sin(now * 2.4 + k.ph) * 0.75;
-    }
+    function gkSeg(t){ var p = t.gk, s = p.s * W, hw = p.w / 2; if(t.lado === "b") return { x1:s - hw, y1:H - p.off, x2:s + hw, y2:H - p.off }; if(t.lado === "t") return { x1:s - hw, y1:p.off, x2:s + hw, y2:p.off }; if(t.lado === "l") return { x1:p.off, y1:s - hw, x2:p.off, y2:s + hw }; return { x1:W - p.off, y1:s - hw, x2:W - p.off, y2:s + hw }; }
+    function saque(){ ball.x = W / 2; ball.y = H / 2; var a = Math.random() * Math.PI * 2; ball.vx = Math.cos(a) * W * 0.5; ball.vy = Math.sin(a) * W * 0.5; S.parada = 0; }
+    function centroGol(l){ return l === "b" ? [W / 2, H] : l === "t" ? [W / 2, 0] : l === "l" ? [0, H / 2] : [W, H / 2]; }
+    function mira(k, now){ var base = Math.atan2(H / 2 - k.y, W / 2 - k.x); return base + Math.sin(now * 2.4 + k.ph) * 0.85; }
     function chutar(k, now, ang){
-      if(k.cd > now) return false;
+      if(!k.time.vivo || k.cd > now) return false;
       k.cd = now + 0.35; k.chute = now + 0.18;
       var dx = ball.x - k.x, dy = ball.y - k.y, d = Math.hypot(dx, dy);
       if(d > k.reach + BR) return false;
-      var a = ang == null ? mira(k, now) : ang, f = k.lado === "eu" ? fEu() : fAdv();
-      var pw = W * (1.25 + (f - 75) * 0.012) * (1.25 - 0.45 * d / k.reach);
-      ball.vx = Math.cos(a) * pw; ball.vy = Math.sin(a) * pw; S.parada = 0;
+      var a = ang == null ? mira(k, now) : ang, f = k.time.f;
+      var pw = W * (1.3 + (f - 75) * 0.012) * (1.25 - 0.45 * d / k.reach);
+      ball.vx = Math.cos(a) * pw; ball.vy = Math.sin(a) * pw; S.parada = 0; som("chute");
       return true;
     }
     function colSeg(s, rest){
       var ex = s.x2 - s.x1, ey = s.y2 - s.y1, L2 = ex * ex + ey * ey, t = Math.max(0, Math.min(1, ((ball.x - s.x1) * ex + (ball.y - s.y1) * ey) / L2));
       var px = s.x1 + ex * t, py = s.y1 + ey * t, dx = ball.x - px, dy = ball.y - py, d = Math.hypot(dx, dy);
-      if(d < BR && d > 0.0001){ var nx = dx / d, ny = dy / d; ball.x = px + nx * BR; ball.y = py + ny * BR; var vn = ball.vx * nx + ball.vy * ny; if(vn < 0){ ball.vx -= (1 + rest) * vn * nx; ball.vy -= (1 + rest) * vn * ny; } return true; }
-      return false;
+      if(d < BR && d > 0.0001){ var nx = dx / d, ny = dy / d; ball.x = px + nx * BR; ball.y = py + ny * BR; var vn = ball.vx * nx + ball.vy * ny; if(vn < 0){ ball.vx -= (1 + rest) * vn * nx; ball.vy -= (1 + rest) * vn * ny; return Math.abs(vn); } }
+      return 0;
     }
     function colCirc(cx, cy, r, rest, kick){
       var dx = ball.x - cx, dy = ball.y - cy, d = Math.hypot(dx, dy), m = r + BR;
       if(d < m && d > 0.0001){ var nx = dx / d, ny = dy / d; ball.x = cx + nx * m; ball.y = cy + ny * m; var vn = ball.vx * nx + ball.vy * ny; if(vn < 0){ ball.vx -= (1 + rest) * vn * nx; ball.vy -= (1 + rest) * vn * ny; } if(kick){ ball.vx += nx * kick; ball.vy += ny * kick; } return true; }
       return false;
     }
-    function gol(quem){
-      S.placar[quem]++; document.getElementById("mesa-placar").textContent = S.placar.adv + " x " + S.placar.eu;
-      msg(quem === "eu" ? "GOOOL!<br><span style='font-size:.5em'>" + esc(eu) + "</span>" : "GOL DO<br><span style='font-size:.6em'>" + esc(adv) + "</span>", 1.6);
-      S.pausa = 1.6; ball.vx = ball.vy = 0; ball.x = W / 2; ball.y = H / 2; S.proxSaque = quem === "eu" ? 1 : -1;
-    }
     function msg(h, seg){ var m = document.getElementById("mesa-msg"); if(m){ m.innerHTML = h; S.msgAte = performance.now() / 1000 + seg; } }
-    var ia = { reage:0 };
+    function atualizaChips(){ var c = document.getElementById("mesa-chips"); if(c) c.innerHTML = chips(); }
+    function sofreu(t){
+      t.vidas = Math.max(0, t.vidas - 1); t.pisca = performance.now() / 1000 + 1.2; S.pausa = 1.3; ball.vx = ball.vy = 0; ball.x = W / 2; ball.y = H / 2;
+      if(t.vidas <= 0){ t.vivo = false; som("elim"); msg("💀 " + esc(t.nome) + "<br><span style='font-size:.5em'>" + (t === eu ? "você foi eliminado" : "eliminado!") + "</span>", 1.4); }
+      else { som("gol"); msg((t === eu ? "GOL NO SEU GOL!" : "GOOOL!") + "<br><span style='font-size:.5em'>" + esc(t.nome) + " perdeu 1 vida • ❤️" + t.vidas + "</span>", 1.3); }
+      atualizaChips();
+      var vivos = T.filter(function(x){ return x.vivo; });
+      if(!eu.vivo || vivos.length <= 1) setTimeout(terminar, 1300);
+    }
     function passo(dt, now){
-      // goleiros
-      var g = gk.eu, vmax = W * 1.1, lim1 = GL + g.w / 2 - W * 0.04, lim2 = GR - g.w / 2 + W * 0.04;
-      var vx = 0; if(S.esq) vx -= vmax; if(S.dir) vx += vmax;
-      if(S.alvoX != null && !S.esq && !S.dir){ var dd = S.alvoX - g.x; vx = Math.max(-vmax, Math.min(vmax, dd * 10)); }
-      g.v = vx; g.x = Math.max(lim1, Math.min(lim2, g.x + vx * dt));
-      var a = gk.adv, va = W * (0.55 + (fAdv() - 70) * 0.012), alvo = ball.vy < 0 ? ball.x + ball.vx * Math.max(0, (ball.y - a.y) / Math.max(1, -ball.vy)) * 0.6 : W / 2 + (ball.x - W / 2) * 0.5;
-      alvo = Math.max(lim1, Math.min(lim2, alvo)); var da = alvo - a.x; a.v = Math.max(-va, Math.min(va, da * 6)); a.x += a.v * dt;
-      if(S.pausa > 0){ S.pausa -= dt; if(S.pausa <= 0) saque(S.proxSaque || 1); return; }
-      // bola
+      // seu goleiro
+      var g = eu.gk, vmax = 1.15, lim1 = (G1 + g.w / 2 - W * 0.05) / W, lim2 = (G2 - g.w / 2 + W * 0.05) / W, vx = 0;
+      if(S.esq) vx -= vmax; if(S.dir) vx += vmax;
+      if(S.alvo != null && !S.esq && !S.dir){ vx = Math.max(-vmax, Math.min(vmax, (S.alvo - g.s) * 10)); }
+      g.v = vx * W; g.s = Math.max(lim1, Math.min(lim2, g.s + vx * dt));
+      // goleiros da CPU
+      T.forEach(function(t){
+        if(!t.cpu || !t.vivo) return; var p = t.gk, vel = 0.3 + (t.f - 70) * 0.008, alvo; if(p.erro == null || Math.random() < dt * 1.5) p.erro = (Math.random() - 0.5) * 0.16;
+        var b = (t.lado === "t" || t.lado === "b") ? ball.x / W : ball.y / H;
+        var vem = t.lado === "t" ? ball.vy < 0 : t.lado === "b" ? ball.vy > 0 : t.lado === "l" ? ball.vx < 0 : ball.vx > 0;
+        alvo = (vem ? b : 0.5 + (b - 0.5) * 0.5) + p.erro; alvo = Math.max(lim1, Math.min(lim2, alvo));
+        var v = Math.max(-vel, Math.min(vel, (alvo - p.s) * 6)); p.v = v * W; p.s += v * dt;
+      });
+      if(S.pausa > 0){ S.pausa -= dt; if(S.pausa <= 0 && !S.acabou){ saque(); som("vai"); } return; }
       var sub = 4, h = dt / sub;
       for(var i = 0; i < sub; i++){
-        // mesa inclinada: a bola desce para o lado onde está e escorrega para os cantos (onde ficam os bonecos)
-        var dyc = ball.y - H / 2, fundo = Math.abs(dyc) > H * 0.22;
-        ball.vy += (dyc > 0 ? 1 : -1) * W * 0.42 * h;
-        if(fundo){ ball.vx += (ball.x > W / 2 ? 1 : -1) * W * 0.5 * h; }
+        // mesa inclinada para fora: a bola escorrega para as bordas e para os cantos (onde ficam os bonecos)
+        var dx = ball.x - W / 2, dy = ball.y - H / 2, dc = Math.hypot(dx, dy) || 1;
+        if(dc > W * 0.04){ ball.vx += dx / dc * W * 0.45 * h; ball.vy += dy / dc * W * 0.45 * h; }
         ball.x += ball.vx * h; ball.y += ball.vy * h;
         var atr = Math.pow(0.55, h); ball.vx *= atr; ball.vy *= atr;
-        if(ball.y < -BR && ball.x > GL && ball.x < GR){ gol("eu"); return; }
-        if(ball.y > H + BR && ball.x > GL && ball.x < GR){ gol("adv"); return; }
-        for(var j = 0; j < segs.length; j++) colSeg(segs[j], 0.82);
-        // traves
-        [[GL,0],[GR,0],[GL,H],[GR,H]].forEach(function(p){ colCirc(p[0], p[1], 2, 0.7); });
-        segs.bump.forEach(function(b){ if(colCirc(b.x, b.y, b.r, 0.9, W * 0.25)) b.hit = now; });
+        // gols
+        var gl = null;
+        if(ball.y > H + BR && ball.x > G1 && ball.x < G2) gl = "b"; else if(ball.y < -BR && ball.x > G1 && ball.x < G2) gl = "t";
+        else if(ball.x < -BR && ball.y > G1 && ball.y < G2) gl = "l"; else if(ball.x > W + BR && ball.y > G1 && ball.y < G2) gl = "r";
+        if(gl){ var tt = ladoDe(gl); if(tt && tt.vivo){ sofreu(tt); return; } saque(); return; }
+        for(var j = 0; j < segs.length; j++){ var s = segs[j]; if(s.gol && aberto(s.gol)) continue; var hit = colSeg(s, 0.82); if(hit > W * 0.3){ s.luz = now; som("parede"); } }
+        [[G1,0],[G2,0],[G1,H],[G2,H],[0,G1],[0,G2],[W,G1],[W,G2]].forEach(function(p){ colCirc(p[0], p[1], 2, 0.7); });
+        bumps.forEach(function(b){ if(colCirc(b.x, b.y, b.r, 0.9, W * 0.25)){ b.hit = now; som("bump"); } });
         K.forEach(function(k){ colCirc(k.x, k.y, W * 0.042, 0.6); });
-        ["eu", "adv"].forEach(function(l){ var p = gk[l]; var s = { x1:p.x - p.w / 2, y1:p.y, x2:p.x + p.w / 2, y2:p.y }; if(colSeg({ x1:s.x1, y1:s.y1, x2:s.x2, y2:s.y2 }, 0.75)){ ball.vx += p.v * 0.35; } });
-        // fora da mesa por erro numérico
-        if(ball.x < -20 || ball.x > W + 20 || ball.y < -40 || ball.y > H + 40){ saque(1); }
+        T.forEach(function(t){ if(!t.vivo) return; var s = gkSeg(t); if(colSeg(s, 0.75)){ if(t.lado === "t" || t.lado === "b") ball.vx += t.gk.v * 0.35; else ball.vy += t.gk.v * 0.35; } });
+        if(ball.x < -30 || ball.x > W + 30 || ball.y < -30 || ball.y > H + 30) saque();
       }
-      // bola parada: a mesa dá uma balançada
       var vel = Math.hypot(ball.vx, ball.vy);
-      if(vel < W * 0.05){ S.parada += dt; if(S.parada > 1.6){ var ang = Math.random() * Math.PI * 2; ball.vx += Math.cos(ang) * W * 0.45; ball.vy += Math.sin(ang) * W * 0.45; S.parada = 0; msg("<span style='font-size:.55em'>🫨 balançou a mesa</span>", 0.7); } } else S.parada = 0;
-      // CPU chuta
+      if(vel < W * 0.05){ S.parada += dt; if(S.parada > 1.6){ var ang = Math.random() * Math.PI * 2; ball.vx += Math.cos(ang) * W * 0.5; ball.vy += Math.sin(ang) * W * 0.5; S.parada = 0; msg("<span style='font-size:.55em'>🫨 balançou a mesa</span>", 0.7); } } else S.parada = 0;
+      // CPUs chutam (mira num gol adversário vivo)
       K.forEach(function(k){
-        if(k.lado !== "adv") return;
+        var t = k.time; if(!t.cpu || !t.vivo) return;
         var d = Math.hypot(ball.x - k.x, ball.y - k.y);
         if(d < k.reach * 0.92){
-          if(!k.ia) k.ia = now + Math.max(0.12, 0.42 - (fAdv() - 70) * 0.012);
-          if(now >= k.ia){ var erro = (Math.random() - 0.5) * Math.max(0.12, 0.9 - (fAdv() - 70) * 0.03); var alvoX = W / 2 + (Math.random() - 0.5) * (GR - GL) * 0.8; chutar(k, now, Math.atan2(H - k.y, alvoX - k.x) + erro); k.ia = 0; }
+          if(!k.ia) k.ia = now + Math.max(0.12, 0.45 - (t.f - 70) * 0.012);
+          if(now >= k.ia){
+            var alvos = T.filter(function(x){ return x !== t && x.vivo; }); if(!alvos.length) return;
+            var a = alvos[Math.floor(Math.random() * alvos.length)], cg = centroGol(a.lado), sp = (G2 - G1) * 0.4 * (Math.random() - 0.5);
+            var ax = cg[0] + (a.lado === "b" || a.lado === "t" ? sp : 0), ay = cg[1] + (a.lado === "l" || a.lado === "r" ? sp : 0);
+            var erro = (Math.random() - 0.5) * Math.max(0.12, 0.9 - (t.f - 70) * 0.03);
+            chutar(k, now, Math.atan2(ay - k.y, ax - k.x) + erro); k.ia = 0;
+          }
         } else k.ia = 0;
       });
     }
     function desenhar(now){
       ctx.clearRect(0, 0, W, H);
-      // moldura de madeira + campo
-      ctx.save(); ctx.beginPath(); segs.forEach(function(s, i){ if(i === 0) ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); }); ctx.lineTo(GL, H); ctx.lineTo(C, H); ctx.closePath();
-      ctx.beginPath(); ctx.moveTo(C, 0); ctx.lineTo(W - C, 0); ctx.lineTo(W, C); ctx.lineTo(W, H - C); ctx.lineTo(W - C, H); ctx.lineTo(C, H); ctx.lineTo(0, H - C); ctx.lineTo(0, C); ctx.closePath(); ctx.clip();
+      ctx.save(); ctx.beginPath(); ctx.moveTo(C, 0); ctx.lineTo(W - C, 0); ctx.lineTo(W, C); ctx.lineTo(W, H - C); ctx.lineTo(W - C, H); ctx.lineTo(C, H); ctx.lineTo(0, H - C); ctx.lineTo(0, C); ctx.closePath(); ctx.clip();
       var n = 12; for(var i = 0; i < n; i++){ ctx.fillStyle = i % 2 ? "#2f9e44" : "#37b24d"; ctx.fillRect(0, i * H / n, W, H / n + 1); }
-      ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
+      ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(W / 2, H / 2, W * 0.14, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeRect(W * 0.25, -2, W * 0.5, H * 0.13); ctx.strokeRect(W * 0.25, H - H * 0.13, W * 0.5, H * 0.13 + 2);
+      if(N === 2){ ctx.beginPath(); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke(); }
+      T.forEach(function(t){
+        var a = t.lado, aw = W * 0.5, ah = W * 0.12;
+        ctx.strokeStyle = "rgba(255,255,255,.85)";
+        if(a === "b") ctx.strokeRect(W * 0.25, H - ah, aw, ah + 2); if(a === "t") ctx.strokeRect(W * 0.25, -2, aw, ah);
+        if(a === "l") ctx.strokeRect(-2, H * 0.25, ah, aw); if(a === "r") ctx.strokeRect(W - ah, H * 0.25, ah + 2, aw);
+        // escudo/bandeira apagado na frente do gol
+        var cg = centroGol(a), s = W * 0.085, cx = cg[0] + (a === "l" ? s * 0.7 : a === "r" ? -s * 0.7 : 0), cy = cg[1] + (a === "t" ? s * 0.7 : a === "b" ? -s * 0.7 : 0), im = imgDe(t.nome);
+        ctx.globalAlpha = t.vivo ? 0.4 : 0.15; if(im && im.complete && im.naturalWidth) ctx.drawImage(im, cx - s / 2, cy - s / 2, s, s); else { ctx.font = Math.round(s * 0.8) + "px system-ui,Apple Color Emoji,Segoe UI Emoji"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff"; ctx.fillText(bandeira(t.nome), cx, cy); } ctx.globalAlpha = 1;
+      });
       ctx.restore();
-      // paredes
-      ctx.strokeStyle = "#1c1c1c"; ctx.lineWidth = 6; ctx.lineCap = "round";
-      segs.forEach(function(s){ ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke(); });
-      // gols com a bandeira/escudo de cada time
-      [["adv", 0], ["eu", H]].forEach(function(g){
-        var y = g[1]; ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(GL, g[0] === "adv" ? y - 6 : y, GR - GL, 6);
-        var t = g[0] === "eu" ? eu : adv, im = imgDe(t), s = W * 0.085, cy = g[0] === "adv" ? y + s * 0.62 : y - s * 0.62;
-        ctx.globalAlpha = 0.35; if(im && im.complete && im.naturalWidth) ctx.drawImage(im, W / 2 - s / 2, cy - s / 2, s, s); else { ctx.font = Math.round(s * 0.8) + "px system-ui,Apple Color Emoji,Segoe UI Emoji"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff"; ctx.fillText(bandeira(t), W / 2, cy); } ctx.globalAlpha = 1;
+      // paredes com LED: cada lado brilha na cor do seu time; pisca quando sofre gol; acende quando a bola bate
+      segs.forEach(function(s){
+        var l = s.gol || (s.y1 === 0 && s.y2 === 0 ? "t" : s.y1 === H && s.y2 === H ? "b" : s.x1 === 0 && s.x2 === 0 ? "l" : s.x1 === W && s.x2 === W ? "r" : null);
+        var t = l ? ladoDe(l) : null;
+        if(s.gol && t && t.vivo){
+          var piscando = t.pisca > now && Math.floor(now * 10) % 2 === 0;
+          ctx.strokeStyle = piscando ? "#ff3b30" : t.cor; ctx.lineWidth = 4; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke(); ctx.setLineDash([]); return;
+        }
+        var luz = s.luz && now - s.luz < 0.18, cor = t && t.vivo ? t.cor : "#555";
+        ctx.lineCap = "round"; ctx.lineWidth = 7; ctx.strokeStyle = "#151515"; ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke();
+        ctx.lineWidth = luz ? 4 : 2.5; ctx.strokeStyle = luz ? "#ffffff" : cor; ctx.shadowColor = cor; ctx.shadowBlur = luz ? 14 : (t && t.vivo ? 6 : 0);
+        if(t && t.pisca > now && Math.floor(now * 10) % 2 === 0){ ctx.strokeStyle = "#ff3b30"; ctx.shadowColor = "#ff3b30"; ctx.shadowBlur = 16; }
+        ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke(); ctx.shadowBlur = 0;
       });
-      // bumpers
-      segs.bump.forEach(function(b){ var on = b.hit && now - b.hit < 0.15; ctx.beginPath(); ctx.arc(b.x, b.y, b.r * (on ? 1.12 : 1), 0, Math.PI * 2); ctx.fillStyle = b.c; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "#222"; ctx.stroke(); });
+      bumps.forEach(function(b){ var on = b.hit && now - b.hit < 0.15; ctx.beginPath(); ctx.arc(b.x, b.y, b.r * (on ? 1.12 : 1), 0, Math.PI * 2); ctx.fillStyle = on ? "#fff" : b.c; ctx.shadowColor = b.c; ctx.shadowBlur = on ? 18 : 6; ctx.fill(); ctx.shadowBlur = 0; ctx.lineWidth = 3; ctx.strokeStyle = "#222"; ctx.stroke(); });
       // goleiros
-      ["eu", "adv"].forEach(function(l){ var p = gk[l]; ctx.fillStyle = l === "eu" ? cor(eu, "#2f81f7") : cor(adv, "#f85149"); ctx.strokeStyle = "#111"; ctx.lineWidth = 2; var hh = W * 0.022; ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(p.x - p.w / 2, p.y - hh / 2, p.w, hh, hh / 2); else ctx.rect(p.x - p.w / 2, p.y - hh / 2, p.w, hh); ctx.fill(); ctx.stroke(); });
-      // bonecos chutadores
+      T.forEach(function(t){ if(!t.vivo) return; var s = gkSeg(t), hh = W * 0.022; ctx.lineCap = "round"; ctx.strokeStyle = "#111"; ctx.lineWidth = hh + 3; ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke(); ctx.strokeStyle = t.cor; ctx.lineWidth = hh; ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke(); });
+      // bonecos
       K.forEach(function(k){
-        var t = k.lado === "eu" ? eu : adv, a = mira(k, now), chutando = k.chute > now, perto = Math.hypot(ball.x - k.x, ball.y - k.y) < k.reach + BR;
-        if(k.lado === "eu"){ ctx.beginPath(); ctx.arc(k.x, k.y, k.reach, 0, Math.PI * 2); ctx.fillStyle = perto ? "rgba(255,210,63,.16)" : "rgba(255,255,255,.06)"; ctx.fill(); ctx.setLineDash([4, 5]); ctx.strokeStyle = perto ? "rgba(255,210,63,.8)" : "rgba(255,255,255,.25)"; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]); }
-        // perna (linha de mira)
-        var L = W * (chutando ? 0.11 : 0.075); ctx.strokeStyle = k.lado === "eu" ? "#ffd23f" : "#ffffff"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(k.x, k.y); ctx.lineTo(k.x + Math.cos(a) * L, k.y + Math.sin(a) * L); ctx.stroke();
-        if(k.lado === "eu"){ ctx.setLineDash([3, 6]); ctx.strokeStyle = "rgba(255,210,63,.55)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(k.x, k.y); ctx.lineTo(k.x + Math.cos(a) * W * 0.4, k.y + Math.sin(a) * W * 0.4); ctx.stroke(); ctx.setLineDash([]); }
-        // base com escudo
-        var r = W * 0.042; ctx.beginPath(); ctx.arc(k.x, k.y, r, 0, Math.PI * 2); ctx.fillStyle = k.lado === "eu" ? cor(eu, "#2f81f7") : cor(adv, "#f85149"); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "#111"; ctx.stroke();
-        var im = imgDe(t);
-        if(im && im.complete && im.naturalWidth){ ctx.save(); ctx.beginPath(); ctx.arc(k.x, k.y, r - 2, 0, Math.PI * 2); ctx.clip(); ctx.fillStyle = "#fff"; ctx.fill(); ctx.drawImage(im, k.x - r * 0.8, k.y - r * 0.8, r * 1.6, r * 1.6); ctx.restore(); }
-        else { ctx.font = Math.round(r * 1.2) + "px system-ui,Apple Color Emoji,Segoe UI Emoji"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(bandeira(t), k.x, k.y + 1); }
+        var t = k.time, a = mira(k, now), chutando = k.chute > now, perto = Math.hypot(ball.x - k.x, ball.y - k.y) < k.reach + BR, r = W * 0.042;
+        if(t === eu){ ctx.beginPath(); ctx.arc(k.x, k.y, k.reach, 0, Math.PI * 2); ctx.fillStyle = perto ? "rgba(255,210,63,.16)" : "rgba(255,255,255,.05)"; ctx.fill(); ctx.setLineDash([4, 5]); ctx.strokeStyle = perto ? "rgba(255,210,63,.85)" : "rgba(255,255,255,.25)"; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
+          ctx.setLineDash([3, 6]); ctx.strokeStyle = "rgba(255,210,63,.55)"; ctx.beginPath(); ctx.moveTo(k.x, k.y); ctx.lineTo(k.x + Math.cos(a) * W * 0.38, k.y + Math.sin(a) * W * 0.38); ctx.stroke(); ctx.setLineDash([]); }
+        if(t.vivo){ var L = W * (chutando ? 0.11 : 0.075); ctx.strokeStyle = t === eu ? "#ffd23f" : "#fff"; ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(k.x, k.y); ctx.lineTo(k.x + Math.cos(a) * L, k.y + Math.sin(a) * L); ctx.stroke(); }
+        ctx.globalAlpha = t.vivo ? 1 : 0.35;
+        ctx.beginPath(); ctx.arc(k.x, k.y, r, 0, Math.PI * 2); ctx.fillStyle = t.cor; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "#111"; ctx.stroke();
+        var im = imgDe(t.nome);
+        if(im && im.complete && im.naturalWidth){ ctx.save(); ctx.beginPath(); ctx.arc(k.x, k.y, r - 3, 0, Math.PI * 2); ctx.clip(); ctx.fillStyle = "#fff"; ctx.fill(); ctx.drawImage(im, k.x - r * 0.8, k.y - r * 0.8, r * 1.6, r * 1.6); ctx.restore(); }
+        else { ctx.font = Math.round(r * 1.2) + "px system-ui,Apple Color Emoji,Segoe UI Emoji"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(bandeira(t.nome), k.x, k.y + 1); }
+        ctx.globalAlpha = 1;
       });
-      // bola
       ctx.beginPath(); ctx.arc(ball.x + 2, ball.y + 3, BR, 0, Math.PI * 2); ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.fill();
       ctx.beginPath(); ctx.arc(ball.x, ball.y, BR, 0, Math.PI * 2); ctx.fillStyle = "#fafafa"; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = "#222"; ctx.stroke();
     }
@@ -29334,46 +29396,58 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     function loop(){
       if(!st || st !== S || S.fim) return;
       var agora = performance.now(), dt = Math.min(0.05, (agora - ult) / 1000); ult = agora; var now = agora / 1000;
-      if(S.t > 0){ S.t -= dt; passo(dt, now); if(S.t <= 0){ S.t = 0; terminar(); } }
-      var m = document.getElementById("mesa-msg"); if(m && S.msgAte && now > S.msgAte){ m.innerHTML = ""; S.msgAte = 0; }
+      if(!S.acabou && S.t > 0){ S.t -= dt; passo(dt, now); if(S.t <= 0){ S.t = 0; terminar(); } }
+      var m = document.getElementById("mesa-msg"); if(m && S.msgAte && now > S.msgAte && !S.acabou){ m.innerHTML = ""; S.msgAte = 0; }
       var tt = Math.ceil(S.t), te = document.getElementById("mesa-tempo"); if(te) te.textContent = Math.floor(tt / 60) + ":" + String(tt % 60).padStart(2, "0");
       desenhar(now);
       S.raf = requestAnimationFrame(loop);
     }
     function terminar(){
-      var g = S.placar.eu, p = S.placar.adv, ganhou = g > p, emp = g === p, premio = ganhou ? 40 : emp ? 15 : 0;
+      if(S.acabou || !st || st !== S) return; S.acabou = true;
+      var rank = T.slice().sort(function(a, b){ return (b.vivo - a.vivo) || (b.vidas - a.vidas); });
+      var top = rank[0].vidas, empatados = rank.filter(function(x){ return x.vivo === rank[0].vivo && x.vidas === top; });
+      var ganhou = eu.vivo && empatados.length === 1 && empatados[0] === eu, emp = eu.vivo && empatados.length > 1 && empatados.indexOf(eu) >= 0;
+      var premio = ganhou ? 30 + 15 * (N - 1) : emp ? 15 : 0; som(ganhou ? "vit" : "elim");
       try{ if(premio){ estado.moedas = (estado.moedas || 0) + premio; attMoedas(); salvar(); } }catch(e){}
+      var cor = ganhou ? "#3fb950" : emp ? "#e3b341" : "#f85149";
       var m = document.getElementById("mesa-msg");
-      if(m){ m.style.pointerEvents = "auto"; m.innerHTML = '<div style="background:rgba(13,17,23,.92);border:2px solid ' + (ganhou ? "#3fb950" : emp ? "#e3b341" : "#f85149") + ';border-radius:16px;padding:16px 14px;font-size:1rem;max-width:300px"><div style="font-size:1.8rem;color:' + (ganhou ? "#3fb950" : emp ? "#e3b341" : "#f85149") + '">' + (ganhou ? "VITÓRIA!" : emp ? "EMPATE" : "DERROTA") + '</div><div style="margin:.4rem 0;font-size:1rem">' + esc(adv) + ' <b>' + p + ' x ' + g + '</b> ' + esc(eu) + '</div>' + (premio ? '<div style="color:#ffd23f;font-size:.9rem">+' + premio + ' moedas</div>' : '') + '<button type="button" data-c="denovo" style="margin-top:.6rem">🔁 Jogar de novo</button><button type="button" data-c="trocar" class="sec" style="margin-top:.4rem">Trocar times</button><button type="button" data-c="sair" class="sec" style="margin-top:.4rem">← Menu</button></div>'; }
+      if(m){ m.style.pointerEvents = "auto"; m.innerHTML = '<div style="background:rgba(13,17,23,.94);border:2px solid ' + cor + ';border-radius:16px;padding:14px;font-size:1rem;max-width:320px;width:100%"><div style="font-size:1.7rem;color:' + cor + '">' + (ganhou ? "VOCÊ VENCEU!" : emp ? "EMPATE" : "VOCÊ PERDEU") + '</div>' +
+        '<div style="margin:.4rem 0;font-size:.9rem;text-align:left">' + rank.map(function(t, i){ return '<div style="display:flex;align-items:center;gap:6px;margin:3px 0"><b style="width:20px">' + (i + 1) + 'º</b>' + icone(t.nome, 20) + '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(t.nome) + (t === eu ? ' (você)' : '') + '</span><b>' + (t.vivo ? '❤️' + t.vidas : '💀') + '</b></div>'; }).join("") + '</div>' +
+        (premio ? '<div style="color:#ffd23f;font-size:.9rem">+' + premio + ' moedas</div>' : '') +
+        '<button type="button" data-c="denovo" style="margin-top:.6rem">🔁 Jogar de novo</button><button type="button" data-c="trocar" class="sec" style="margin-top:.4rem">Trocar times</button><button type="button" data-c="sair" class="sec" style="margin-top:.4rem">← Menu</button></div>'; }
     }
-    // controles
     function setBtn(c, v){ if(c === "esq") S.esq = v; if(c === "dir") S.dir = v; }
-    function acao(c){ var now = performance.now() / 1000; if(c === "chE" || c === "chD"){ var k = K.filter(function(x){ return x.tecla === c; })[0]; if(k && S.t > 0 && S.pausa <= 0) chutar(k, now); } else if(c === "sair"){ fechar(); try{ voltarMenu(); }catch(e){} } else if(c === "denovo") jogo(); else if(c === "trocar"){ escolha.passo = 1; escolha.filtro = ""; telaEscolha(); } }
-    box.onclick = null;
+    function acao(c){
+      var now = performance.now() / 1000;
+      if(c === "chE" || c === "chD"){ K.filter(function(x){ return x.tecla === c; }).forEach(function(k){ if(S.t > 0 && S.pausa <= 0 && !S.acabou) chutar(k, now); }); }
+      else if(c === "sair"){ fechar(); try{ voltarMenu(); }catch(e){} }
+      else if(c === "denovo") jogo();
+      else if(c === "trocar"){ escolha.passo = 0; escolha.eu = null; escolha.advs = []; escolha.filtro = ""; telaEscolha(); }
+    }
     box.onpointerdown = function(ev){ var b = ev.target.closest("button[data-c]"); if(!b) return; var c = b.getAttribute("data-c"); if(c === "esq" || c === "dir"){ ev.preventDefault(); setBtn(c, true); } else if(c === "chE" || c === "chD"){ ev.preventDefault(); acao(c); } };
     box.onclick = function(ev){ var b = ev.target.closest("button[data-c]"); if(!b) return; var c = b.getAttribute("data-c"); if(c !== "esq" && c !== "dir" && c !== "chE" && c !== "chD") acao(c); };
     var solta = function(){ S.esq = false; S.dir = false; };
     box.onpointerup = solta; box.onpointercancel = solta; box.onpointerleave = solta;
-    function toqueCampo(ev){ var r = cv.getBoundingClientRect(); var y = ev.clientY - r.top; if(y > r.height * 0.5){ S.alvoX = (ev.clientX - r.left) * W / r.width; } }
+    function toqueCampo(ev){ var r = cv.getBoundingClientRect(); if(ev.clientY - r.top > r.height * 0.5) S.alvo = (ev.clientX - r.left) / r.width; }
     cv.addEventListener("pointerdown", function(ev){ ev.preventDefault(); toqueCampo(ev); });
     cv.addEventListener("pointermove", function(ev){ if(ev.buttons || ev.pointerType === "touch") toqueCampo(ev); });
-    cv.addEventListener("pointerup", function(){ S.alvoX = null; });
-    S.kd = function(e){ if(e.key === "ArrowLeft"){ S.esq = true; e.preventDefault(); } else if(e.key === "ArrowRight"){ S.dir = true; e.preventDefault(); } else if(e.key === "a" || e.key === "A") acao("chE"); else if(e.key === "d" || e.key === "D") acao("chD"); };
+    cv.addEventListener("pointerup", function(){ S.alvo = null; });
+    S.kd = function(e){ if(e.key === "ArrowLeft"){ S.esq = true; e.preventDefault(); } else if(e.key === "ArrowRight"){ S.dir = true; e.preventDefault(); } else if(e.key === "a" || e.key === "A") acao(umChute ? "chD" : "chE"); else if(e.key === "d" || e.key === "D") acao("chD"); };
     S.ku = function(e){ if(e.key === "ArrowLeft") S.esq = false; else if(e.key === "ArrowRight") S.dir = false; };
     S.rs = function(){ medir(); };
     window.addEventListener("keydown", S.kd); window.addEventListener("keyup", S.ku); window.addEventListener("resize", S.rs);
-    medir(); msg("VAI!", 0.9);
+    medir(); msg("VAI!", 0.9); som("vai");
     S.raf = requestAnimationFrame(loop);
-    window.__mesa = { st:S, ball:function(){ return ball; }, K:function(){ return K; }, chutar:function(i){ return chutar(K[i], performance.now() / 1000); } };
+    window.__mesa = { st:S, T:T, ball:function(){ return ball; }, K:function(){ return K; }, chutar:function(i){ return chutar(K[i], performance.now() / 1000); }, terminar:terminar };
   }
 
-  function abrir(){ escolha = { eu:null, adv:null, passo:1, filtro:"" }; telaEscolha(); }
+  function abrir(){ escolha = { n:2, eu:null, advs:[], passo:0, filtro:"" }; telaEscolha(); }
   window.abrirFutebolMesa = abrir;
   function botao(){
     if(document.getElementById("btn-mesa")) return;
     var ref = document.getElementById("btn-batalha"); if(!ref || !ref.parentNode) return;
     var b = document.createElement("button"); b.type = "button"; b.className = "menu-btn"; b.id = "btn-mesa";
-    b.innerHTML = '<h3>🎮 Futebol de Mesa</h3><p>Bonecos chutadores nos cantos • goleiro deslizante • 2:30 • times liberados e seleções</p>';
+    b.innerHTML = '<h3>🎮 Futebol de Mesa</h3><p>Arcade de mesa • 2 a 4 jogadores ao mesmo tempo • 10 vidas • 2:30 • times liberados e seleções</p>';
     b.style.setProperty("background", "linear-gradient(135deg,#1b4d2b 0%,#2f9e44 55%,#5c3d1e 100%)", "important");
     b.style.setProperty("border", "1px solid #e3b341", "important");
     b.addEventListener("click", function(ev){ ev.preventDefault(); ev.stopPropagation(); abrir(); });
