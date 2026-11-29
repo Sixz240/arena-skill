@@ -28008,7 +28008,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.125", DATA_V = "29/11/2026", KEY = "eaConfig";
+  var VERSAO = "2.126", DATA_V = "29/11/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -28458,6 +28458,270 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", botao); else botao();
   setTimeout(botao, 2200); setTimeout(botao, 6500);
   setTimeout(function(){ try{ publicar(); }catch(e){} }, 8000);
+})();
+
+</script>
+<script id="manager-copas">
+// ===== Carreira de Manager (Brasileirão): zonas da tabela + CONMEBOL Libertadores + Copa do Brasil =====
+// Temporada 1 = 2026 com os participantes reais (Libertadores 2026 e Copa do Brasil 2026 a partir da 5ª fase).
+// As próximas temporadas usam a sua tabela: 1º–5º Libertadores (grupos), 6º(+7º) pré-Libertadores; campeões da Copa do Brasil e da Libertadores entram nos grupos.
+(function(){
+  var KEY = "eaMgrComp";
+  // ---------- participantes reais 2026 ----------
+  var LIB26 = {
+    grupos: {"A":["Flamengo","Estudiantes","Cusco","Independiente Medellín"],"B":["Nacional","Universitario","Coquimbo Unido","Deportes Tolima"],"C":["Fluminense","Bolívar","Deportivo La Guaira","Independiente Rivadavia"],"D":["Boca Juniors","Universidad Católica","Cruzeiro","Barcelona-GYE"],"E":["Peñarol","Corinthians","Independiente Santa Fe","Platense"],"F":["Palmeiras","Cerro Porteño","Junior Barranquilla","Sporting Cristal"],"G":["LDU Quito","Lanús","Always Ready","Mirassol"],"H":["Independiente del Valle","Libertad","Rosario Central","Universidad Central"]},
+    // as 4 vagas da pré nos grupos (G1–G4) eram: Medellín (A), Tolima (B), Barcelona (D), Sporting Cristal (F)
+    vagasPre: [["A",3],["B",3],["D",3],["F",3]],
+    fase1: ["The Strongest","Universidad Católica (EQU)","2 de Mayo","Alianza Lima","Juventud","Deportivo Táchira"],
+    fase2: ["Argentinos Juniors","Nacional Potosí","Botafogo","Bahia","O'Higgins","Huachipato","Deportes Tolima","Independiente Medellín","Barcelona-GYE","Guaraní","Sporting Cristal","Liverpool (URU)","Carabobo"]
+  };
+  var CDB26 = { // 5ª fase real (sorteio de 23/03/2026): mandante do 1º jogo primeiro
+    quinta: [["Atlético-MG","Ceará"],["Goiás","Cruzeiro"],["Athletico-PR","Atlético-GO"],["Flamengo","Vitória"],["Grêmio","Confiança"],["Paysandu","Vasco"],["Fortaleza","CRB"],["Bahia","Remo"],["Botafogo","Chapecoense"],["Bragantino","Mirassol"],["Barra-SC","Corinthians"],["Operário-PR","Fluminense"],["Palmeiras","Jacuipense"],["Athletic","Internacional"],["Santos","Coritiba"],["São Paulo","Juventude"]],
+    deFora: ["Barra-SC","Athletic","Fortaleza","Jacuipense","Ceará","Confiança","Atlético-GO","Goiás","Juventude","Operário-PR","CRB","Paysandu"]
+  };
+  var FORCA = {"The Strongest":76,"Universidad Católica (EQU)":73,"2 de Mayo":70,"Alianza Lima":77,"Juventud":71,"Deportivo Táchira":73,"Argentinos Juniors":80,"Nacional Potosí":70,
+    "O'Higgins":76,"Huachipato":74,"Guaraní":76,"Liverpool (URU)":75,"Carabobo":70,"Barra-SC":62,"Jacuipense":60};
+  var FORCA_BR = {"Flamengo":86,"Palmeiras":85,"Cruzeiro":81,"Fluminense":80,"Botafogo":79,"Atlético-MG":79,"Bahia":78,"São Paulo":78,"Corinthians":78,"Internacional":77,"Grêmio":77,"Vasco":77,"Bragantino":76,"Santos":76,"Athletico-PR":76,"Mirassol":75,"Vitória":73,"Coritiba":73,"Remo":71,"Chapecoense":70};
+
+  function naCarreira(){ try{ return !!(estado && estado.managerCareer && estado.modo === "brasileirao"); }catch(e){ return false; } }
+  function meu(t){ try{ return t === estado.time; }catch(e){ return false; } }
+  function forca(t){
+    var f = null;
+    try{ if(meu(t) && typeof forcaTime === "function") f = forcaTime(); }catch(e){}
+    if(f == null){ try{ if(typeof forcaDe === "function"){ var v = Number(forcaDe(t)); if(v && !(v === 72 && FORCA[t] != null)) f = v; } }catch(e){} }
+    if(f == null && FORCA[t] != null) f = FORCA[t];
+    if(f == null) f = FORCA_BR[t] || 72;
+    return f;
+  }
+  function poisson(l){ var L = Math.exp(-l), k = 0, p = 1; do { k++; p *= Math.random(); } while(p > L && k < 10); return k - 1; }
+  function jogo(a, b, neutro){
+    var d = (forca(a) - forca(b)) / 10 + (neutro ? 0 : .28);
+    return [poisson(Math.max(.3, 1.3 + d * .38)), poisson(Math.max(.3, 1.3 - d * .38))];
+  }
+  function pen(a, b){ var pa = 0, pb = 0, i, ca = .75 + (forca(a) - forca(b)) * .002, cb = .75 - (forca(a) - forca(b)) * .002;
+    for(i = 0; i < 5; i++){ if(Math.random() < ca) pa++; if(Math.random() < cb) pb++; } while(pa === pb){ if(Math.random() < ca) pa++; if(Math.random() < cb) pb++; } return [pa, pb]; }
+  function embaralha(a){ a = a.slice(); for(var i = a.length - 1; i > 0; i--){ var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
+  // ---------- estado salvo ----------
+  var C = null;
+  function ler(){ try{ return JSON.parse(localStorage.getItem(KEY) || "null"); }catch(e){ return null; } }
+  function gravar(){ try{ localStorage.setItem(KEY, JSON.stringify(C)); }catch(e){} }
+  function ano(){ return 2025 + (Number(estado.temporada) || 1); }
+
+  // confronto: {a,b, ida:[ga,gb]|null, volta:[ga,gb]|null, unico:bool, pen:[pa,pb]|null, venc}
+  function tie(a, b, unico){ return { a: a, b: b, ida: null, volta: null, unico: !!unico, pen: null, venc: null }; }
+  function fecharTie(t){
+    if(t.unico){ if(t.ida[0] !== t.ida[1]) t.venc = t.ida[0] > t.ida[1] ? t.a : t.b; else { t.pen = pen(t.a, t.b); t.venc = t.pen[0] > t.pen[1] ? t.a : t.b; } return; }
+    var ga = t.ida[0] + t.volta[1], gb = t.ida[1] + t.volta[0];
+    if(ga !== gb) t.venc = ga > gb ? t.a : t.b; else { t.pen = pen(t.a, t.b); t.venc = t.pen[0] > t.pen[1] ? t.a : t.b; }
+  }
+
+  // ---------- montar a temporada ----------
+  function novaTemporada(){
+    var temp = Number(estado.temporada) || 1, prox = (C && C.prox && C.prox.temp === temp) ? C.prox : null;
+    var lib, cdb;
+    if(!prox || temp === 1){
+      lib = { grupos: JSON.parse(JSON.stringify(LIB26.grupos)), vagasPre: LIB26.vagasPre.slice(), fase1: LIB26.fase1.slice(), fase2: LIB26.fase2.slice() };
+      cdb = { quinta: CDB26.quinta.map(function(p){ return p.slice(); }) };
+    } else {
+      // Libertadores: estrangeiros iguais a 2026, brasileiros vindos da sua temporada
+      var estr = []; Object.keys(LIB26.grupos).forEach(function(g){ LIB26.grupos[g].forEach(function(t, i){ if(!FORCA_BR[t] && LIB26.vagasPre.every(function(v){ return !(v[0] === g && v[1] === i); })) estr.push(t); }); });
+      var diretos = prox.brGrupos.concat(estr).slice(0, 28);
+      var pots = diretos.slice().sort(function(x, y){ return forca(y) - forca(x); });
+      var gs = {}, L = "ABCDEFGH"; for(var i = 0; i < 8; i++) gs[L[i]] = [];
+      var potes = [pots.slice(0, 8), pots.slice(8, 16), pots.slice(16, 24), pots.slice(24, 28)];
+      potes.forEach(function(p, pi){ embaralha(p).forEach(function(t, k){ var g = pi < 3 ? L[k] : L[k * 2]; gs[g].push(t); }); });
+      var vagas = []; for(var k = 0; k < 8; k++) if(gs[L[k]].length < 4) vagas.push([L[k], gs[L[k]].length]);
+      var f2 = LIB26.fase2.filter(function(t){ return !FORCA_BR[t]; }).concat(prox.brPre);
+      lib = { grupos: gs, vagasPre: vagas.slice(0, 4), fase1: LIB26.fase1.slice(), fase2: f2 };
+      // Copa do Brasil: Série A + os 12 de fora, sorteio em dois potes
+      var serieA = (typeof timesBR !== "undefined" ? timesBR.slice() : Object.keys(FORCA_BR)).slice(0, 20);
+      var todos = serieA.concat(CDB26.deFora).sort(function(x, y){ return forca(y) - forca(x); });
+      var p1 = embaralha(todos.slice(0, 16)), p2 = embaralha(todos.slice(16));
+      cdb = { quinta: p1.map(function(t, k){ return Math.random() < .5 ? [t, p2[k]] : [p2[k], t]; }) };
+    }
+    C = { temp: temp, time: estado.time, ano: ano(),
+      lib: { grupos: lib.grupos, vagasPre: lib.vagasPre, pre1: [], pre2: [], pre3: [], tab: null, oit: [], qua: [], sem: [], fin: [], campeao: null, fase2: lib.fase2, fase1: lib.fase1, fora: false, eventos: {} },
+      cdb: { r5: lib && cdb.quinta.map(function(p){ return tie(p[0], p[1]); }), r6: [], r7: [], r8: [], r9: [], campeao: null },
+      log: [], prox: null };
+    // pré-Libertadores: fase 1 já decidida (jogos de janeiro), fase 2 sorteada
+    var f1 = embaralha(lib.fase1), venc1 = [];
+    for(var i2 = 0; i2 < f1.length; i2 += 2){ var t1 = tie(f1[i2], f1[i2 + 1]); t1.ida = jogo(t1.a, t1.b); t1.volta = jogo(t1.b, t1.a); fecharTie(t1); C.lib.pre1.push(t1); venc1.push(t1.venc); }
+    var lista2 = lib.fase2.concat(venc1).filter(function(t, i, arr){ return arr.indexOf(t) === i; });
+    var perd1 = C.lib.pre1.map(function(t){ return t.venc === t.a ? t.b : t.a; });
+    while(lista2.length > 16){ var fracos = lista2.filter(function(t){ return !FORCA_BR[t]; }).sort(function(x, y){ return forca(x) - forca(y); }); lista2.splice(lista2.indexOf(fracos[0]), 1); }
+    while(lista2.length < 16 && perd1.length) lista2.push(perd1.shift());
+    var f2t = embaralha(lista2); for(var j = 0; j + 1 < f2t.length; j += 2) C.lib.pre2.push(tie(f2t[j], f2t[j + 1]));
+    // tabelas dos grupos
+    C.lib.tab = {}; Object.keys(C.lib.grupos).forEach(function(g){ C.lib.tab[g] = {}; C.lib.grupos[g].forEach(function(t){ C.lib.tab[g][t] = { j: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, pts: 0 }; }); });
+    gravar();
+  }
+  function noLib(){ var t = estado.time, achou = false; Object.keys(C.lib.grupos).forEach(function(g){ if(C.lib.grupos[g].indexOf(t) >= 0) achou = true; }); return achou; }
+  function naPre(){ return C.lib.fase2.indexOf(estado.time) >= 0; }
+
+  // ---------- calendário (índice da rodada do Brasileirão, antes de jogar) ----------
+  // Libertadores: pré 2ª fase r0/r1, 3ª fase r2/r3 • grupos r5,7,9,11,13,15 • oitavas r18/19 • quartas r22/23 • semi r26/27 • final r30
+  // Copa do Brasil: 5ª fase r4/r6 • oitavas r12/r14 • quartas r17/r20 • semi r24/r25 • final r28
+  var GRP_R = [5, 7, 9, 11, 13, 15];
+  var RODADAS_GRUPO = [[[0,1],[2,3]], [[0,2],[3,1]], [[3,0],[1,2]], [[1,0],[3,2]], [[2,0],[1,3]], [[0,3],[2,1]]];
+  function cartao(rotulo, casa, fora, gc, gf, extra){
+    var eu = meu(casa) || meu(fora), cl = "", txt = "";
+    if(eu){ var m = meu(casa) ? gc : gf, s = meu(casa) ? gf : gc; cl = m > s ? "vitoria" : (m === s ? "" : "derrota"); txt = m > s ? "Vitória" : (m === s ? "Empate" : "Derrota"); }
+    return '<div class="match" style="border-left:4px solid #f0c14b"><div style="font-size:.75rem;color:#f0c14b;font-weight:800">' + rotulo + '</div><div style="font-weight:700">' + esc(casa) + ' vs ' + esc(fora) + '</div><div class="placar">' + gc + ' x ' + gf + '</div>' + (extra ? '<div style="font-size:.82rem;opacity:.9">' + extra + '</div>' : '') + (eu ? '<div class="resultado ' + cl + '">' + txt + '</div>' : '') + '</div>';
+  }
+  function esc(t){ var s = String(t); try{ if(typeof escudoBR === "function") return escudoBR(t) + s; }catch(e){} return s; }
+  function aplicarIda(lista, rotulo, cards){ lista.forEach(function(t){ t.ida = jogo(t.a, t.b); if(meu(t.a) || meu(t.b)) cards.push(cartao(rotulo + " • ida", t.a, t.b, t.ida[0], t.ida[1])); }); }
+  function aplicarVolta(lista, rotulo, cards){ lista.forEach(function(t){ t.volta = jogo(t.b, t.a); fecharTie(t);
+    if(meu(t.a) || meu(t.b)){ var ag = (t.ida[0] + t.volta[1]) + " x " + (t.ida[1] + t.volta[0]);
+      cards.push(cartao(rotulo + " • volta", t.b, t.a, t.volta[0], t.volta[1], "Agregado " + t.a + " " + ag + " " + t.b + (t.pen ? " • pênaltis " + t.pen[0] + "-" + t.pen[1] : "") + " → <b>" + t.venc + " " + (meu(t.venc) ? "passou! 🎉" : "avançou") + "</b>")); } }); }
+  function aplicarUnico(lista, rotulo, cards, neutro){ lista.forEach(function(t){ t.ida = jogo(t.a, t.b, neutro); fecharTie(t);
+    if(meu(t.a) || meu(t.b)) cards.push(cartao(rotulo, t.a, t.b, t.ida[0], t.ida[1], t.pen ? "Pênaltis " + t.pen[0] + "-" + t.pen[1] + " → <b>" + t.venc + "</b>" : "")); }); }
+  function pares(v){ var o = []; for(var i = 0; i < v.length; i += 2) o.push(tie(v[i], v[i + 1])); return o; }
+  function ordemGrupo(g){ var T = C.lib.tab[g]; return Object.keys(T).sort(function(x, y){ var a = T[x], b = T[y]; return (b.pts - a.pts) || ((b.gp - b.gc) - (a.gp - a.gc)) || (b.gp - a.gp) || (forca(y) - forca(x)); }); }
+  function somar(g, a, b, ga, gb){ var A = C.lib.tab[g][a], B = C.lib.tab[g][b]; A.j++; B.j++; A.gp += ga; A.gc += gb; B.gp += gb; B.gc += ga;
+    if(ga > gb){ A.v++; A.pts += 3; B.d++; } else if(gb > ga){ B.v++; B.pts += 3; A.d++; } else { A.e++; B.e++; A.pts++; B.pts++; } }
+  function campeao(oque){
+    if(oque === "lib"){ estado.tacasLib = (estado.tacasLib || 0) + 1; try{ localStorage.setItem("eaTacasLib", String(estado.tacasLib)); }catch(e){} estado.moedas = (estado.moedas || 0) + 500; }
+    else { estado.tacasCdB = (estado.tacasCdB || 0) + 1; try{ localStorage.setItem("eaTacasCdB", String(estado.tacasCdB)); }catch(e){} estado.moedas = (estado.moedas || 0) + 300; }
+    try{ attMoedas(); attTacas(); salvar(); }catch(e){}
+  }
+  function eventos(r){
+    var cards = [], L = C.lib, D = C.cdb;
+    // --- Libertadores ---
+    if(r === 0){ aplicarIda(L.pre2, "🏆 Pré-Libertadores • 2ª fase", cards); }
+    if(r === 1){ aplicarVolta(L.pre2, "🏆 Pré-Libertadores • 2ª fase", cards); L.pre3 = pares(embaralha(L.pre2.map(function(t){ return t.venc; }))); }
+    if(r === 2){ aplicarIda(L.pre3, "🏆 Pré-Libertadores • 3ª fase", cards); }
+    if(r === 3){ aplicarVolta(L.pre3, "🏆 Pré-Libertadores • 3ª fase", cards);
+      L.pre3.forEach(function(t, k){ var v = L.vagasPre[k]; if(v){ var g = v[0], old = L.grupos[g][v[1]]; L.grupos[g][v[1]] = t.venc; delete L.tab[g][old]; L.tab[g][t.venc] = { j: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, pts: 0 }; } });
+      if(naPre() && !noLib()) cards.push('<div class="match"><b>🏆 Libertadores</b><p>O ' + estado.time + ' foi eliminado na pré-Libertadores.</p></div>');
+      else if(naPre() && noLib()) cards.push('<div class="match" style="border-left:4px solid #3fb950"><b>🏆 Libertadores</b><p>O ' + estado.time + ' passou da pré e está na <b>fase de grupos</b>! 🎉</p></div>'); }
+    var gi = GRP_R.indexOf(r);
+    if(gi >= 0){ Object.keys(L.grupos).forEach(function(g){ RODADAS_GRUPO[gi].forEach(function(p){ var a = L.grupos[g][p[0]], b = L.grupos[g][p[1]], s = jogo(a, b); somar(g, a, b, s[0], s[1]);
+        if(meu(a) || meu(b)) cards.push(cartao("🏆 Libertadores • Grupo " + g + " • Rodada " + (gi + 1), a, b, s[0], s[1])); }); });
+      if(gi === 5){ var LT = "ABCDEFGH", o = {}; for(var i = 0; i < 8; i++) o[LT[i]] = ordemGrupo(LT[i]);
+        L.oit = []; for(var q = 0; q < 8; q += 2){ L.oit.push(tie(o[LT[q + 1]][1], o[LT[q]][0])); L.oit.push(tie(o[LT[q]][1], o[LT[q + 1]][0])); }
+        var vivo = L.oit.some(function(t){ return meu(t.a) || meu(t.b); });
+        if(noLib()) cards.push('<div class="match" style="border-left:4px solid ' + (vivo ? '#3fb950' : '#f85149') + '"><b>🏆 Libertadores</b><p>' + (vivo ? 'O ' + estado.time + ' se classificou para as <b>oitavas de final</b>!' : 'O ' + estado.time + ' foi eliminado na fase de grupos.') + '</p></div>'); } }
+    if(r === 18) aplicarIda(L.oit, "🏆 Libertadores • Oitavas", cards);
+    if(r === 19){ aplicarVolta(L.oit, "🏆 Libertadores • Oitavas", cards); L.qua = pares(L.oit.map(function(t){ return t.venc; })); }
+    if(r === 22) aplicarIda(L.qua, "🏆 Libertadores • Quartas", cards);
+    if(r === 23){ aplicarVolta(L.qua, "🏆 Libertadores • Quartas", cards); L.sem = pares(L.qua.map(function(t){ return t.venc; })); }
+    if(r === 26) aplicarIda(L.sem, "🏆 Libertadores • Semifinal", cards);
+    if(r === 27){ aplicarVolta(L.sem, "🏆 Libertadores • Semifinal", cards); L.fin = pares(L.sem.map(function(t){ return t.venc; })); L.fin.forEach(function(t){ t.unico = true; }); }
+    if(r === 30){ aplicarUnico(L.fin, "🏆 FINAL DA LIBERTADORES (jogo único)", cards, true); L.campeao = L.fin[0].venc;
+      if(meu(L.campeao)){ campeao("lib"); cards.unshift('<div class="match" style="text-align:center;border:2px solid #ffd23f"><div style="font-size:1.3rem;font-weight:900;color:#ffd23f">🏆 CAMPEÃO DA LIBERTADORES!</div>' + (window.IMG_TACA_LIB ? '<img src="' + window.IMG_TACA_LIB + '" style="height:150px;object-fit:contain;margin:.4rem 0">' : '') + '<div>Insígnia da Libertadores conquistada • +500 moedas</div></div>'); }
+      else cards.push('<div class="match"><b>🏆 Libertadores ' + C.ano + '</b><p>Campeão: <b>' + L.campeao + '</b></p></div>'); }
+    // --- Copa do Brasil ---
+    if(r === 4) aplicarIda(D.r5, "🇧🇷 Copa do Brasil • 5ª fase", cards);
+    if(r === 6){ aplicarVolta(D.r5, "🇧🇷 Copa do Brasil • 5ª fase", cards); D.r6 = pares(embaralha(D.r5.map(function(t){ return t.venc; }))); }
+    if(r === 12) aplicarIda(D.r6, "🇧🇷 Copa do Brasil • Oitavas", cards);
+    if(r === 14){ aplicarVolta(D.r6, "🇧🇷 Copa do Brasil • Oitavas", cards); D.r7 = pares(embaralha(D.r6.map(function(t){ return t.venc; }))); }
+    if(r === 17) aplicarIda(D.r7, "🇧🇷 Copa do Brasil • Quartas", cards);
+    if(r === 20){ aplicarVolta(D.r7, "🇧🇷 Copa do Brasil • Quartas", cards); D.r8 = pares(embaralha(D.r7.map(function(t){ return t.venc; }))); }
+    if(r === 24) aplicarIda(D.r8, "🇧🇷 Copa do Brasil • Semifinal", cards);
+    if(r === 25){ aplicarVolta(D.r8, "🇧🇷 Copa do Brasil • Semifinal", cards); D.r9 = pares(D.r8.map(function(t){ return t.venc; })); D.r9.forEach(function(t){ t.unico = true; }); }
+    if(r === 28){ aplicarUnico(D.r9, "🇧🇷 FINAL DA COPA DO BRASIL (jogo único)", cards, true); D.campeao = D.r9[0].venc;
+      if(meu(D.campeao)){ campeao("cdb"); cards.unshift('<div class="match" style="text-align:center;border:2px solid #3fb950"><div style="font-size:1.3rem;font-weight:900;color:#3fb950">🏆 CAMPEÃO DA COPA DO BRASIL!</div><div>Insígnia da Copa do Brasil conquistada • +300 moedas</div></div>'); }
+      else cards.push('<div class="match"><b>🇧🇷 Copa do Brasil ' + C.ano + '</b><p>Campeão: <b>' + D.campeao + '</b></p></div>'); }
+    return cards;
+  }
+  // classificados para a próxima temporada (pela sua tabela + campeões)
+  function fecharTemporada(){
+    if(!C || C.prox) return;
+    var tab = []; try{ tab = brTabOrdenada().map(function(x){ return x.nome; }); }catch(e){}
+    var br = function(t){ return !!FORCA_BR[t] || (typeof timesBR !== "undefined" && timesBR.indexOf(t) >= 0); };
+    var grupos = [], dup = 0;
+    if(C.lib.campeao && br(C.lib.campeao)) grupos.push(C.lib.campeao);
+    if(C.cdb.campeao){ if(grupos.indexOf(C.cdb.campeao) >= 0) dup++; else grupos.push(C.cdb.campeao); }
+    var pos = 0, vagasTab = 5; tab.forEach(function(t){ if(pos >= vagasTab) return; pos++; if(grupos.indexOf(t) >= 0) dup++; else grupos.push(t); });
+    var pre = []; var nPre = 1 + dup; tab.forEach(function(t){ if(pre.length >= nPre) return; if(grupos.indexOf(t) < 0) pre.push(t); });
+    C.prox = { temp: C.temp + 1, brGrupos: grupos, brPre: pre, ano: C.ano + 1 };
+    gravar();
+  }
+
+  // ---------- liga no Brasileirão da carreira ----------
+  if(typeof rodadaBR === "function") rodadaBR = (function(orig){ return function(){
+    if(!naCarreira()) return orig.apply(this, arguments);
+    if(!C || C.time !== estado.time || C.temp !== (Number(estado.temporada) || 1)) novaTemporada();
+    var r = Number(estado.brRodada) || 0, cards = [];
+    try{ if(!C.feitas) C.feitas = {}; if(!C.feitas[r]){ cards = eventos(r); C.feitas[r] = 1; gravar(); } }catch(e){ console.warn("copas manager", e); }
+    var res = orig.apply(this, arguments);
+    try{
+      if((Number(estado.brRodada) || 0) >= 38) fecharTemporada();
+      var div = document.getElementById("jogos-br");
+      if(div && cards.length) div.insertAdjacentHTML("afterbegin", cards.join(""));
+      painel();
+    }catch(e){}
+    return res; }; })(rodadaBR);
+  if(typeof iniciarBR === "function") iniciarBR = (function(orig){ return function(manter){
+    var res = orig.apply(this, arguments);
+    try{ if(naCarreira()){ C = ler(); if(!manter || !C || C.time !== estado.time || C.temp !== (Number(estado.temporada) || 1)){ var antigo = C; C = antigo; novaTemporada(); } painel(); } }catch(e){ console.warn(e); }
+    return res; }; })(iniciarBR);
+
+  // ---------- zonas da tabela ----------
+  if(typeof pintarTabelaBR === "function") pintarTabelaBR = (function(orig){ return function(){
+    var r = orig.apply(this, arguments);
+    try{
+      if(!naCarreira()) return r;
+      var box = document.getElementById("tabela-br"); if(!box) return r;
+      var rows = box.querySelectorAll("table tr"); var i = 0;
+      rows.forEach(function(tr, k){ if(k === 0) return; i++; var cor = i <= 5 ? "#3fb950" : (i <= 7 ? "#58a6ff" : (i >= 17 ? "#f85149" : "transparent")); var td = tr.querySelector("td"); if(td){ td.style.boxShadow = "inset 4px 0 " + cor; td.style.paddingLeft = "6px"; }
+        var eu = /➤/.test(tr.textContent); if(!eu) tr.style.background = i <= 5 ? "rgba(63,185,80,.13)" : (i <= 7 ? "rgba(88,166,255,.13)" : (i >= 17 ? "rgba(248,81,73,.15)" : "transparent")); });
+      var p = box.querySelector("p"); if(p) p.innerHTML = "🟩 1º ao 5º: Libertadores (fase de grupos) • 🟦 6º e 7º: Pré-Libertadores (o 7º só se a vaga sobrar dos campeões) • 🟥 17º ao 20º: rebaixamento • Vitória = 3 pts • Empate = 1";
+    }catch(e){}
+    return r; }; })(pintarTabelaBR);
+
+  // ---------- painel com as competições ----------
+  var aba = "br";
+  function linhaTie(t, rot){
+    var res = t.ida ? (t.unico ? t.ida[0] + " x " + t.ida[1] : (t.ida[0] + "x" + t.ida[1] + (t.volta ? " / " + t.volta[1] + "x" + t.volta[0] : ""))) : "–";
+    var eu = meu(t.a) || meu(t.b);
+    function n(x){ return '<span style="' + (t.venc === x ? "color:#3fb950;font-weight:800" : (t.venc ? "opacity:.55" : "")) + '">' + esc(x) + '</span>'; }
+    return '<div style="font-size:.8rem;padding:.35rem .2rem;border-bottom:1px solid #30363d;' + (eu ? 'background:rgba(240,193,75,.12)' : '') + '">' + n(t.a) + ' <b style="opacity:.6">x</b> ' + n(t.b) + ' <span style="float:right;opacity:.85">' + res + (t.pen ? " (" + t.pen[0] + "-" + t.pen[1] + " pên.)" : "") + '</span></div>';
+  }
+  function bloco(tit, lista){ return lista && lista.length ? '<div style="font-weight:800;color:var(--amarelo);margin:.6rem 0 .2rem">' + tit + '</div>' + lista.map(function(t){ return linhaTie(t); }).join("") : ""; }
+  function viewLib(){
+    var L = C.lib, h = '<div style="font-size:.82rem;opacity:.85;margin-bottom:.4rem">CONMEBOL Libertadores ' + C.ano + ' • ' + (noLib() ? "seu time está na fase de grupos" : naPre() ? ((Number(estado.brRodada) || 0) > 3 ? "seu time caiu na pré-Libertadores" : "seu time começa na pré-Libertadores") : "seu time não está nesta Libertadores") + (L.campeao ? ' • 🏆 Campeão: <b>' + L.campeao + '</b>' : '') + '</div>';
+    h += bloco("Final (jogo único)", L.fin) + bloco("Semifinais", L.sem) + bloco("Quartas de final", L.qua) + bloco("Oitavas de final", L.oit);
+    var gs = Object.keys(L.grupos), meuG = gs.filter(function(g){ return L.grupos[g].indexOf(estado.time) >= 0; })[0];
+    if(meuG) gs = [meuG].concat(gs.filter(function(g){ return g !== meuG; }));
+    gs.forEach(function(g){ var o = ordemGrupo(g);
+      h += '<div style="font-weight:800;color:var(--amarelo);margin:.6rem 0 .2rem">Grupo ' + g + '</div><table style="width:100%;font-size:.76rem;border-collapse:collapse;text-align:center"><tr style="opacity:.7"><th style="text-align:left">Time</th><th>Pts</th><th>J</th><th>V</th><th>E</th><th>D</th><th>SG</th></tr>' +
+        o.map(function(t, i){ var x = L.tab[g][t]; return '<tr style="' + (meu(t) ? 'background:rgba(242,197,114,.22);font-weight:700' : '') + '"><td style="text-align:left;box-shadow:inset 3px 0 ' + (i < 2 ? '#3fb950' : 'transparent') + ';padding-left:5px">' + esc(t) + '</td><td>' + x.pts + '</td><td>' + x.j + '</td><td>' + x.v + '</td><td>' + x.e + '</td><td>' + x.d + '</td><td>' + (x.gp - x.gc) + '</td></tr>'; }).join("") + '</table>'; });
+    h += bloco("Pré-Libertadores • 3ª fase", L.pre3) + bloco("Pré-Libertadores • 2ª fase", L.pre2) + bloco("Pré-Libertadores • 1ª fase", L.pre1);
+    h += '<p style="opacity:.6;font-size:.72rem;margin-top:.5rem">🟩 1º e 2º de cada grupo vão às oitavas. 3º lugar iria para a Copa Sul-Americana (ainda não tem no jogo).</p>';
+    return h;
+  }
+  function viewCdB(){
+    var D = C.cdb, h = '<div style="font-size:.82rem;opacity:.85;margin-bottom:.4rem">Copa do Brasil ' + C.ano + ' • a Série A entra na 5ª fase (ida e volta) • final em jogo único' + (D.campeao ? ' • 🏆 Campeão: <b>' + D.campeao + '</b>' : '') + '</div>';
+    return h + bloco("Final (jogo único)", D.r9) + bloco("Semifinais", D.r8) + bloco("Quartas de final", D.r7) + bloco("Oitavas de final", D.r6) + bloco("5ª fase", D.r5);
+  }
+  function painel(){
+    if(!naCarreira() || !C) return;
+    var tb = document.getElementById("tabela-br"); if(!tb) return;
+    var p = document.getElementById("mgr-comp");
+    if(!p){ p = document.createElement("div"); p.id = "mgr-comp"; tb.parentNode.insertBefore(p, tb); }
+    var bt = function(k, t){ return '<button type="button" data-mc="' + k + '" style="flex:1;width:auto;margin:0;padding:.5rem .3rem;font-size:.8rem;border-radius:8px;' + (aba === k ? 'background:#238636;color:#fff' : 'background:#21262d;color:#c9d1d9;border:1px solid #30363d') + '">' + t + '</button>'; };
+    p.innerHTML = '<div style="display:flex;gap:.35rem;margin:.4rem 0">' + bt("br", "📊 Brasileirão") + bt("lib", "🏆 Libertadores") + bt("cdb", "🇧🇷 Copa do Brasil") + '</div><div id="mgr-comp-v"></div>';
+    var v = p.querySelector("#mgr-comp-v");
+    tb.style.display = aba === "br" ? "" : "none";
+    v.innerHTML = aba === "lib" ? viewLib() : (aba === "cdb" ? viewCdB() : "");
+    p.querySelectorAll("[data-mc]").forEach(function(b){ b.onclick = function(ev){ ev.preventDefault(); ev.stopPropagation(); aba = b.getAttribute("data-mc"); painel(); }; });
+  }
+  window.__mgrComp = function(){ return C; };
+
+  // ---------- insígnia da Copa do Brasil (menu e topo) ----------
+  if(typeof attTacas === "function") attTacas = (function(o){ return function(){
+    var r = o.apply(this, arguments);
+    try{
+      var n = Math.max(Number(estado.tacasCdB) || 0, Number(localStorage.getItem("eaTacasCdB")) || 0), box = document.getElementById("box-tacas-menu");
+      estado.tacasCdB = n;
+      if(box && n > 0){ var v = box.querySelector('[data-liga-card="cdb"]'); if(v) v.remove();
+        box.insertAdjacentHTML("afterbegin", '<div data-liga-card="cdb" style="display:flex;align-items:center;gap:0.7rem;background:linear-gradient(135deg,#0b3d1f,#13301a);border:1px solid #3fb950;border-radius:12px;padding:0.75rem 1rem;margin-bottom:0.5rem"><span style="font-size:2.2rem">🏆</span><div><div style="font-weight:800;color:#3fb950;font-size:1rem">Insígnia da Copa do Brasil</div><div style="opacity:0.95;font-size:0.9rem">' + n + ' título' + (n > 1 ? 's' : '') + ' conquistado' + (n > 1 ? 's' : '') + '</div></div></div>');
+        box.style.display = "block"; }
+    }catch(e){}
+    return r; }; })(attTacas);
+  try{ attTacas(); }catch(e){}
 })();
 
 </script>
