@@ -1536,7 +1536,7 @@ document.addEventListener("click", function(ev){
         else if(id==="btn-copa2030"){ ev.preventDefault(); if(typeof iniciarModo==="function") iniciarModo("copa2030"); }
         else if(id==="btn-ucl"){ ev.preventDefault(); if(typeof iniciarModo==="function") iniciarModo("ucl"); }
         else if(id==="btn-carreira-jogador"){ ev.preventDefault(); if(typeof cjAbrir==="function") cjAbrir(); }
-        else if(id==="btn-manager"){ ev.preventDefault(); if(typeof iniciarModo==="function") iniciarModo("manager"); }
+        else if(id==="btn-manager"){ ev.preventDefault(); try{ estado.modoAmistoso=false; estado.copaCarreira=false; }catch(e){} if(typeof temProgressoModo==="function" && typeof perguntarContinuar==="function" && temProgressoModo("manager")) perguntarContinuar("manager"); else if(typeof iniciarModo==="function") iniciarModo("manager"); }
         else if(id==="btn-batalha"){ ev.preventDefault(); estado.penaltisLivre=false; if(typeof iniciarModo==="function") iniciarModo("batalha"); }
         else if(id==="btn-batalha-pen"){ ev.preventDefault(); estado.penaltisLivre=true; if(typeof iniciarModo==="function") iniciarModo("batalha"); }
         else if(id==="btn-cria-copa"){ ev.preventDefault(); if(typeof abrirCriaCopa==="function") abrirCriaCopa(); }
@@ -28008,7 +28008,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.140", DATA_V = "29/11/2026", KEY = "eaConfig";
+  var VERSAO = "2.141", DATA_V = "29/11/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -29298,6 +29298,78 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   }
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", botao); else botao();
   setTimeout(botao, 1600); setTimeout(botao, 4500); setInterval(botao, 3000);
+})();
+
+</script>
+<script id="manager-backup">
+// ===== Carreira de Manager: backup automático da carreira e recuperação =====
+// Antes de começar uma carreira nova por cima de uma salva, guarda a antiga em "eaProgBak_manager" (+ copas em "eaMgrCompBak").
+(function(){
+  function ler(k){ try{ return JSON.parse(localStorage.getItem(k) || "null"); }catch(e){ return null; } }
+  function backup(){
+    try{
+      var s = localStorage.getItem("eaProg_manager"); if(!s) return;
+      var o = JSON.parse(s); if(!(o && (o.time || o.pais))) return;
+      localStorage.setItem("eaProgBak_manager", s);
+      var c = localStorage.getItem("eaMgrComp"); if(c) localStorage.setItem("eaMgrCompBak", c);
+    }catch(e){}
+  }
+  // carreira nova escolhendo o clube: guarda a anterior antes
+  if(typeof window.confirmarTimeManager === "function"){
+    var ctm = window.confirmarTimeManager;
+    window.confirmarTimeManager = confirmarTimeManager = function(){ backup(); return ctm.apply(this, arguments); };
+  }
+  // "Não, começar de novo": guarda antes de apagar
+  if(typeof window.confirmarContinuarNao === "function"){
+    var ccn = window.confirmarContinuarNao;
+    window.confirmarContinuarNao = confirmarContinuarNao = function(){ try{ if(estado._modoPendente === "manager") backup(); }catch(e){} return ccn.apply(this, arguments); };
+  }
+  // botão Manager: se não tem carreira em andamento mas tem backup, oferece recuperar
+  document.addEventListener("click", function(ev){
+    var t = ev.target; while(t && t !== document && t.id !== "btn-manager") t = t.parentNode;
+    if(!t || t === document) return;
+    try{
+      if(typeof temProgressoModo === "function" && temProgressoModo("manager")) return;
+      var b = ler("eaProgBak_manager"); if(!(b && (b.time || b.pais))) return;
+      var txt = (b.time || b.pais) + (b.temporada ? " • temporada " + b.temporada : "") + (b.brRodada ? " • rodada " + b.brRodada : "");
+      if(confirm("📂 Achei uma Carreira de Manager guardada no backup: " + txt + ".\n\nQuer recuperar essa carreira?")){
+        localStorage.setItem("eaProg_manager", localStorage.getItem("eaProgBak_manager"));
+        var c = localStorage.getItem("eaMgrCompBak"); if(c) localStorage.setItem("eaMgrComp", c);
+      }
+    }catch(e){}
+  }, true);
+  // na tela "Continuar progresso?" da Carreira: botão para voltar à carreira anterior do backup (troca as duas)
+  function desc(o){ return (o.time || o.pais) + (o.temporada ? " • temporada " + o.temporada : "") + (o.brRodada ? " • rodada " + o.brRodada : ""); }
+  if(typeof window.perguntarContinuar === "function"){
+    var pc = window.perguntarContinuar;
+    window.perguntarContinuar = perguntarContinuar = function(m){
+      var r = pc.apply(this, arguments);
+      try{
+        var old = document.getElementById("btn-mgr-recuperar"); if(old) old.remove();
+        if(m !== "manager") return r;
+        var b = ler("eaProgBak_manager"), atual = ler("eaProg_manager");
+        if(!(b && (b.time || b.pais))) return r;
+        if(atual && JSON.stringify(atual) === JSON.stringify(b)) return r;
+        var sim = document.getElementById("btn-continuar-sim"); if(!sim) return r;
+        var bt = document.createElement("button"); bt.type = "button"; bt.id = "btn-mgr-recuperar";
+        bt.style.cssText = "background:#1f6feb;margin-top:.5rem";
+        bt.textContent = "📂 Voltar à carreira anterior: " + desc(b);
+        bt.onclick = function(){
+          try{
+            var cur = localStorage.getItem("eaProg_manager"), curC = localStorage.getItem("eaMgrComp");
+            localStorage.setItem("eaProg_manager", localStorage.getItem("eaProgBak_manager"));
+            var bc = localStorage.getItem("eaMgrCompBak"); if(bc) localStorage.setItem("eaMgrComp", bc);
+            if(cur){ localStorage.setItem("eaProgBak_manager", cur); if(curC) localStorage.setItem("eaMgrCompBak", curC); }
+          }catch(e){}
+          estado._modoPendente = "manager";
+          confirmarContinuarSim();
+        };
+        sim.parentNode.insertBefore(bt, sim.nextSibling);
+      }catch(e){}
+      return r;
+    };
+  }
+  window.__mgrBackup = backup;
 })();
 
 </script>
