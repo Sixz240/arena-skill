@@ -28526,13 +28526,16 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     } else {
       // Libertadores: estrangeiros iguais a 2026, brasileiros vindos da sua temporada
       var estr = []; Object.keys(LIB26.grupos).forEach(function(g){ LIB26.grupos[g].forEach(function(t, i){ if(!FORCA_BR[t] && LIB26.vagasPre.every(function(v){ return !(v[0] === g && v[1] === i); })) estr.push(t); }); });
-      var diretos = prox.brGrupos.concat(estr).slice(0, 28);
+      var f2 = LIB26.fase2.filter(function(t){ return !FORCA_BR[t]; }).concat(prox.brPre);
+      var diretos = prox.brGrupos.concat(estr).filter(function(t, i, a){ return a.indexOf(t) === i; });
+      // sempre 28 diretos (+ 4 da pré = 8 grupos de 4)
+      while(diretos.length > 28){ var est = diretos.filter(function(t){ return prox.brGrupos.indexOf(t) < 0; }).sort(function(x, y){ return forca(x) - forca(y); }); var sai = est[0]; diretos.splice(diretos.indexOf(sai), 1); f2.push(sai); }
+      while(diretos.length < 28){ var cand = f2.filter(function(t){ return prox.brPre.indexOf(t) < 0; }).sort(function(x, y){ return forca(y) - forca(x); }); if(!cand.length) cand = f2.slice(); var sobe = cand[0]; f2.splice(f2.indexOf(sobe), 1); diretos.push(sobe); }
       var pots = diretos.slice().sort(function(x, y){ return forca(y) - forca(x); });
       var gs = {}, L = "ABCDEFGH"; for(var i = 0; i < 8; i++) gs[L[i]] = [];
       var potes = [pots.slice(0, 8), pots.slice(8, 16), pots.slice(16, 24), pots.slice(24, 28)];
       potes.forEach(function(p, pi){ embaralha(p).forEach(function(t, k){ var g = pi < 3 ? L[k] : L[k * 2]; gs[g].push(t); }); });
       var vagas = []; for(var k = 0; k < 8; k++) if(gs[L[k]].length < 4) vagas.push([L[k], gs[L[k]].length]);
-      var f2 = LIB26.fase2.filter(function(t){ return !FORCA_BR[t]; }).concat(prox.brPre);
       lib = { grupos: gs, vagasPre: vagas.slice(0, 4), fase1: LIB26.fase1.slice(), fase2: f2 };
       // Copa do Brasil: Série A + os 12 de fora, sorteio em dois potes
       var serieA = (typeof timesBR !== "undefined" ? timesBR.slice() : Object.keys(FORCA_BR)).slice(0, 20);
@@ -28687,7 +28690,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     if(meuG) gs = [meuG].concat(gs.filter(function(g){ return g !== meuG; }));
     gs.forEach(function(g){ var o = ordemGrupo(g);
       h += '<div style="font-weight:800;color:var(--amarelo);margin:.6rem 0 .2rem">Grupo ' + g + '</div><table style="width:100%;font-size:.76rem;border-collapse:collapse;text-align:center"><tr style="opacity:.7"><th style="text-align:left">Time</th><th>Pts</th><th>J</th><th>V</th><th>E</th><th>D</th><th>SG</th></tr>' +
-        o.map(function(t, i){ var x = L.tab[g][t]; return '<tr style="' + (meu(t) ? 'background:rgba(242,197,114,.22);font-weight:700' : '') + '"><td style="text-align:left;box-shadow:inset 3px 0 ' + (i < 2 ? '#3fb950' : 'transparent') + ';padding-left:5px">' + esc(t) + '</td><td>' + x.pts + '</td><td>' + x.j + '</td><td>' + x.v + '</td><td>' + x.e + '</td><td>' + x.d + '</td><td>' + (x.gp - x.gc) + '</td></tr>'; }).join("") + '</table>'; });
+        o.map(function(t, i){ var x = L.tab[g][t]; return '<tr style="' + (meu(t) ? 'background:rgba(242,197,114,.22);font-weight:700' : '') + '"><td style="text-align:left;box-shadow:inset 3px 0 ' + (i < 2 ? '#3fb950' : 'transparent') + ';padding-left:5px">' + esc(t) + '</td><td>' + x.pts + '</td><td>' + x.j + '</td><td>' + x.v + '</td><td>' + x.e + '</td><td>' + x.d + '</td><td>' + (x.gp - x.gc) + '</td></tr>'; }).join("") + (L.grupos[g].length < 4 ? '<tr style="opacity:.7"><td style="text-align:left;padding-left:5px" colspan="7">🔜 Vencedor da pré-Libertadores (3ª fase)</td></tr>' : '') + '</table>'; });
     h += bloco("Pré-Libertadores • 3ª fase", L.pre3) + bloco("Pré-Libertadores • 2ª fase", L.pre2) + bloco("Pré-Libertadores • 1ª fase", L.pre1);
     h += '<p style="opacity:.6;font-size:.72rem;margin-top:.5rem">🟩 1º e 2º de cada grupo vão às oitavas. 3º lugar iria para a Copa Sul-Americana (ainda não tem no jogo).</p>';
     return h;
