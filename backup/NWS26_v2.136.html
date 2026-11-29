@@ -28008,7 +28008,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.135", DATA_V = "29/11/2026", KEY = "eaConfig";
+  var VERSAO = "2.136", DATA_V = "29/11/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -29158,7 +29158,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     parar(); abrirBox();
     var h = '<div style="max-width:520px;margin:0 auto;padding:14px 14px 90px">' +
       '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><button type="button" data-m="voltar" style="width:auto;padding:.45rem .8rem;margin:0" class="sec">←</button><h2 style="margin:0;color:#ffd23f;font-size:1.25rem">🎮 Futebol de Mesa</h2></div>' +
-      '<p style="margin:.2rem 0 .6rem;opacity:.85;font-size:.85rem">Arcade de mesa: todo mundo joga ao mesmo tempo, cada um defende o seu gol. Cada time começa com <b>10 vidas</b> e perde 1 quando a bola entra no seu gol. Zerou, está fora. Ganha quem sobrar, ou quem tiver mais vidas quando acabar os <b>2:30</b>.</p>';
+      '<p style="margin:.2rem 0 .6rem;opacity:.85;font-size:.85rem">Arcade de mesa: todo mundo joga ao mesmo tempo e só mexe o seu goleiro (com o escudo ou a bandeira do time), rebatendo a bola para os gols dos outros. Cada time começa com <b>10 vidas</b> e perde 1 quando a bola entra no seu gol. Zerou, está fora. Ganha quem sobrar, ou quem tiver mais vidas quando acabar os <b>2:30</b>.</p>';
     if(escolha.passo === 0){
       h += '<h3 style="margin:.6rem 0 .4rem;font-size:1rem">Quantos jogadores na mesa?</h3><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">' +
         [2, 3, 4].map(function(n){ return '<button type="button" data-n="' + n + '" style="margin:0;padding:1rem 0;font-size:1.2rem;font-weight:900">' + n + '<br><small style="font-size:.7rem;font-weight:600">você + ' + (n - 1) + ' CPU' + (n > 2 ? 's' : '') + '</small></button>'; }).join("") + '</div>';
@@ -29204,7 +29204,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   function parar(){ if(st){ st.fim = true; if(st.raf) cancelAnimationFrame(st.raf); window.removeEventListener("keydown", st.kd); window.removeEventListener("keyup", st.ku); window.removeEventListener("resize", st.rs); } st = null; }
   // lados: b = baixo (você), t = cima, l = esquerda, r = direita
   var LADOS = { 2:["b", "t"], 3:["b", "t", "l"], 4:["b", "r", "t", "l"] };
-  var CANTOS = { 2:{ b:["BL", "BR"], t:["TL", "TR"] }, 3:{ b:["BL", "BR"], t:["TR"], l:["TL"] }, 4:{ b:["BR"], r:["TR"], t:["TL"], l:["BL"] } };
+  var CANTOS = { 2:{ b:[] }, 3:{ b:[] }, 4:{ b:[] } };
   function jogo(){
     parar(); abrirBox();
     var nomes = [escolha.eu].concat(escolha.advs), N = nomes.length;
@@ -29216,12 +29216,10 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
       '<div style="text-align:center;margin:4px 0;font-weight:900;color:#3fe07a" id="mesa-tempo">2:30</div>' +
       '<div style="position:relative"><canvas id="mesa-cv" style="display:block;margin:0 auto;border-radius:18px;touch-action:none;background:#2a1d10"></canvas>' +
         '<div id="mesa-msg" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;font-size:2rem;font-weight:900;color:#fff;text-shadow:0 3px 12px rgba(0,0,0,.9);text-align:center;padding:10px"></div></div>' +
-      '<div style="display:grid;grid-template-columns:' + (umChute ? '1fr 1fr 1.3fr' : '1fr 1fr 1fr 1fr') + ';gap:6px;margin-top:8px">' +
-        (umChute ? '' : '<button type="button" data-c="chE" style="margin:0;padding:.9rem 0;background:#e3b341;color:#1b1300;font-weight:900">⚽ ESQ</button>') +
-        '<button type="button" data-c="esq" style="margin:0;padding:.9rem 0;font-size:1.3rem" class="sec">◀</button>' +
-        '<button type="button" data-c="dir" style="margin:0;padding:.9rem 0;font-size:1.3rem" class="sec">▶</button>' +
-        (umChute ? '<button type="button" data-c="chD" style="margin:0;padding:.9rem 0;background:#e3b341;color:#1b1300;font-weight:900">⚽ CHUTE</button>' : '<button type="button" data-c="chD" style="margin:0;padding:.9rem 0;background:#e3b341;color:#1b1300;font-weight:900">DIR ⚽</button>') + '</div>' +
-      '<p style="font-size:.75rem;opacity:.75;margin:.4rem 0;text-align:center">Você é o gol de baixo (' + icone(eu.nome, 14) + '). ◀ ▶ (ou arrastar embaixo) movem o goleiro • ⚽ chuta com o boneco do canto quando a bola entra no círculo amarelo • a perna fica girando: chute na hora certa! (teclado: ← → , A , D)</p>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">' +
+        '<button type="button" data-c="esq" style="margin:0;padding:1rem 0;font-size:1.5rem" class="sec">◀</button>' +
+        '<button type="button" data-c="dir" style="margin:0;padding:1rem 0;font-size:1.5rem" class="sec">▶</button></div>' +
+      '<p style="font-size:.75rem;opacity:.75;margin:.4rem 0;text-align:center">Você é o goleiro de baixo (' + icone(eu.nome, 14) + '). Só mexe o goleiro: ◀ ▶ ou arraste o dedo na parte de baixo da mesa (teclado: ← →). Rebata a bola para os gols dos outros!</p>' +
       '<button type="button" data-c="sair" class="sec" style="margin-top:.2rem">← Sair</button></div>';
     var cv = document.getElementById("mesa-cv"), ctx = cv.getContext("2d");
     var S = st = { fim:false, t:DUR, pausa:0, parada:0, esq:false, dir:false, alvo:null, msgAte:0, acabou:false };
@@ -29250,7 +29248,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
       var ko = W * 0.16, kr = W * 0.23, pos = { TL:[ko, ko], TR:[W - ko, ko], BL:[ko, H - ko], BR:[W - ko, H - ko] };
       K = [];
       T.forEach(function(t){ (CANTOS[N][t.lado] || []).forEach(function(c, j){ K.push({ time:t, canto:c, x:pos[c][0], y:pos[c][1], reach:kr, ph:Math.random() * 6, chute:0, cd:0, tecla:t === eu ? (CANTOS[N].b.length === 1 ? "chD" : (c === "BL" ? "chE" : "chD")) : null }); }); });
-      var gw = W * 0.12, off = W * 0.05;
+      var gw = W * 0.16, off = W * 0.06;
       T.forEach(function(t){ var p = t.gk = t.gk || { s:0.5, v:0 }; p.w = gw; p.off = off; });
       ball = old && old.W === W ? old : { x:W / 2, y:H / 2, vx:0, vy:0, W:W };
       if(!old) saque();
@@ -29269,10 +29267,10 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
       ball.vx = Math.cos(a) * pw; ball.vy = Math.sin(a) * pw; S.parada = 0; som("chute");
       return true;
     }
-    function colSeg(s, rest){
+    function colSeg(s, rest, extra){ var RR = BR + (extra || 0);
       var ex = s.x2 - s.x1, ey = s.y2 - s.y1, L2 = ex * ex + ey * ey, t = Math.max(0, Math.min(1, ((ball.x - s.x1) * ex + (ball.y - s.y1) * ey) / L2));
       var px = s.x1 + ex * t, py = s.y1 + ey * t, dx = ball.x - px, dy = ball.y - py, d = Math.hypot(dx, dy);
-      if(d < BR && d > 0.0001){ var nx = dx / d, ny = dy / d; ball.x = px + nx * BR; ball.y = py + ny * BR; var vn = ball.vx * nx + ball.vy * ny; if(vn < 0){ ball.vx -= (1 + rest) * vn * nx; ball.vy -= (1 + rest) * vn * ny; return Math.abs(vn); } }
+      if(d < RR && d > 0.0001){ var nx = dx / d, ny = dy / d; ball.x = px + nx * RR; ball.y = py + ny * RR; var vn = ball.vx * nx + ball.vy * ny; if(vn < 0){ ball.vx -= (1 + rest) * vn * nx; ball.vy -= (1 + rest) * vn * ny; return Math.abs(vn); } }
       return 0;
     }
     function colCirc(cx, cy, r, rest, kick){
@@ -29298,7 +29296,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
       g.v = vx * W; g.s = Math.max(lim1, Math.min(lim2, g.s + vx * dt));
       // goleiros da CPU
       T.forEach(function(t){
-        if(!t.cpu || !t.vivo) return; var p = t.gk, vel = 0.3 + (t.f - 70) * 0.008, alvo; if(p.erro == null || Math.random() < dt * 1.5) p.erro = (Math.random() - 0.5) * 0.16;
+        if(!t.cpu || !t.vivo) return; var p = t.gk, vel = 0.16 + Math.max(0, t.f - 70) * 0.005, alvo; if(p.erro == null || Math.random() < dt * 1.2) p.erro = (Math.random() - 0.5) * 0.3;
         var b = (t.lado === "t" || t.lado === "b") ? ball.x / W : ball.y / H;
         var vem = t.lado === "t" ? ball.vy < 0 : t.lado === "b" ? ball.vy > 0 : t.lado === "l" ? ball.vx < 0 : ball.vx > 0;
         alvo = (vem ? b : 0.5 + (b - 0.5) * 0.5) + p.erro; alvo = Math.max(lim1, Math.min(lim2, alvo));
@@ -29307,11 +29305,8 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
       if(S.pausa > 0){ S.pausa -= dt; if(S.pausa <= 0 && !S.acabou){ saque(); som("vai"); } return; }
       var sub = 4, h = dt / sub;
       for(var i = 0; i < sub; i++){
-        // mesa inclinada para fora: a bola escorrega para as bordas e para os cantos (onde ficam os bonecos)
-        var dx = ball.x - W / 2, dy = ball.y - H / 2, dc = Math.hypot(dx, dy) || 1;
-        if(dc > W * 0.04){ ball.vx += dx / dc * W * 0.45 * h; ball.vy += dy / dc * W * 0.45 * h; }
         ball.x += ball.vx * h; ball.y += ball.vy * h;
-        var atr = Math.pow(0.55, h); ball.vx *= atr; ball.vy *= atr;
+        var sp = Math.hypot(ball.vx, ball.vy), vmin = W * 0.8, vmx = W * 2.1; if(sp > 0.001 && (sp < vmin || sp > vmx)){ var kf = (sp < vmin ? vmin : vmx) / sp; ball.vx *= kf; ball.vy *= kf; } if(sp > 0.001){ var sp3 = Math.hypot(ball.vx, ball.vy), mn = 0.32 * sp3; if(Math.abs(ball.vy) < mn && (N < 4 || Math.abs(ball.vx) > mn)){ ball.vy = (ball.vy < 0 ? -1 : 1) * mn; ball.vx = (ball.vx < 0 ? -1 : 1) * Math.sqrt(Math.max(0, sp3 * sp3 - mn * mn)); } if(N === 4 && Math.abs(ball.vx) < mn){ ball.vx = (ball.vx < 0 ? -1 : 1) * mn; ball.vy = (ball.vy < 0 ? -1 : 1) * Math.sqrt(Math.max(0, sp3 * sp3 - mn * mn)); } }
         // gols
         var gl = null;
         if(ball.y > H + BR && ball.x > G1 && ball.x < G2) gl = "b"; else if(ball.y < -BR && ball.x > G1 && ball.x < G2) gl = "t";
@@ -29321,7 +29316,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
         [[G1,0],[G2,0],[G1,H],[G2,H],[0,G1],[0,G2],[W,G1],[W,G2]].forEach(function(p){ colCirc(p[0], p[1], 2, 0.7); });
         bumps.forEach(function(b){ if(colCirc(b.x, b.y, b.r, 0.9, W * 0.25)){ b.hit = now; som("bump"); } });
         K.forEach(function(k){ colCirc(k.x, k.y, W * 0.042, 0.6); });
-        T.forEach(function(t){ if(!t.vivo) return; var s = gkSeg(t); if(colSeg(s, 0.75)){ if(t.lado === "t" || t.lado === "b") ball.vx += t.gk.v * 0.35; else ball.vy += t.gk.v * 0.35; } });
+        T.forEach(function(t){ if(!t.vivo) return; var s = gkSeg(t); if(colSeg(s, 0.9, W * 0.022)){ var hor = (t.lado === "t" || t.lado === "b"), cx = (s.x1 + s.x2) / 2, cy = (s.y1 + s.y2) / 2, of = Math.max(-1, Math.min(1, hor ? (ball.x - cx) / (t.gk.w / 2) : (ball.y - cy) / (t.gk.w / 2))); var sp2 = Math.min(W * 2.1, Math.hypot(ball.vx, ball.vy) * 1.08 + W * 0.06), an = of * 1.0; var nx = t.lado === "l" ? 1 : t.lado === "r" ? -1 : 0, ny = t.lado === "t" ? 1 : t.lado === "b" ? -1 : 0; var dxo = hor ? Math.sin(an) : nx * Math.cos(an), dyo = hor ? ny * Math.cos(an) : Math.sin(an); ball.vx = dxo * sp2 + (hor ? t.gk.v * 0.25 : 0); ball.vy = dyo * sp2 + (hor ? 0 : t.gk.v * 0.25); t.gk.hit = now; som("chute"); } });
         if(ball.x < -30 || ball.x > W + 30 || ball.y < -30 || ball.y > H + 30) saque();
       }
       var vel = Math.hypot(ball.vx, ball.vy);
@@ -29375,7 +29370,14 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
       });
       bumps.forEach(function(b){ var on = b.hit && now - b.hit < 0.15; ctx.beginPath(); ctx.arc(b.x, b.y, b.r * (on ? 1.12 : 1), 0, Math.PI * 2); ctx.fillStyle = on ? "#fff" : b.c; ctx.shadowColor = b.c; ctx.shadowBlur = on ? 18 : 6; ctx.fill(); ctx.shadowBlur = 0; ctx.lineWidth = 3; ctx.strokeStyle = "#222"; ctx.stroke(); });
       // goleiros
-      T.forEach(function(t){ if(!t.vivo) return; var s = gkSeg(t), hh = W * 0.022; ctx.lineCap = "round"; ctx.strokeStyle = "#111"; ctx.lineWidth = hh + 3; ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke(); ctx.strokeStyle = t.cor; ctx.lineWidth = hh; ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke(); });
+      T.forEach(function(t){ if(!t.vivo) return; var s = gkSeg(t), hh = W * 0.044, on = t.gk.hit && now - t.gk.hit < 0.12;
+        ctx.lineCap = "round"; ctx.strokeStyle = "#111"; ctx.lineWidth = hh + 4; ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke();
+        ctx.strokeStyle = on ? "#ffffff" : t.cor; ctx.shadowColor = t.cor; ctx.shadowBlur = on ? 16 : 6; ctx.lineWidth = hh; ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke(); ctx.shadowBlur = 0;
+        var cx = (s.x1 + s.x2) / 2, cy = (s.y1 + s.y2) / 2, r = W * 0.034, im = imgDe(t.nome);
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = "#111"; ctx.stroke();
+        if(im && im.complete && im.naturalWidth){ ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r - 1.5, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(im, cx - r * 0.85, cy - r * 0.85, r * 1.7, r * 1.7); ctx.restore(); }
+        else { ctx.font = Math.round(r * 1.3) + "px system-ui,Apple Color Emoji,Segoe UI Emoji"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#000"; ctx.fillText(bandeira(t.nome), cx, cy + 1); }
+      });
       // bonecos
       K.forEach(function(k){
         var t = k.time, a = mira(k, now), chutando = k.chute > now, perto = Math.hypot(ball.x - k.x, ball.y - k.y) < k.reach + BR, r = W * 0.042;
@@ -29432,7 +29434,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     cv.addEventListener("pointerdown", function(ev){ ev.preventDefault(); toqueCampo(ev); });
     cv.addEventListener("pointermove", function(ev){ if(ev.buttons || ev.pointerType === "touch") toqueCampo(ev); });
     cv.addEventListener("pointerup", function(){ S.alvo = null; });
-    S.kd = function(e){ if(e.key === "ArrowLeft"){ S.esq = true; e.preventDefault(); } else if(e.key === "ArrowRight"){ S.dir = true; e.preventDefault(); } else if(e.key === "a" || e.key === "A") acao(umChute ? "chD" : "chE"); else if(e.key === "d" || e.key === "D") acao("chD"); };
+    S.kd = function(e){ if(e.key === "ArrowLeft"){ S.esq = true; e.preventDefault(); } else if(e.key === "ArrowRight"){ S.dir = true; e.preventDefault(); }  };
     S.ku = function(e){ if(e.key === "ArrowLeft") S.esq = false; else if(e.key === "ArrowRight") S.dir = false; };
     S.rs = function(){ medir(); };
     window.addEventListener("keydown", S.kd); window.addEventListener("keyup", S.ku); window.addEventListener("resize", S.rs);
@@ -29447,7 +29449,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     if(document.getElementById("btn-mesa")) return;
     var ref = document.getElementById("btn-batalha"); if(!ref || !ref.parentNode) return;
     var b = document.createElement("button"); b.type = "button"; b.className = "menu-btn"; b.id = "btn-mesa";
-    b.innerHTML = '<h3>🎮 Futebol de Mesa</h3><p>Arcade de mesa • 2 a 4 jogadores ao mesmo tempo • 10 vidas • 2:30 • times liberados e seleções</p>';
+    b.innerHTML = '<h3>🎮 Futebol de Mesa</h3><p>Arcade de mesa • só o goleiro • 2 a 4 jogadores ao mesmo tempo • 10 vidas • 2:30 • times liberados e seleções</p>';
     b.style.setProperty("background", "linear-gradient(135deg,#1b4d2b 0%,#2f9e44 55%,#5c3d1e 100%)", "important");
     b.style.setProperty("border", "1px solid #e3b341", "important");
     b.addEventListener("click", function(ev){ ev.preventDefault(); ev.stopPropagation(); abrir(); });
