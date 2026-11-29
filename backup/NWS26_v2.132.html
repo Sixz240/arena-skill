@@ -13352,7 +13352,7 @@ function iniciarCampoPenaltis(cfg){
     const gkFlag = euCobra ? flagF : flagC;
     const gkNome = euCobra ? (nomesF[0]||"Goleiro") : (nomesC[0]||"Goleiro");
     const btFlag = euCobra ? flagC : flagF;
-    const btNome = (typeof batedor==="object" && batedor.nome) ? batedor.nome : (euCobra ? (batedores[(Math.max(1,rodada)-1)%batedores.length]||nomesC[1]||"Batedor") : (nomesF[10]||nomesF[1]||"Batedor"));
+    const btNome = (typeof batedor==="object" && batedor.nome && salve) ? batedor.nome : (euCobra ? (batedores[(Math.max(1,rodada)-1)%batedores.length]||nomesC[1]||"Batedor") : (nomesF[10]||nomesF[1]||"Batedor"));
     bolinha(gk.x, gk.y, 13, euCobra ? "#e85d4c" : "#f0c419", gkFlag, gkNome, !euCobra, euCobra ? escudoF : escudoC);
     bolinha(batedor.x, batedor.y, 13, euCobra ? "#f0c419" : "#e85d4c", btFlag, btNome, euCobra, euCobra ? escudoC : escudoF);
     ctx.beginPath(); ctx.arc(ball.x,ball.y,7,0,Math.PI*2);
@@ -13446,7 +13446,7 @@ function iniciarCampoPenaltis(cfg){
       if(deQuem==="eu") vezCro(); else vezBra();
       return;
     }
-    if(deQuem==="eu"){ if(gol) meus++; fase="eles"; show(gol?"GOL!":(gol===false && window._penFora?"PRA FORA!":"DEFENDEU!"),900); }
+    if(deQuem==="eu"){ if(gol) meus++; fase="eles"; show(gol?((window.__golEspecial&&window.__golEspecial(casa,(salve&&typeof batedor==="object"&&batedor&&batedor.nome)||batedores[(Math.max(1,rodada)-1)%batedores.length]))||"GOL!"):(gol===false && window._penFora?"PRA FORA!":"DEFENDEU!"),900); }
     else { if(gol) deles++; fase="eu"; show(gol?"GOL DELES!":(window._penFora?"PRA FORA DELES!":"VOCÊ DEFENDEU!"),900); rodada++; }
     window._penFora=false;
     attPlacar();
@@ -13865,7 +13865,7 @@ function iniciarCampoAtual(cfg){
   }
   function goal(scoringSide){
     score[scoringSide]++;updateHud();running=false;shotSide=null;ballOwner=-1;pendingTarget=-1;
-    if(overlay){const meu=scoringSide===humanSide,quem=window._fcUltimoChute&&players.some(p=>p.side===scoringSide&&p.name===window._fcUltimoChute)?window._fcUltimoChute:(scoringSide==="casa"?casa:fora);overlay.innerHTML='<div class="fc-banner'+(meu?'':' ruim')+'"><small>'+(meu?'GOL DO SEU TIME':'GOL DO ADVERSÁRIO')+'</small><b>GOOOL!</b><span>⚽ '+String(quem).replace(/[<>&]/g,"")+' • '+score.casa+' - '+score.fora+'</span></div>';overlay.style.opacity="1";}
+    if(overlay){const meu=scoringSide===humanSide,quem=window._fcUltimoChute&&players.some(p=>p.side===scoringSide&&p.name===window._fcUltimoChute)?window._fcUltimoChute:(scoringSide==="casa"?casa:fora);overlay.innerHTML='<div class="fc-banner'+(meu?'':' ruim')+'"><small>'+(meu?'GOL DO SEU TIME':'GOL DO ADVERSÁRIO')+'</small><b>'+((window.__golEspecial&&window.__golEspecial(scoringSide==="casa"?casa:fora,quem,true))||'GOOOL!')+'</b><span>⚽ '+String(quem).replace(/[<>&]/g,"")+' • '+score.casa+' - '+score.fora+'</span></div>';overlay.style.opacity="1";}
     delayed(function(){
       if(ended)return;
       ball.x=W/2;ball.y=H/2;ball.vx=0;ball.vy=0;
@@ -28008,7 +28008,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.131", DATA_V = "29/11/2026", KEY = "eaConfig";
+  var VERSAO = "2.132", DATA_V = "29/11/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -28592,7 +28592,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   function somar(g, a, b, ga, gb){ var A = C.lib.tab[g][a], B = C.lib.tab[g][b]; A.j++; B.j++; A.gp += ga; A.gc += gb; B.gp += gb; B.gc += ga;
     if(ga > gb){ A.v++; A.pts += 3; B.d++; } else if(gb > ga){ B.v++; B.pts += 3; A.d++; } else { A.e++; B.e++; A.pts++; B.pts++; } }
   function campeao(oque){
-    if(oque === "lib"){ estado.tacasLib = (estado.tacasLib || 0) + 1; try{ localStorage.setItem("eaTacasLib", String(estado.tacasLib)); }catch(e){} estado.moedas = (estado.moedas || 0) + 500; }
+    if(oque === "lib"){ try{ if(estado.time === "Palmeiras" && String(estado.nomeManager || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase().replace(/\s+/g, " ") === "abel ferreira" && window.palLib26Liberar && !(window.palLib26Liberado && window.palLib26Liberado())){ window.palLib26Liberar(); setTimeout(function(){ alert("🟢 Palmeiras Libertadores 2026 liberado! Abel Ferreira campeão da Libertadores. O time já está em Especiais na Batalha Livre e nos Pênaltis."); }, 400); } }catch(e){} estado.tacasLib = (estado.tacasLib || 0) + 1; try{ localStorage.setItem("eaTacasLib", String(estado.tacasLib)); }catch(e){} estado.moedas = (estado.moedas || 0) + 500; }
     else { estado.tacasCdB = (estado.tacasCdB || 0) + 1; try{ localStorage.setItem("eaTacasCdB", String(estado.tacasCdB)); }catch(e){} estado.moedas = (estado.moedas || 0) + 300; }
     try{ attMoedas(); attTacas(); salvar(); }catch(e){}
   }
@@ -29106,6 +29106,85 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   if(typeof iniciarModo === "function") window.iniciarModo = iniciarModo = (function(o){ return function(m){ aplicar(m === "batalha"); var r = o.apply(this, arguments); aplicar(); return r; }; })(iniciarModo);
   aplicar(); setTimeout(aplicar, 1500); setTimeout(aplicar, 5000);
   setInterval(aplicar, 700);
+})();
+
+</script>
+<script id="palmeiras-lib-2026">
+// ===== Time especial: Palmeiras Libertadores 2026 (Batalha Livre e Pênaltis) =====
+// Libera ganhando a Libertadores no Modo Carreira de Manager com o treinador "Abel Ferreira" no Palmeiras.
+(function(){
+  var NOME = "Palmeiras Libertadores 2026", KEY = "eaPalLib26";
+  function P(arr){ return arr.map(function(x){ return { n:x[0], p:x[1] || "Brasil" }; }); }
+  // titulares primeiro em cada posição (o XI sai deles), depois os reservas
+  var ELENCO = {
+    GOL: P([["Carlos Miguel"],["Marcelo Lomba"],["Aranha"]]),
+    LAT: P([["Agustín Giay","Argentina"],["Joaquín Piquerez","Uruguai"],["Khellven"],["Jefté"]]),
+    ZAG: P([["Gustavo Gómez","Paraguai"],["Murilo"],["Bruno Fuchs"],["Micael"],["Benedetti"]]),
+    VOL: P([["Aníbal Moreno","Argentina"],["Marlon Freitas"],["Andreas Pereira"],["Emiliano Martínez","Uruguai"],["Lucas Evangelista"]]),
+    MEI: P([["Maurício"],["Felipe Anderson"],["Allan"]]),
+    ATA: P([["Ramón Sosa","Paraguai"],["Vitor Roque"],["José Manuel López","Argentina"],["Facundo Torres","Uruguai"],["Paulinho"],["Bruno Rodrigues"],["Luighi"]])
+  };
+  var XI = ["Carlos Miguel","Agustín Giay","Joaquín Piquerez","Gustavo Gómez","Murilo","Aníbal Moreno","Marlon Freitas","Andreas Pereira","Ramón Sosa","Vitor Roque","José Manuel López"];
+  var NOTAS = { "Carlos Miguel":82,"Gustavo Gómez":85,"Murilo":82,"Agustín Giay":81,"Joaquín Piquerez":83,"Aníbal Moreno":84,"Marlon Freitas":83,"Andreas Pereira":84,"Ramón Sosa":84,"Vitor Roque":85,"José Manuel López":84,"Facundo Torres":82,"Maurício":80,"Felipe Anderson":81,"Paulinho":80,"Khellven":78,"Emiliano Martínez":80,"Bruno Fuchs":79,"Allan":78 };
+  var FRASE = "GOL!!!!! 1 X 0 NO ESTUDIANTES!";
+
+  function liberado(){ try{ return localStorage.getItem(KEY) === "1" || !!(estado && estado.palLib26); }catch(e){ return false; } }
+  window.palLib26Liberado = liberado;
+  window.palLib26Liberar = function(){ try{ localStorage.setItem(KEY, "1"); }catch(e){} try{ estado.palLib26 = true; salvar(); }catch(e){} };
+
+  // escudo especial (imagem própria: não muda quando o Palmeiras normal troca de escudo)
+  function setup(){
+    try{
+      var esc = window._escudosBR || (window._escudosBR = {});
+      var ev = window.__palEvento && window.__palEvento.EV;
+      if(ev && !(esc[NOME] && esc[NOME].src === ev)){ var im = new Image(); im.src = ev; esc[NOME] = im; }
+      if(typeof bandeiras !== "undefined") bandeiras[NOME] = "🟢";
+      window.P3D_KITS = window.P3D_KITS || {}; if(!window.P3D_KITS[NOME] && window.P3D_KITS["Palmeiras"]) window.P3D_KITS[NOME] = window.P3D_KITS["Palmeiras"];
+      if(typeof plantelUCL !== "undefined") plantelUCL[NOME] = ELENCO;
+    }catch(e){}
+  }
+  setup(); setTimeout(setup, 1500); setTimeout(setup, 5000);
+
+  // elenco, XI, notas e força
+  if(typeof getElencoPais === "function") window.getElencoPais = getElencoPais = (function(o){ return function(p){ try{ var t = p || estado.time || estado.pais; if(t === NOME) return ELENCO; }catch(e){} return o.apply(this, arguments); }; })(getElencoPais);
+  if(typeof nomesTimeCampo === "function") window.nomesTimeCampo = nomesTimeCampo = (function(o){ return function(t){ if(t === NOME) return XI.slice(); return o.apply(this, arguments); }; })(nomesTimeCampo);
+  if(typeof ovrJogador === "function") window.ovrJogador = ovrJogador = (function(o){ return function(n){ try{ if(NOTAS[n] != null && ((typeof meuPaisBatalha !== "undefined" && meuPaisBatalha === NOME) || (typeof advPaisBatalha !== "undefined" && advPaisBatalha === NOME))) return NOTAS[n]; }catch(e){} return o.apply(this, arguments); }; })(ovrJogador);
+  if(typeof forcaDe === "function") window.forcaDe = forcaDe = (function(o){ return function(n){ if(n === NOME) return 90; return o.apply(this, arguments); }; })(forcaDe);
+
+  // categoria Especiais (e Todos) da Batalha Livre / Pênaltis
+  if(typeof window.timesCategoriaBatalha === "function"){
+    var tcb = window.timesCategoriaBatalha;
+    window.timesCategoriaBatalha = timesCategoriaBatalha = function(cat){
+      var l = tcb.apply(this, arguments) || [];
+      if(liberado() && (cat === "especiais" || cat === "todos") && l.indexOf(NOME) < 0){ l = l.slice(); if(cat === "especiais") l.unshift(NOME); else { l.push(NOME); l.sort(); } }
+      return l;
+    };
+  }
+
+  // card no menu Especiais (objetivo)
+  if(typeof window.abrirEspeciais === "function"){
+    var aes = window.abrirEspeciais;
+    window.abrirEspeciais = abrirEspeciais = function(){
+      var r = aes.apply(this, arguments);
+      try{
+        var div = document.getElementById("lista-especiais");
+        if(div && !div.querySelector("[data-esp-pallib]") && typeof cardEspecial === "function"){
+          var w = document.createElement("div"); w.setAttribute("data-esp-pallib", "1");
+          w.innerHTML = cardEspecial("🟢", NOME, liberado(), "Especiais • Batalha Livre e Pênaltis",
+            "Ganhe a Libertadores no 👔 Modo Carreira de Manager com o treinador chamado Abel Ferreira usando o Palmeiras. Libera o time campeão de 2026 com o escudo do Evento e o elenco da Libertadores.",
+            liberado() ? "Liberado ✅" : "Ainda não conquistado");
+          div.insertBefore(w, div.firstChild);
+        }
+      }catch(e){}
+      return r;
+    };
+  }
+
+  // o gol do Sosa
+  window.__golEspecial = function(time, autor, html){
+    try{ if(time === NOME && /sosa/i.test(String(autor || ""))) return html ? '<span style="display:block;font-size:.5em;line-height:1.08;word-break:keep-all;overflow-wrap:normal">GOL!!!!!<br>1 X 0 NO ESTUDIANTES!</span>' : FRASE; }catch(e){}
+    return null;
+  };
 })();
 
 </script>
