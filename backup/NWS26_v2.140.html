@@ -28008,7 +28008,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.139", DATA_V = "29/11/2026", KEY = "eaConfig";
+  var VERSAO = "2.140", DATA_V = "29/11/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -29153,8 +29153,8 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   }
   setup(); setTimeout(setup, 1500); setTimeout(setup, 5000);
 
-  var ORIG = null;
-  function ativo(){ return !!(typeof estado === "object" && estado && estado.sulaModo); }
+  var ORIG = null, TXT = { h2:null, sub:null };
+  function ativo(){ return !!(typeof estado === "object" && estado && estado.sulaModo && estado.modo === "liberta"); }
   function aplicar(on){
     try{
       if(!ORIG) ORIG = JSON.parse(JSON.stringify(gruposLib));
@@ -29162,6 +29162,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
       Object.keys(gruposLib).forEach(function(k){ delete gruposLib[k]; });
       Object.keys(G).forEach(function(k){ gruposLib[k] = G[k].slice(); });
       estado.sulaModo = !!on;
+      if(!on && TXT.h2 != null){ var h2 = document.querySelector("#escolha-time-lib h2"), sub = document.querySelector("#escolha-time-lib p"); if(h2) h2.innerHTML = TXT.h2; if(sub && TXT.sub != null) sub.innerHTML = TXT.sub; }
       if(on) setup();
     }catch(e){ console.error(e); }
   }
@@ -29234,6 +29235,11 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   }
   function embaralhar(a){ a = a.slice(); for(var i = a.length - 1; i > 0; i--){ var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 
+  // saiu do modo (menu, voltar ao menu ou outro modo): tudo volta a ser Libertadores
+  function desligar(){ try{ if(estado && (estado.sulaModo || (ORIG && gruposLib.A && gruposLib.A[0] === GRUPOS.A[0]))) aplicar(false); }catch(e){} }
+  if(typeof window.voltarMenu === "function"){ var vm = window.voltarMenu; window.voltarMenu = voltarMenu = function(){ desligar(); return vm.apply(this, arguments); }; }
+  if(typeof window.mostrar === "function"){ var mo = window.mostrar; window.mostrar = mostrar = function(id){ if(id === "menu") desligar(); return mo.apply(this, arguments); }; }
+  if(typeof window.iniciarModo === "function"){ var im0 = window.iniciarModo; window.iniciarModo = iniciarModo = function(){ desligar(); return im0.apply(this, arguments); }; }
   // qualquer outro botão do menu volta para a Libertadores normal
   document.addEventListener("click", function(ev){
     var t = ev.target; while(t && t !== document && !(t.classList && t.classList.contains("menu-btn"))) t = t.parentNode;
@@ -29284,6 +29290,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
       try{ if(typeof limparLiberta === "function") limparLiberta(); estado.libCal = null; estado.libTabs = null; estado.libKO = null; }catch(e){}
       abrirLiberta();
       var h2 = document.querySelector("#escolha-time-lib h2"), sub = document.querySelector("#escolha-time-lib p");
+      if(h2 && TXT.h2 == null){ TXT.h2 = h2.innerHTML; TXT.sub = sub ? sub.innerHTML : null; }
       if(h2) h2.textContent = "🌎 Sul-Americana 2026";
       if(sub) sub.textContent = "8 grupos de 4 (ida e volta). O 1º vai direto às oitavas; o 2º passa pelos playoffs (simulados) contra um 3º da Libertadores. Mata-mata em ida e volta. Final em jogo único.";
     });
