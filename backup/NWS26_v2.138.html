@@ -28008,7 +28008,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.137", DATA_V = "29/11/2026", KEY = "eaConfig";
+  var VERSAO = "2.138", DATA_V = "29/11/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -29181,6 +29181,59 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   };
   try{ if(estado && estado.sulaModo && estado.modo === "liberta") aplicar(true); else if(estado) estado.sulaModo = false; }catch(e){}
 
+  // ---------- playoffs (simulados): 2º da Sul-Americana x 3º da Liberta&#8288;dores ----------
+  function ordemTab(T){ return Object.keys(T).map(function(t){ var x = T[t]; return { nome:t, pts:x.pts, sg:x.gm - x.gs, gm:x.gm, v:x.v }; }).sort(function(a, b){ return b.pts - a.pts || b.sg - a.sg || b.gm - a.gm || b.v - a.v || a.nome.localeCompare(b.nome); }); }
+  function terceirosLib(){
+    var G = ORIG || {}, out = [];
+    Object.keys(G).forEach(function(g){
+      var ts = G[g], T = {}; ts.forEach(function(t){ T[t] = { pts:0, gm:0, gs:0, v:0 }; });
+      for(var i = 0; i < ts.length; i++) for(var j = 0; j < ts.length; j++){ if(i === j) continue; var r; try{ r = simular(ts[i], ts[j]); }catch(e){ r = { ga:Math.floor(Math.random() * 3), gb:Math.floor(Math.random() * 3) }; }
+        var A = T[ts[i]], B = T[ts[j]]; A.gm += r.ga; A.gs += r.gb; B.gm += r.gb; B.gs += r.ga; if(r.ga > r.gb){ A.pts += 3; A.v++; } else if(r.gb > r.ga){ B.pts += 3; B.v++; } else { A.pts++; B.pts++; } }
+      var o = ordemTab(T); if(o[2]) out.push(o[2].nome);
+    });
+    return out;
+  }
+  function confronto(a, b){ // a = 3º da Liberta&#8288;dores (ida em casa), b = 2º da Sul-Americana (volta em casa)
+    var i1, i2; try{ i1 = simular(a, b); i2 = simular(b, a); }catch(e){ i1 = { ga:1, gb:1 }; i2 = { ga:1, gb:1 }; }
+    var ga = i1.ga + i2.gb, gb = i1.gb + i2.ga, pen = ga === gb, venc = ga > gb ? a : gb > ga ? b : (Math.random() < 0.5 ? a : b);
+    return { a:a, b:b, ida:[i1.ga, i1.gb], volta:[i2.ga, i2.gb], agg:[ga, gb], pen:pen, venc:venc };
+  }
+  function escudo(t){ try{ return (typeof escudoBR === "function" ? escudoBR(t) : "") || ""; }catch(e){ return ""; } }
+  function htmlPO(lista){
+    return '<div class="match" style="border-left:4px solid #58a6ff"><div style="font-weight:800;color:#58a6ff;margin-bottom:.3rem">🌎 Playoffs simulados • 3º da Liberta&#8288;dores x 2º da Sul-Americana</div>' +
+      lista.map(function(c){ var eu = c.a === estado.time || c.b === estado.time;
+        return '<div style="font-size:.8rem;padding:.3rem 0;border-bottom:1px solid #30363d;' + (eu ? 'background:rgba(88,166,255,.15);font-weight:700' : '') + '"><span style="' + (c.venc === c.a ? 'color:#3fb950;font-weight:800' : 'opacity:.6') + '">' + escudo(c.a) + c.a + '</span> x <span style="' + (c.venc === c.b ? 'color:#3fb950;font-weight:800' : 'opacity:.6') + '">' + escudo(c.b) + c.b + '</span><span style="float:right">' + c.ida[0] + 'x' + c.ida[1] + ' / ' + c.volta[1] + 'x' + c.volta[0] + (c.pen ? ' (pên.)' : '') + '</span></div>'; }).join("") +
+      '<div style="font-size:.72rem;opacity:.7;margin-top:.3rem">Os vencedores enfrentam os líderes dos grupos nas oitavas.</div></div>';
+  }
+  if(typeof window.libFechaGrupo === "function"){
+    var lfg = window.libFechaGrupo;
+    window.libFechaGrupo = libFechaGrupo = function(){
+      if(!ativo() || !estado.libTabs) return lfg.apply(this, arguments);
+      var L = Object.keys(gruposLib), ords = {}; L.forEach(function(g){ ords[g] = ordemTab(estado.libTabs[g]); });
+      var pos = ords[estado.libGrupo].findIndex(function(x){ return x.nome === estado.time; }) + 1;
+      if(pos > 2) return lfg.apply(this, arguments);
+      var ter = embaralhar(terceirosLib()), po = L.map(function(g, k){ return confronto(ter[k] || ("3º Liberta\u2060dores " + (k + 1)), ords[g][1].nome); });
+      estado.sulaPO = po;
+      var meuPO = po.filter(function(c){ return c.b === estado.time; })[0];
+      if(meuPO && meuPO.venc !== estado.time){
+        estado.libFase = "fim";
+        var tt = document.getElementById("resultado-titulo"), msg = document.getElementById("resultado-msg");
+        if(tt) tt.innerHTML = "<h1>Eliminado nos playoffs</h1>";
+        if(msg) msg.innerHTML = "O <b>" + estado.time + "</b> foi 2º do Grupo " + estado.libGrupo + " e caiu nos playoffs para o <b>" + meuPO.a + "</b> (3º da Liberta&#8288;dores): ida " + meuPO.ida[1] + "x" + meuPO.ida[0] + " • volta " + meuPO.volta[0] + "x" + meuPO.volta[1] + (meuPO.pen ? " • pênaltis" : "") + ".";
+        try{ salvar(); }catch(e){} mostrar("resultado"); return;
+      }
+      // coloca o vencedor de cada playoff no lugar do 2º do grupo só para montar as oitavas (1º de um grupo x vencedor do playoff do grupo vizinho)
+      var bk = JSON.parse(JSON.stringify(estado.libTabs));
+      L.forEach(function(g, k){ var seg = ords[g][1].nome, w = po[k].venc; if(w !== seg){ var T = estado.libTabs[g]; T[w] = T[seg]; delete T[seg]; } });
+      var r;
+      try{ r = lfg.apply(this, arguments); } finally { estado.libTabs = bk; estado.libTab = bk[estado.libGrupo]; }
+      try{ var c = document.getElementById("conteudo"); if(c) c.insertAdjacentHTML("afterbegin", htmlPO(po)); }catch(e){}
+      try{ salvar(); }catch(e){}
+      return r;
+    };
+  }
+  function embaralhar(a){ a = a.slice(); for(var i = a.length - 1; i > 0; i--){ var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
   // qualquer outro botão do menu volta para a Libertadores normal
   document.addEventListener("click", function(ev){
     var t = ev.target; while(t && t !== document && !(t.classList && t.classList.contains("menu-btn"))) t = t.parentNode;
@@ -29221,7 +29274,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     setup();
     var b = document.createElement("button"); b.type = "button"; b.className = "menu-btn"; b.id = "btn-sula";
     var mini = ["River Plate","Racing","São Paulo","Atlético-MG","Olimpia","Millonarios"].map(function(t){ var im = window._escudosBR && window._escudosBR[t]; return im && im.src ? '<img src="' + im.src + '" style="width:24px;height:24px;object-fit:contain;margin-right:3px;vertical-align:middle">' : ""; }).join("");
-    b.innerHTML = '<h3>🌎 CONMEBOL Sul-Americana 2026</h3><p>Os 32 times reais • 8 grupos (ida e volta) • mata-mata ida e volta • final única</p><div style="margin-top:.3rem">' + mini + '</div>';
+    b.innerHTML = '<h3>🌎 CONMEBOL Sul-Americana 2026</h3><p>Os 32 times reais • 8 grupos • playoffs contra os 3º da Libertadores • mata-mata • final única</p><div style="margin-top:.3rem">' + mini + '</div>';
     b.style.setProperty("background", "linear-gradient(135deg,#0a1f3d 0%,#1f4f8a 60%,#0d2a52 100%)", "important");
     b.style.setProperty("border", "1px solid #58a6ff", "important");
     b.addEventListener("click", function(ev){
@@ -29232,7 +29285,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
       abrirLiberta();
       var h2 = document.querySelector("#escolha-time-lib h2"), sub = document.querySelector("#escolha-time-lib p");
       if(h2) h2.textContent = "🌎 Sul-Americana 2026";
-      if(sub) sub.textContent = "8 grupos de 4 (ida e volta). Os 2 primeiros vão às oitavas. Mata-mata em ida e volta. Final em jogo único.";
+      if(sub) sub.textContent = "8 grupos de 4 (ida e volta). O 1º vai direto às oitavas; o 2º passa pelos playoffs (simulados) contra um 3º da Libertadores. Mata-mata em ida e volta. Final em jogo único.";
     });
     ref.parentNode.insertBefore(b, ref.nextSibling);
   }
