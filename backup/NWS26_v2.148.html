@@ -12641,7 +12641,7 @@ function iniciarPartidaOnline(data){
   const meuLado = (String(meuSlot||"B1")[0]==="A") ? "casa" : "fora";
 
 
-  iniciarCampo({
+  ((data.versao==="atual"&&typeof iniciarCampoAtual==="function"&&!(data.slots&&Object.keys(data.slots).filter(function(k){return data.slots[k]&&data.slots[k].nick;}).length>2))?iniciarCampoAtual:iniciarCampo)({
     casa: casa,
     fora: fora,
     meuLado: meuLado,
@@ -13567,7 +13567,7 @@ function iniciarCampoAtual(cfg){
   canvas.width=Math.round(viewW*dpr); canvas.height=Math.round(viewH*dpr);
   const ctx=canvas.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0);
   const casa=String(cfg.casa||"Brasil"),fora=String(cfg.fora||"Argentina");
-  const humanSide=cfg.meuLado==="fora"?"fora":"casa",aiSide=humanSide==="casa"?"fora":"casa";
+  let humanSide=cfg.meuLado==="fora"?"fora":"casa",aiSide=humanSide==="casa"?"fora":"casa";
   const humanName=humanSide==="casa"?casa:fora,aiName=humanSide==="casa"?fora:casa;
   const casaEl=document.getElementById("campo-casa"),foraEl=document.getElementById("campo-fora");
   function teamLabel(side,pais){return (bandeiras[pais]||"")+" "+pais+" • "+(side===humanSide?"VOCÊ":"CPU");}
@@ -13620,7 +13620,7 @@ function iniciarCampoAtual(cfg){
     return arr;
   }
   const home=makeTeam("casa",casa,XIc), away=makeTeam("fora",fora,XIf), players=home.concat(away);
-  const humanTeam=humanSide==="casa"?home:away, aiTeam=humanSide==="casa"?away:home;
+  let humanTeam=humanSide==="casa"?home:away, aiTeam=humanSide==="casa"?away:home;
   const opponentRoster=document.getElementById("campo-atual-rival-nomes");
   if(opponentRoster)opponentRoster.textContent="Rivais: "+aiTeam.map(p=>p.name).join(" · ");
   players.forEach(p=>{if(p.pais==="Flamengo"||p.pais==="Palmeiras")p.r+=2;});players.forEach(p=>{if(p.gk&&(p.pais==="Palmeiras"||p.pais==="Palmeiras Libertadores 2026"))p.r+=6;});
@@ -13988,10 +13988,10 @@ function iniciarCampoAtual(cfg){
     const owner=ballOwner>=0?players[ballOwner]:null,ownerSide=owner?owner.side:null;
     const nearest={casa:-1,fora:-1},distSide={casa:Infinity,fora:Infinity};
     const parado=performance.now()<bolaParadaAte;
-    players.forEach((p,i)=>{if(p.gk||(i===selectedIdx&&p.side===humanSide))return;const d=owner?Math.hypot(p.x-owner.x,p.y-owner.y):Math.hypot(p.x-ball.x,p.y-ball.y);if(d<distSide[p.side]){distSide[p.side]=d;nearest[p.side]=i;}});
+    players.forEach((p,i)=>{if(p.gk||(i===selectedIdx&&p.side===humanSide)||(typeof ONL!=="undefined"&&ONL&&ONL.host&&i===gSel))return;const d=owner?Math.hypot(p.x-owner.x,p.y-owner.y):Math.hypot(p.x-ball.x,p.y-ball.y);if(d<distSide[p.side]){distSide[p.side]=d;nearest[p.side]=i;}});
     players.forEach((p,i)=>{
       if(p.gk){const along=vertical?ball.x:ball.y;const target=vertical?{x:Math.max(W/2-goalSpan*.39,Math.min(W/2+goalSpan*.39,along)),y:p.side===humanSide?H-margin-18:margin+18}:{x:p.side===humanSide?margin+18:W-margin-18,y:Math.max(H/2-goalSpan*.39,Math.min(H/2+goalSpan*.39,along))};moveToward(p,target.x,target.y,(p.side===aiSide&&shotSide===humanSide&&ballOwner<0)?60:120+(p.ovr||75)*.2,dt);return;}
-      if(i===selectedIdx&&p.side===humanSide)return;
+      if((i===selectedIdx&&p.side===humanSide)||(typeof ONL!=="undefined"&&ONL&&ONL.host&&i===gSel))return;
       if(parado&&i!==ballOwner)return;
       if(i===ballOwner){
         if(p.side===aiSide){
@@ -14081,6 +14081,90 @@ function iniciarCampoAtual(cfg){
   function onPointerUp(e){if(!dragging)return;const pos=getCanvasPoint(e);dragging=false;if(tapComBola){tapComBola=false;if(dragMoved){moveTarget=null;return;}if(escanteioHumano&&ballOwner===selectedIdx&&selectedIdx===escanteioHumano.ki){const comp0=companheiroTocado(pos);if(comp0>=0){passTo(comp0);return;}const yL=margin;const na=humanTeam.map(p=>players.indexOf(p)).filter(k=>k!==selectedIdx&&!players[k].gk&&players[k].y<yL+360);if(na.length){passTo(na[Math.floor(Math.random()*na.length)]);return;}}if(ballOwner===selectedIdx){const comp=companheiroTocado(pos);if(comp>=0){passTo(comp);return;}aimVector=normalizeAim(pos.x-ball.x,pos.y-ball.y);userShoot();}return;}if(aiming){aiming=false;if(Math.hypot(pos.x-aimStart.x,pos.y-aimStart.y)>16){aimPoint=pos;aimVector=normalizeAim(pos.x-ball.x,pos.y-ball.y);}else{aimPoint=null;aimVector=null;}return;}if(dragMoved)moveTarget=null;}
   function onKey(e){if(e.key===" "){e.preventDefault();userShoot();}if(e.key.toLowerCase()==="p")pass();if(e.key.toLowerCase()==="t")switchPlayer();}
   function tick(ts){if(!campoGame)return;const dt=Math.min(.045,Math.max(.001,(ts-lastTs)/1000));lastTs=ts;physics(dt);if(ballOwner>=0)positionBall();updateCamera();drawField();updateHud();raf=requestAnimationFrame(tick);if(campoGame)campoGame.raf=raf;}
+  // ===== Batalha com Código na VERSÃO ATUAL: o dono da sala roda a partida, o convidado manda os comandos e desenha o estado =====
+  const ONL=(cfg.online&&typeof sala!=="undefined"&&sala&&sala.ref)?{host:!!sala.host,ref:sala.ref.child("campoAtual")}:null;
+  let gSel=-1,gMove=null,gAim=null,gAimPt=null,onlUltEnvio=0,onlCmdsFeitos={},onlEstado=null,onlSelLocalAte=0,onlAcoes=[],onlAcaoId=0,onlOvAnt="",onlListeners=[];
+  function onlOuvir(r,fn){r.on("value",fn);onlListeners.push([r,fn]);}
+  function onlParar(){onlListeners.forEach(function(x){try{x[0].off("value",x[1]);}catch(e){}});onlListeners=[];}
+  function trocaLados(){let t=humanSide;humanSide=aiSide;aiSide=t;t=humanTeam;humanTeam=aiTeam;aiTeam=t;t=selectedIdx;selectedIdx=gSel;gSel=t;t=moveTarget;moveTarget=gMove;gMove=t;t=aimVector;aimVector=gAim;gAim=t;t=aimPoint;aimPoint=gAimPt;gAimPt=t;}
+  function comoConvidado(fn){trocaLados();try{fn();}catch(e){console.warn(e);}finally{trocaLados();}}
+  if(ONL){
+    try{
+      if(casaEl)casaEl.textContent=(bandeiras[casa]||"")+" "+casa+" • "+(cfg.nickCasa||"Casa");
+      if(foraEl)foraEl.textContent=(bandeiras[fora]||"")+" "+fora+" • "+(cfg.nickFora||"Fora");
+      if(opponentRoster)opponentRoster.textContent="Online • "+(cfg.nickCasa||"")+" x "+(cfg.nickFora||"");
+    }catch(e){}
+    if(ONL.host){
+      // ---------- DONO DA SALA ----------
+      gSel=players.indexOf(aiTeam[Math.min(9,aiTeam.length-1)]);
+      try{ONL.ref.remove();}catch(e){}
+      const setOwner0=setOwner;
+      setOwner=function(i){setOwner0(i);if(i>=0&&players[i]&&players[i].side===aiSide&&!players[i].gk)gSel=i;};
+      const physics0=physics;
+      physics=function(dt){
+        if(running&&!ended&&gMove&&players[gSel]&&players[gSel].side===aiSide){const p=players[gSel],speed=gSel===ballOwner?205+(p.ovr||75)*.65:220+(p.ovr||75)*.65;moveToward(p,gMove.x,gMove.y,speed,dt);if(Math.hypot(p.x-gMove.x,p.y-gMove.y)<7)gMove=null;}
+        physics0(dt);
+        const agora=performance.now();
+        if(agora-onlUltEnvio>66||ended){onlUltEnvio=agora;enviarEstadoAtual();}
+      };
+      const endGame0=endGame;
+      endGame=function(){endGame0();enviarEstadoAtual(true);onlParar();};
+      onlOuvir(ONL.ref.child("cmd"),function(snap){
+        const c=snap.val();if(!c)return;
+        if(typeof c.sel==="number"&&players[c.sel]&&players[c.sel].side===aiSide&&!players[c.sel].gk&&ballOwner!==gSel)gSel=c.sel;
+        gMove=(typeof c.mx==="number")?{x:clamp(c.mx,margin+4,W-margin-4),y:clamp(c.my,margin+4,H-margin-4)}:null;
+        (c.acts||[]).forEach(function(a){
+          if(!a||onlCmdsFeitos[a.id])return;onlCmdsFeitos[a.id]=1;
+          comoConvidado(function(){
+            if(a.t==="shoot"){aimVector=(typeof a.ax==="number")?{x:a.ax,y:a.ay}:null;userShoot();}
+            else if(a.t==="pass")pass();
+            else if(a.t==="passTo")passTo(a.k);
+            else if(a.t==="tackle")userTackle(true);
+            else if(a.t==="switch")switchPlayer();
+          });
+        });
+      });
+    }else{
+      // ---------- CONVIDADO ----------
+      physics=function(dt){
+        const st=onlEstado;if(!st)return;
+        const al=1-Math.exp(-dt*14);
+        (st.p||[]).forEach(function(q,i){const p=players[i];if(!p||!q)return;p.x+=(q[0]-p.x)*al;p.y+=(q[1]-p.y)*al;p.fx=q[2]||0;p.fy=q[3]||0;});
+        if(st.b){ball.x+=(st.b[0]-ball.x)*al;ball.y+=(st.b[1]-ball.y)*al;}
+        ballOwner=typeof st.o==="number"?st.o:-1;
+        score.casa=st.sc?st.sc[0]:0;score.fora=st.sc?st.sc[1]:0;
+        timeLeft=typeof st.t==="number"?st.t:timeLeft;
+        if(performance.now()>onlSelLocalAte&&typeof st.s==="number"&&players[st.s])selectedIdx=st.s;
+        if(st.ov!==onlOvAnt&&overlay){onlOvAnt=st.ov;overlay.innerHTML=String(st.ov||"").replace("GOL DO SEU TIME","§§").replace("GOL DO ADVERSÁRIO","GOL DO SEU TIME").replace("§§","GOL DO ADVERSÁRIO");overlay.style.opacity=st.ov?"1":overlay.style.opacity;}
+        if(st.end&&!ended){endGame();}
+        const agora=performance.now();
+        if(agora-onlUltEnvio>80){onlUltEnvio=agora;enviarComando();}
+      };
+      function acao(t,extra){onlAcaoId++;const a=Object.assign({id:(sala.meuSlot||"B1")+"_"+Date.now()+"_"+onlAcaoId,t:t},extra||{});onlAcoes.push(a);if(onlAcoes.length>6)onlAcoes.shift();enviarComando();}
+      userShoot=function(){if(running&&!ended&&ballOwner===selectedIdx)acao("shoot",aimVector?{ax:aimVector.x,ay:aimVector.y}:{});};
+      pass=function(){if(running&&!ended&&ballOwner===selectedIdx)acao("pass");};
+      passTo=function(k){if(running&&!ended&&ballOwner===selectedIdx)acao("passTo",{k:k});};
+      userTackle=function(){if(running&&!ended)acao("tackle");};
+      switchPlayer=function(){if(ended||ballOwner===selectedIdx)return;const field=humanTeam.map(p=>({p,i:players.indexOf(p)})).filter(x=>!x.p.gk);if(!field.length)return;const at=field.findIndex(x=>x.i===selectedIdx);selectedIdx=field[(at+1+field.length)%field.length].i;onlSelLocalAte=performance.now()+700;moveTarget=null;updateHud();updateCamera();enviarComando();};
+      let onlVivo=false;onlOuvir(ONL.ref.child("st"),function(snap){const v=snap.val();if(!v)return;if(!v.end)onlVivo=true;if(v.end&&!onlVivo)return;onlEstado=v;});
+      const endGame0=endGame;
+      endGame=function(){endGame0();onlParar();};
+    }
+  }
+  function enviarEstadoAtual(fim){
+    if(!ONL||!ONL.host)return;
+    try{ONL.ref.child("st").set({
+      p:players.map(function(p){return[Math.round(p.x),Math.round(p.y),Math.round((p.fx||0)*100)/100,Math.round((p.fy||0)*100)/100];}),
+      b:[Math.round(ball.x),Math.round(ball.y)],o:ballOwner,s:gSel,sc:[score.casa,score.fora],t:Math.round(timeLeft*10)/10,
+      ov:overlay?overlay.innerHTML.slice(0,600):"",end:!!(fim||ended)
+    });}catch(e){}
+  }
+  function enviarComando(){
+    if(!ONL||ONL.host)return;
+    try{ONL.ref.child("cmd").set({sel:selectedIdx,mx:moveTarget?Math.round(moveTarget.x):null,my:moveTarget?Math.round(moveTarget.y):null,acts:onlAcoes.slice(),t:Date.now()});}catch(e){}
+  }
+  // ao clicar num companheiro, o convidado troca de jogador na hora (o dono confirma no próximo estado)
+  if(ONL&&!ONL.host){const pd0=onPointerDown;onPointerDown=function(e){const antes=selectedIdx;pd0(e);if(selectedIdx!==antes)onlSelLocalAte=performance.now()+700;};}
   if(btnSwitch)btnSwitch.addEventListener("click",switchPlayer);
   if(btnTackle)btnTackle.addEventListener("click",userTackle);
   if(btnPass)btnPass.addEventListener("click",pass);
@@ -28012,7 +28096,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.147", DATA_V = "30/11/2026", KEY = "eaConfig";
+  var VERSAO = "2.148", DATA_V = "30/11/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -29774,6 +29858,51 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", botao); else botao();
   setTimeout(botao, 1500); setTimeout(botao, 5000);
   window.__pencod = S;
+})();
+
+</script>
+<script id="codigo-versao">
+// ===== Batalha com Código: escolher Versão Atual (bolinhas, campo grande) ou Versão Antiga =====
+(function(){
+  var refOuvida = null, versao = null;
+  function caixa(){
+    var tela = document.getElementById("tela-sala-espera"); if(!tela) return null;
+    var c = document.getElementById("sala-versao-box"); if(c) return c;
+    var ref = document.getElementById("btn-sala-escalacao"); if(!ref) return null;
+    c = document.createElement("div"); c.id = "sala-versao-box";
+    c.setAttribute("style", "background:#21262d;border:1px solid #30363d;border-radius:10px;padding:.6rem;margin:.4rem 0 .6rem");
+    c.innerHTML = '<strong style="color:var(--amarelo)">Versão do jogo</strong><div style="display:flex;gap:6px;margin-top:.4rem"><button type="button" data-v="atual" style="margin:0;flex:1">Versão Atual</button><button type="button" data-v="antiga" style="margin:0;flex:1">Versão Antiga</button></div><small id="sala-versao-info" style="display:block;margin-top:.35rem;opacity:.8"></small>';
+    ref.parentNode.insertBefore(c, ref);
+    c.addEventListener("click", function(ev){
+      var b = ev.target.closest("button[data-v]"); if(!b || b.disabled) return;
+      try{ if(sala && sala.host && sala.ref) sala.ref.child("versao").set(b.getAttribute("data-v")); }catch(e){}
+    });
+    return c;
+  }
+  function umContraUm(){ try{ return !sala.formato || String(sala.formato) === "1v1" || ($("sala-formato-lbl") && /1\s*v\s*1/.test($("sala-formato-lbl").textContent)); }catch(e){ return true; } }
+  function pintar(){
+    var c = caixa(); if(!c) return;
+    var host = !!(sala && sala.host), v = versao || "antiga", ok11 = umContraUm();
+    c.querySelectorAll("button[data-v]").forEach(function(b){
+      var sel = b.getAttribute("data-v") === v;
+      b.style.background = sel ? "#238636" : "#30363d"; b.style.opacity = sel ? "1" : ".8";
+      b.disabled = !host || (b.getAttribute("data-v") === "atual" && !ok11);
+    });
+    var info = document.getElementById("sala-versao-info");
+    if(info) info.textContent = (v === "atual" ? "Atual: campo grande visto de cima, você controla um jogador por toque (mover, passar, chutar, desarmar e trocar)." : "Antiga: partida no campo original.") + (host ? "" : " • Quem escolhe é o dono da sala.") + (!ok11 ? " • A Versão Atual é só no 1 v 1." : "");
+  }
+  setInterval(function(){
+    try{
+      var tela = document.getElementById("tela-sala-espera");
+      if(!tela || !tela.classList.contains("active") || typeof sala === "undefined" || !sala || !sala.ref) return;
+      if(refOuvida !== sala.ref){
+        refOuvida = sala.ref; versao = null;
+        sala.ref.child("versao").on("value", function(s){ versao = s.val(); if(!versao && sala && sala.host && sala.ref) sala.ref.child("versao").set(umContraUm() ? "atual" : "antiga"); pintar(); });
+        if(sala.host) try{ sala.ref.child("campoAtual").remove(); }catch(e){}
+      }
+      pintar();
+    }catch(e){}
+  }, 700);
 })();
 
 </script>
