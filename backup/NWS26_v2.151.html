@@ -11727,8 +11727,8 @@ function salvarNick(){
   nickErro("Reservando nick...");
   ref.transaction(function(atual){
     // Só cria a reserva se estiver vazia ou se já pertencer a este aparelho.
-    if(atual && atual.deviceId && atual.deviceId!==dev && n!==NICK_ADMIN) return;
-    return {nick:n,deviceId:dev,t:(atual&&atual.deviceId===dev&&atual.t)||Date.now()};
+    if(atual && atual.deviceId && atual.deviceId!==dev && !atual.liberado && !atual.bloqueado && atual.deviceId!=="LIBERADO" && atual.deviceId!=="CONTA_BLOQUEADA" && n!==NICK_ADMIN) return;
+    return {nick:n,deviceId:dev,t:(atual&&(atual.deviceId===dev||atual.liberado||atual.bloqueado)&&atual.t)||Date.now()};
   },undefined,false).then(function(tx){
     if(!tx || !tx.committed){
       if(btn){btn.disabled=false;btn.textContent="Salvar Nick →";}
@@ -11776,7 +11776,7 @@ function validarNickNesteCelular(){
       return;
     }
     if(v.deviceId && v.deviceId !== dev){
-      alert("Esse nick único já está em outro celular. Escolhe outro nick.");
+      alert(v.liberado ? "O admin tirou o acesso desta conta neste aparelho. Escolhe outro nick (ou entra de novo com ela se for sua)." : "Esse nick único já está em outro celular. Escolhe outro nick.");
       try{ localStorage.removeItem("ea_nick"); }catch(e){}
       setNick("");
       try{ atualizarPainelAdmin(); }catch(e){}
@@ -28096,7 +28096,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.150", DATA_V = "30/11/2026", KEY = "eaConfig";
+  var VERSAO = "2.151", DATA_V = "30/11/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -29946,46 +29946,58 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 })();
 
 </script>
-<script id="conta-bloqueada">
-// ===== Conta bloqueada: SixzOwner (perdida). Ninguém pode usar nem reservar esse nick =====
+<script id="admin-painel-contas">
+// ===== Painel do admin (SixzOwner99OfcGG): lista das contas e "Tirar acesso" =====
+// Tirar acesso: o aparelho que está com a conta é desconectado e o nick fica liberado.
+// Quem entrar com esse nome depois fica com a conta (a data de entrada continua a mesma).
 (function(){
-  var BLOQ = ["SixzOwner"];
-  function bloqueado(n){ n = String(n || "").toLowerCase(); return BLOQ.some(function(b){ return b.toLowerCase() === n; }); }
-  window.nickBloqueado = bloqueado;
-  // Firebase: a reserva do nick fica presa a um "aparelho" que não existe → qualquer celular com essa conta é desconectado (vale até nas versões antigas)
-  function travarNoServidor(){
-    try{
-      if(typeof db === "undefined" || !db) return;
-      BLOQ.forEach(function(n){
-        var k = (typeof nickSeguro === "function") ? nickSeguro(n) : n;
-        db.ref("nicksUnicos/" + k).transaction(function(a){
-          if(a && a.bloqueado) return; // já está travado
-          return { nick:n, deviceId:"CONTA_BLOQUEADA", bloqueado:true, t:(a && a.t) || Date.now(), motivo:"conta perdida" };
-        });
-      });
-    }catch(e){}
+  var dados = null, filtro = "";
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
+  function data(t){ try{ var d = new Date(Number(t)); return isNaN(d) ? "—" : d.toLocaleDateString("pt-BR"); }catch(e){ return "—"; } }
+  function caixa(){
+    var p = document.getElementById("painel-admin"); if(!p) return null;
+    var c = document.getElementById("admin-contas"); if(c) return c;
+    c = document.createElement("div"); c.id = "admin-contas";
+    c.setAttribute("style", "margin-top:.8rem;border-top:1px solid #30363d;padding-top:.6rem");
+    c.innerHTML = '<h4 style="color:#f0883e;margin:0 0 .35rem">👥 Contas</h4><p style="font-size:.78rem;opacity:.8;margin:0 0 .4rem">Todas as contas que reservaram nick. <b>Tirar acesso</b> desconecta o aparelho que está com a conta e libera o nick: quem entrar com esse nome depois fica com ela.</p>' +
+      '<button type="button" id="admin-contas-carregar" style="margin:0 0 .4rem;background:#9e6a03">🔄 Carregar / atualizar lista</button>' +
+      '<input id="admin-contas-busca" placeholder="Buscar nick..." style="width:100%;padding:.5rem;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;margin-bottom:.4rem">' +
+      '<div id="admin-contas-lista" style="max-height:320px;overflow:auto;font-size:.85rem"></div>';
+    p.appendChild(c);
+    document.getElementById("admin-contas-carregar").addEventListener("click", carregar);
+    document.getElementById("admin-contas-busca").addEventListener("input", function(){ filtro = this.value.trim().toLowerCase(); pintar(); });
+    document.getElementById("admin-contas-lista").addEventListener("click", function(ev){ var b = ev.target.closest("button[data-tirar]"); if(b) tirar(b.getAttribute("data-tirar")); });
+    return c;
   }
-  function expulsar(){
-    try{
-      if(typeof getNick !== "function" || !bloqueado(getNick())) return;
-      try{ localStorage.removeItem("ea_nick"); }catch(e){}
-      try{ setNick(""); }catch(e){}
-      try{ atualizarPainelAdmin(); }catch(e){}
-      alert("🔒 A conta " + BLOQ[0] + " foi bloqueada pelo dono e não pode mais ser usada. Escolha outro nick.");
-      try{ abrirNick(); }catch(e){}
-    }catch(e){}
+  function carregar(){
+    var l = document.getElementById("admin-contas-lista"); if(l) l.innerHTML = "<p style='opacity:.7'>Carregando...</p>";
+    try{ db.ref("nicksUnicos").once("value").then(function(s){ dados = s.val() || {}; pintar(); }).catch(function(e){ if(l) l.textContent = "Erro: " + (e && e.message || e); }); }catch(e){ if(l) l.textContent = "Sem conexão."; }
   }
-  // ninguém cria nem entra com o nick bloqueado
-  if(typeof window.salvarNick === "function"){
-    var sn = window.salvarNick;
-    window.salvarNick = salvarNick = function(){
-      var inp = document.getElementById("input-nick"), n = ((inp && inp.value) || "").trim().replace(/\s+/g, "");
-      if(bloqueado(n)){ try{ nickErro("🔒 Esse nick foi bloqueado e não pode ser usado."); }catch(e){ alert("Esse nick foi bloqueado."); } return; }
-      return sn.apply(this, arguments);
-    };
+  function pintar(){
+    var l = document.getElementById("admin-contas-lista"); if(!l || !dados) return;
+    var arr = Object.keys(dados).map(function(k){ var v = dados[k] || {}; return { k:k, nick:v.nick || k, t:v.t, dev:v.deviceId || "", livre:!!(v.liberado || v.bloqueado || v.deviceId === "LIBERADO" || v.deviceId === "CONTA_BLOQUEADA") }; })
+      .filter(function(x){ return !filtro || x.nick.toLowerCase().indexOf(filtro) >= 0; })
+      .sort(function(a, b){ return a.nick.localeCompare(b.nick, "pt"); });
+    l.innerHTML = '<div style="opacity:.7;margin-bottom:.3rem">' + arr.length + ' conta' + (arr.length === 1 ? '' : 's') + '</div>' + arr.map(function(x){
+      var admin = (typeof NICK_ADMIN !== "undefined" && x.nick === NICK_ADMIN);
+      return '<div style="display:flex;align-items:center;gap:.5rem;padding:.35rem 0;border-bottom:1px solid #30363d">' + (typeof fotoNickHTML === "function" ? fotoNickHTML(x.nick, 22) : "") +
+        '<div style="flex:1;min-width:0"><b>' + esc(x.nick) + '</b><br><small style="opacity:.7">desde ' + data(x.t) + ' • ' + (x.livre ? '<span style="color:#3fb950">liberada (sem aparelho)</span>' : 'aparelho ' + esc(String(x.dev).slice(-6))) + '</small></div>' +
+        (admin ? '<small style="opacity:.6">admin</small>' : x.livre ? '<small style="color:#3fb950">livre</small>' : '<button type="button" data-tirar="' + esc(x.k) + '" style="width:auto;margin:0;padding:.3rem .6rem;font-size:.75rem;background:#da3633">Tirar acesso</button>') + '</div>';
+    }).join("");
   }
-  setTimeout(function(){ travarNoServidor(); expulsar(); }, 2500);
-  setTimeout(travarNoServidor, 9000);
+  function tirar(k){
+    var v = (dados && dados[k]) || {}, nick = v.nick || k;
+    if(!confirm("Tirar o acesso da conta " + nick + "?\n\nO aparelho que está com ela vai ser desconectado e o nick fica liberado. Quem entrar com o nome " + nick + " depois fica com a conta.")) return;
+    ehAdminDesteCelular(function(ok){
+      if(!ok){ alert("SixzOwner99OfcGG só vale no celular que reservou o nick."); return; }
+      db.ref("nicksUnicos/" + k).set({ nick:nick, deviceId:"LIBERADO", liberado:true, t:v.t || Date.now(), liberadoEm:Date.now(), por:NICK_ADMIN }).then(function(){
+        if(dados) dados[k] = { nick:nick, deviceId:"LIBERADO", liberado:true, t:v.t };
+        pintar(); alert("✅ Acesso da conta " + nick + " retirado. Agora é só entrar com o nome " + nick + " no aparelho novo.");
+      }).catch(function(e){ alert("Erro: " + (e && e.message || e)); });
+    });
+  }
+  setInterval(function(){ try{ if(typeof ehAdmin === "function" && ehAdmin()) caixa(); }catch(e){} }, 1500);
+  window.__adminContas = { carregar:carregar, tirar:tirar };
 })();
 
 </script>
