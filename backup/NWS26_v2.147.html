@@ -11831,7 +11831,7 @@ function abrirSeletorCodigoAtual(alvo){
   tabs.className="batalha14-tabs codigo-online-categorias";
   nav.appendChild(tabs);
 
-  const config=[
+  const config=(window.__catsCodigo&&window.__catsCodigo())||[
     ["todos","⚽ Todos"],
     ["br","🇧🇷 Brasileirão 2026"],
     ["especiais","🏆 Especiais"],
@@ -11847,7 +11847,7 @@ function abrirSeletorCodigoAtual(alvo){
   try{todosPaisesBatalha(false).forEach(x=>candidatos.add(x));}catch(e){}
   try{if(typeof timesBR!=="undefined")timesBR.forEach(x=>candidatos.add(x));}catch(e){}
   try{if(typeof paulistaClubesBatalha==="function")paulistaClubesBatalha().forEach(x=>candidatos.add(x));}catch(e){}
-  ["todos","br","especiais","paulista","bbva","mundial2014","resto","paises","dbrsl"].forEach(function(c){
+  ((window.__catsCodigo&&window.__catsCodigo()||[]).map(function(x){return x[0];}).concat(["todos","br","especiais","paulista","bbva","mundial2014","resto","paises","dbrsl"])).forEach(function(c){
     try{nomesCategoriasCodigoOnline(c).forEach(x=>candidatos.add(x));}catch(e){}
   });
   const ordenados=Array.from(candidatos).sort((a,b)=>b.length-a.length);
@@ -11880,7 +11880,7 @@ function abrirSeletorCodigoAtual(alvo){
       resto:"Nenhum clube do Resto do Mundo está disponível nesta seleção online.",
       paises:"Nenhuma seleção está disponível nesta categoria."
     };
-    aviso.textContent=avisos[cat]||"Nenhum time desta categoria está disponível nesta seleção online.";
+    aviso.textContent=(window.__avisoCat&&window.__avisoCat(cat))||avisos[cat]||"Nenhum time desta categoria está disponível nesta seleção online.";
     tabs.querySelectorAll(".b14-tab").forEach(function(t){t.classList.toggle("active",t===tabAtivo);});
   }
   config.forEach(function(item){
@@ -28012,7 +28012,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.146", DATA_V = "30/11/2026", KEY = "eaConfig";
+  var VERSAO = "2.147", DATA_V = "30/11/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -29499,6 +29499,281 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   }
   portao("fimTemporadaManager"); portao("fimVitoriaBR");
   orig = function(){ if(pendente) return pendente(); try{ return fimTemporadaManager(); }catch(e){} };
+})();
+
+</script>
+<script id="codigo-times">
+// ===== Batalha com Código: todos os times da Batalha Livre (ligas, especiais...), respeitando o que precisa liberar =====
+(function(){
+  // categorias = as abas da Batalha Livre (inclui as que outros modos colocam, como MLS)
+  window.__catsCodigo = function(){
+    var vistos = {}, out = [];
+    document.querySelectorAll("#batalha-livre .b14-tab").forEach(function(t){
+      var c = t.dataset && t.dataset.b14Cat, lb = t.textContent.trim(); if(!c || vistos[c] || vistos["@" + lb]) return; vistos["@" + lb] = 1;
+      if(c === "mundial2014" && typeof mundial2014Liberada === "function" && !mundial2014Liberada()) return;
+      vistos[c] = 1; out.push([c, t.textContent.trim()]);
+    });
+    if(!vistos.todos) out.unshift(["todos", "⚽ Todos"]);
+    return out.length ? out : null;
+  };
+  // mensagem de bloqueado igual à da Batalha Livre (ex.: "🔒 MLS bloqueada • Objetivo: ...")
+  window.__avisoCat = function(cat){
+    try{
+      var lista = typeof timesCategoriaBatalha === "function" ? (timesCategoriaBatalha(cat) || []) : [];
+      if(lista.length) return null;
+      var m1 = typeof meuPaisBatalha !== "undefined" ? meuPaisBatalha : null, m2 = typeof advPaisBatalha !== "undefined" ? advPaisBatalha : null, c0 = window._categoriaBatalha;
+      selecionarCategoriaBatalha(cat);
+      var st = (document.getElementById("batalha14-status") || {}).textContent || "", ob = (document.getElementById("batalha14-objetivo") || {}).textContent || "";
+      try{ if(c0) selecionarCategoriaBatalha(c0); meuPaisBatalha = m1; advPaisBatalha = m2; }catch(e){}
+      var txt = (st + (ob ? " • " + ob : "")).trim();
+      return txt || null;
+    }catch(e){ return null; }
+  };
+  // todos os times liberados de todas as categorias (os do Brasileirão já vêm com o cadeado próprio)
+  function todosLiberados(){
+    var set = new Set(), br = (typeof timesBR !== "undefined") ? timesBR : [];
+    (window.__catsCodigo() || [["todos"]]).forEach(function(c){ try{ (timesCategoriaBatalha(c[0]) || []).forEach(function(t){ set.add(t); }); }catch(e){} });
+    return Array.from(set).filter(function(t){ return br.indexOf(t) < 0; }).sort(function(a, b){ return a.localeCompare(b, "pt"); });
+  }
+  window.__todosCodigo = todosLiberados;
+  ["montarListaSalaPais", "montarListaDesafioPais"].forEach(function(nome){
+    var f = window[nome]; if(typeof f !== "function") return;
+    var w = function(){
+      var orig = window.todosPaisesBatalha, r;
+      var lista = todosLiberados(); // calcula antes de trocar a função (senão uma chama a outra sem parar)
+      try{ window.todosPaisesBatalha = todosPaisesBatalha = function(){ return lista.slice(); }; r = f.apply(this, arguments); }
+      finally{ window.todosPaisesBatalha = todosPaisesBatalha = orig; }
+      // escudo no botão quando o time tem escudo
+      try{ var div = document.getElementById(nome === "montarListaSalaPais" ? "lista-sala-pais" : "lista-desafio-pais");
+        if(div) div.querySelectorAll(".pais-btn").forEach(function(b){ if(b.querySelector("img")) return; var t = b.textContent.trim(), nm = t.replace(/^(🔒\s*)?\S+\s+/, ""); var im = window._escudosBR && (window._escudosBR[nm] || window._escudosBR[t]); if(im && im.src && !b.disabled){ b.innerHTML = '<img src="' + im.src + '" style="width:20px;height:20px;object-fit:contain;vertical-align:middle;margin-right:4px">' + nm; } }); }catch(e){}
+      return r;
+    };
+    window[nome] = w;
+    try{ if(nome === "montarListaSalaPais") montarListaSalaPais = w; else montarListaDesafioPais = w; }catch(e){}
+  });
+})();
+
+</script>
+<script id="penaltis-codigo">
+// ===== Pênaltis com Código (Firebase): 1 contra 1 ao vivo, times da Batalha Livre (com o que precisa liberar) =====
+(function(){
+  var RAIZ = "penCodigo", box = null, S = { ref:null, cod:null, host:false, sala:null, minha:null, timer:null, anim:null, cat:"todos", animN:-1 };
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
+  function DB(){ try{ if(typeof db !== "undefined" && db) return db; }catch(e){} try{ return firebase.database(); }catch(e){ return null; } }
+  function nick(){ try{ return (typeof getNick === "function" && getNick()) || "Jogador"; }catch(e){ return "Jogador"; } }
+  function icone(t, s){ var im = window._escudosBR && window._escudosBR[t]; if(im && im.src) return '<img src="' + im.src + '" style="width:' + s + 'px;height:' + s + 'px;object-fit:contain;vertical-align:middle">'; var f = (typeof bandeiras !== "undefined" && bandeiras[t]) || "⚽"; return '<span style="font-size:' + Math.round(s * .8) + 'px">' + f + '</span>'; }
+  function nomes(t){ try{ var n = nomesTimeCampo(t) || []; return n; }catch(e){ return []; } }
+  function batedor(t, k){ var n = nomes(t), ordem = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]; return n[ordem[k % ordem.length]] || n[1] || "Batedor"; }
+  function goleiro(t){ return nomes(t)[0] || "Goleiro"; }
+  function gerar(){ var c = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", s = ""; for(var i = 0; i < 6; i++) s += c[Math.floor(Math.random() * c.length)]; return s; }
+
+  function abrirBox(){
+    if(!box){ box = document.createElement("div"); box.id = "pencod-box"; box.setAttribute("style", "position:fixed;inset:0;z-index:9100;background:#0d1117;color:#e6edf3;overflow:auto;-webkit-overflow-scrolling:touch"); document.body.appendChild(box); }
+    box.style.display = "block"; document.body.style.overflow = "hidden";
+  }
+  function sair(){
+    try{ if(S.ref){ S.ref.off(); if(S.sala && S.sala.estado !== "fim") S.ref.child(S.host ? "host" : "guest").child("saiu").set(true); } }catch(e){}
+    clearInterval(S.timer); S.ref = null; S.cod = null; S.sala = null; S.minha = null; S.animN = -1;
+    if(box){ box.style.display = "none"; box.innerHTML = ""; } document.body.style.overflow = "";
+  }
+  function moldura(titulo, corpo){
+    return '<div style="max-width:520px;margin:0 auto;padding:14px 14px 80px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><button type="button" data-p="voltar" class="sec" style="width:auto;margin:0;padding:.45rem .8rem">←</button><h2 style="margin:0;color:#ffd23f;font-size:1.2rem">🥅 ' + titulo + '</h2></div>' + corpo + '</div>';
+  }
+
+  // ---------- início ----------
+  function inicio(msg){
+    abrirBox();
+    box.innerHTML = moldura("Pênaltis com Código", '<p style="opacity:.85;font-size:.9rem;margin:.2rem 0 .8rem">Disputa de pênaltis ao vivo pelo Firebase. Os dois escolhem o time (os mesmos da Batalha Livre, com o que você já liberou). Vocês se revezam: quem bate toca onde chutar, quem defende toca para onde pular. 5 cobranças pra cada um e, se empatar, morte súbita.</p>' +
+      '<button type="button" data-p="criar">➕ Criar sala</button>' +
+      '<div style="margin:.7rem 0;text-align:center;opacity:.5;font-size:.8rem">— ou —</div>' +
+      '<input id="pencod-in" maxlength="6" placeholder="CÓDIGO" style="width:100%;padding:.7rem;border-radius:10px;border:1px solid #30363d;background:#161b22;color:#e6edf3;font-size:1.3rem;text-align:center;letter-spacing:.2em;text-transform:uppercase">' +
+      '<button type="button" data-p="entrar" class="shop" style="margin-top:.5rem">Entrar na sala →</button>' +
+      '<p id="pencod-msg" style="text-align:center;margin-top:.6rem;color:#ff7b72">' + esc(msg || "") + '</p>');
+  }
+  function criar(){
+    var d = DB(); if(!d){ inicio("Sem conexão com o servidor."); return; }
+    var c = gerar(), ref = d.ref(RAIZ + "/" + c);
+    ref.set({ criado:Date.now(), estado:"espera", host:{ nick:nick(), time:null }, guest:null, r:{ n:0, chute:null, def:null }, hist:null }).then(function(){
+      S.ref = ref; S.cod = c; S.host = true; ouvir(); escolher();
+      try{ ref.onDisconnect().update({ "host/saiu":true }); }catch(e){}
+    }).catch(function(e){ inicio("Não deu pra criar: " + (e && e.message || e)); });
+  }
+  function entrar(){
+    var c = String((document.getElementById("pencod-in") || {}).value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if(c.length !== 6){ inicio("O código tem 6 letras/números."); return; }
+    var d = DB(); if(!d){ inicio("Sem conexão com o servidor."); return; }
+    var ref = d.ref(RAIZ + "/" + c);
+    ref.once("value").then(function(s){
+      var v = s.val();
+      if(!v){ inicio("Sala não encontrada. Confira o código."); return; }
+      if(v.guest && v.guest.nick && v.guest.nick !== nick()){ inicio("Essa sala já tem dois jogadores."); return; }
+      return ref.child("guest").set({ nick:nick(), time:null }).then(function(){
+        S.ref = ref; S.cod = c; S.host = false; ouvir(); escolher();
+        try{ ref.onDisconnect().update({ "guest/saiu":true }); }catch(e){}
+      });
+    }).catch(function(e){ inicio("Erro: " + (e && e.message || e)); });
+  }
+
+  // ---------- escolha do time (categorias da Batalha Livre) ----------
+  function escolher(){
+    abrirBox(); S.tela = "escolher";
+    var cats = (window.__catsCodigo && window.__catsCodigo()) || [["todos", "⚽ Todos"]];
+    var lista = []; try{ lista = (timesCategoriaBatalha(S.cat) || []).slice(); if(S.cat === "todos" && window.__todosCodigo){ var br = (typeof brClubesLiberados === "function" && brClubesLiberados() && typeof timesBR !== "undefined") ? timesBR : []; lista = Array.from(new Set(window.__todosCodigo().concat(br))).sort(function(a, b){ return a.localeCompare(b, "pt"); }); } }catch(e){}
+    var aviso = !lista.length ? ((window.__avisoCat && window.__avisoCat(S.cat)) || "Nenhum time liberado nesta categoria.") : "";
+    var h = '<div style="background:#161b22;border:1px solid #30363d;border-radius:10px;padding:.6rem;text-align:center;margin-bottom:.6rem">Código da sala<div style="font-size:1.8rem;font-weight:900;letter-spacing:.2em;color:#ffd23f">' + esc(S.cod) + '</div><small style="opacity:.75">' + (S.host ? "Mande esse código pro seu amigo" : "Você entrou na sala") + '</small></div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:.5rem">' + cats.map(function(c){ return '<button type="button" data-cat="' + esc(c[0]) + '" style="width:auto;margin:0;padding:.35rem .6rem;font-size:.78rem;border-radius:99px;' + (c[0] === S.cat ? 'background:#238636' : 'background:#21262d;border:1px solid #30363d') + '">' + esc(c[1]) + '</button>'; }).join("") + '</div>' +
+      (aviso ? '<p style="background:#2d1b1b;border:1px solid #f85149;border-radius:8px;padding:.6rem;font-size:.85rem">' + esc(aviso) + '</p>' : '') +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px">' + lista.map(function(t){ return '<button type="button" data-t="' + esc(t) + '" style="display:flex;align-items:center;gap:6px;justify-content:flex-start;text-align:left;margin:0;padding:.45rem .5rem;font-size:.8rem;background:#161b22;border:1px solid ' + (S.minha === t ? '#3fb950' : '#30363d') + ';border-radius:10px">' + icone(t, 24) + '<span style="overflow:hidden;text-overflow:ellipsis">' + esc(t) + '</span></button>'; }).join("") + '</div>';
+    box.innerHTML = moldura("Escolha seu time", h);
+  }
+  function escolherTime(t){
+    S.minha = t;
+    if(S.ref) S.ref.child(S.host ? "host" : "guest").update({ nick:nick(), time:t });
+    espera();
+  }
+
+  // ---------- sala de espera ----------
+  function linha(p, voce){ if(!p || !p.nick) return '<div style="opacity:.6">Aguardando jogador...</div>'; return '<div style="display:flex;align-items:center;gap:8px">' + (p.time ? icone(p.time, 30) : '⏳') + '<div><b>' + esc(p.nick) + (voce ? ' (você)' : '') + '</b><br><small style="opacity:.8">' + (p.time ? esc(p.time) : 'escolhendo o time...') + '</small></div></div>'; }
+  function espera(){
+    abrirBox(); S.tela = "espera"; var v = S.sala || {};
+    var ok = v.host && v.host.time && v.guest && v.guest.time;
+    box.innerHTML = moldura("Sala " + esc(S.cod || ""), '<div style="background:#161b22;border:1px solid #30363d;border-radius:10px;padding:.8rem;display:grid;gap:.7rem">' + linha(v.host, S.host) + '<div style="text-align:center;font-weight:900;opacity:.6">VS</div>' + linha(v.guest, !S.host) + '</div>' +
+      '<button type="button" data-p="trocar" class="sec" style="margin-top:.6rem">Trocar meu time</button>' +
+      (S.host ? '<button type="button" data-p="comecar" ' + (ok ? '' : 'disabled') + ' style="margin-top:.4rem">' + (ok ? '⚽ Começar os pênaltis' : 'Esperando os dois escolherem o time') + '</button>' : '<p style="text-align:center;opacity:.8;margin-top:.6rem">' + (ok ? 'Esperando o dono da sala começar...' : 'Esperando os dois escolherem o time...') + '</p>') +
+      '<p style="text-align:center;font-size:.8rem;opacity:.7">Código: <b style="letter-spacing:.15em">' + esc(S.cod || "") + '</b></p>');
+  }
+
+  // ---------- partida ----------
+  // zonas: 0 1 2 (em cima) / 3 4 5 (embaixo), da esquerda pra direita
+  function quemCobra(n){ return n % 2 === 0 ? "host" : "guest"; }
+  function placar(v){ var p = { host:0, guest:0 }, k = { host:0, guest:0 }; (v.hist || []).forEach(function(h){ k[h.cob]++; if(h.res === "gol") p[h.cob]++; }); return { p:p, k:k }; }
+  function acabou(v){
+    var pk = placar(v), p = pk.p, k = pk.k;
+    if(k.host <= 5 && k.guest <= 5 && (k.host < 5 || k.guest < 5)){
+      var restH = 5 - k.host, restG = 5 - k.guest;
+      if(p.host + restH < p.guest) return "guest"; if(p.guest + restG < p.host) return "host"; return null;
+    }
+    if(k.host === k.guest && p.host !== p.guest) return p.host > p.guest ? "host" : "guest";
+    return null;
+  }
+  function resolver(v){ // só o dono da sala resolve a cobrança
+    if(!S.host || !v || v.estado !== "jogo" || !v.r || v.r.chute == null || v.r.def == null) return;
+    if(S.resolvido === v.r.n) return; S.resolvido = v.r.n;
+    var zc = v.r.chute, zd = v.r.def, res;
+    if(zc === zd) res = "defesa"; else if((zc <= 2 && Math.random() < .12) || Math.random() < .05) res = "fora"; else res = "gol";
+    var n = v.r.n, hist = (v.hist || []).concat([{ n:n, cob:quemCobra(n), zc:zc, zd:zd, res:res }]);
+    var nv = { hist:hist, r:{ n:n + 1, chute:null, def:null, t:Date.now() } };
+    var w = acabou({ hist:hist }); if(w){ nv.estado = "fim"; nv.vencedor = w; }
+    S.ref.update(nv);
+  }
+  function minhaVez(v){ return quemCobra(v.r.n) === (S.host ? "host" : "guest") ? "chute" : "def"; }
+  function jogo(){
+    abrirBox(); var v = S.sala; if(!v) return;
+    var eu = S.host ? "host" : "guest", ele = S.host ? "guest" : "host", pk = placar(v);
+    var cob = quemCobra(v.r.n), timeCob = v[cob] && v[cob].time, timeDef = v[cob === "host" ? "guest" : "host"] && v[cob === "host" ? "guest" : "host"].time;
+    var papel = minhaVez(v), jaEscolhi = papel === "chute" ? v.r.chute != null : v.r.def != null;
+    var nk = Math.floor(v.r.n / 2);
+    function bolinhas(lado){ var hs = (v.hist || []).filter(function(h){ return h.cob === lado; }), out = ""; var tot = Math.max(5, hs.length + (cob === lado ? 1 : 0)); for(var i = 0; i < tot; i++){ var h = hs[i]; out += '<span style="display:inline-block;width:14px;height:14px;border-radius:50%;margin:1px;border:2px solid #8b949e;background:' + (h ? (h.res === "gol" ? '#3fb950' : '#f85149') : 'transparent') + '"></span>'; } return out; }
+    var ult = (v.hist || [])[(v.hist || []).length - 1];
+    var h = '<div style="background:#161b22;border:1px solid #30363d;border-radius:12px;padding:.6rem .7rem;display:grid;gap:.4rem">' +
+      ['host', 'guest'].map(function(l){ var p = v[l] || {}; return '<div style="display:flex;align-items:center;gap:8px">' + icone(p.time, 26) + '<b style="flex:1;font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(p.time) + ' <small style="opacity:.7">(' + esc(p.nick) + (l === eu ? ', você' : '') + ')</small></b><span>' + bolinhas(l) + '</span><b style="font-size:1.3rem;min-width:26px;text-align:right">' + pk.p[l] + '</b></div>'; }).join("") + '</div>';
+    h += '<div style="text-align:center;margin:.6rem 0 .3rem;font-weight:800">' + (nk >= 5 ? '⚡ Morte súbita • ' : 'Cobrança ' + (nk + 1) + ' de 5 • ') + esc(batedor(timeCob, nk)) + ' (' + esc(timeCob) + ') x ' + esc(goleiro(timeDef)) + '</div>';
+    h += '<div id="pencod-gol" style="position:relative;margin:0 auto;max-width:420px;aspect-ratio:2.4/1;background:linear-gradient(#2f9e44,#37b24d);border:6px solid #f2f2f2;border-bottom:none;border-radius:6px 6px 0 0;overflow:hidden">' +
+      '<div style="position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.18) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.18) 1px,transparent 1px);background-size:16px 16px"></div>' +
+      '<div style="position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr)">' + [0, 1, 2, 3, 4, 5].map(function(z){ return '<button type="button" data-z="' + z + '" ' + (jaEscolhi || v.estado !== "jogo" ? 'disabled' : '') + ' style="margin:0;border-radius:0;background:transparent;border:1px dashed rgba(255,255,255,.35);min-height:0;padding:0;color:#fff;font-size:1.4rem">' + (jaEscolhi && S.escolha === z ? (papel === "chute" ? '⚽' : '🧤') : '') + '</button>'; }).join("") + '</div>' +
+      '<div id="pencod-gk" style="position:absolute;left:50%;bottom:4%;transform:translateX(-50%);font-size:2.2rem;transition:all .45s ease">🧤</div>' +
+      '<div id="pencod-bola" style="position:absolute;left:50%;bottom:-30%;transform:translateX(-50%);font-size:1.6rem;transition:all .45s ease">⚽</div></div>' +
+      '<div style="height:10px;background:#2f9e44;max-width:432px;margin:0 auto;border-radius:0 0 6px 6px"></div>';
+    var txt = v.estado !== "jogo" ? "" : jaEscolhi ? "Esperando o adversário escolher..." : (papel === "chute" ? "⚽ VOCÊ COBRA: toque no canto do gol onde quer chutar" : "🧤 VOCÊ DEFENDE: toque no canto para onde o goleiro vai pular");
+    h += '<div id="pencod-txt" style="text-align:center;font-weight:900;font-size:1.05rem;margin:.6rem 0;color:' + (papel === "chute" ? '#ffd23f' : '#58a6ff') + '">' + txt + '</div>';
+    h += '<div id="pencod-tempo" style="text-align:center;opacity:.75;font-size:.85rem"></div>';
+    h += '<div id="pencod-res" style="text-align:center;font-size:2rem;font-weight:900;min-height:2.4rem"></div>';
+    box.innerHTML = moldura("Pênaltis • " + esc(S.cod || ""), h);
+    // animação da última cobrança (uma vez)
+    if(ult && S.animN !== ult.n){ S.animN = ult.n; animar(ult); }
+  }
+  function pos(z){ var col = z % 3, lin = Math.floor(z / 3); return { left:(16.6 + col * 33.3) + "%", bottom:(lin === 0 ? 58 : 12) + "%" }; }
+  function animar(hh){
+    var b = document.getElementById("pencod-bola"), g = document.getElementById("pencod-gk"), r = document.getElementById("pencod-res");
+    if(!b || !g) return;
+    var pb = pos(hh.zc), pg = pos(hh.zd);
+    setTimeout(function(){ if(hh.res === "fora"){ b.style.left = pb.left; b.style.bottom = "110%"; } else { b.style.left = pb.left; b.style.bottom = pb.bottom; } g.style.left = pg.left; g.style.bottom = pg.bottom; }, 30);
+    if(r){ r.textContent = hh.res === "gol" ? "GOOOL!" : hh.res === "defesa" ? "DEFENDEU!" : "PRA FORA!"; r.style.color = hh.res === "gol" ? "#3fb950" : hh.res === "defesa" ? "#58a6ff" : "#ff7b72"; }
+    try{ if(navigator.vibrate) navigator.vibrate(hh.res === "gol" ? 120 : 60); }catch(e){}
+  }
+  function escolherZona(z){
+    var v = S.sala; if(!v || v.estado !== "jogo") return;
+    var papel = minhaVez(v); S.escolha = z;
+    S.ref.child("r/" + (papel === "chute" ? "chute" : "def")).set(z);
+  }
+  function fim(){
+    abrirBox(); var v = S.sala, eu = S.host ? "host" : "guest", pk = placar(v), ganhou = v.vencedor === eu;
+    if(!S.premiado && v.vencedor){ S.premiado = true; if(ganhou){ try{ estado.moedas = (estado.moedas || 0) + 60; attMoedas(); salvar(); }catch(e){} } }
+    var cor = ganhou ? "#3fb950" : "#f85149";
+    box.innerHTML = moldura("Fim dos pênaltis", '<div style="text-align:center;border:2px solid ' + cor + ';border-radius:14px;padding:1rem"><div style="font-size:1.8rem;font-weight:900;color:' + cor + '">' + (ganhou ? 'VOCÊ VENCEU!' : 'VOCÊ PERDEU') + '</div>' +
+      '<div style="margin:.6rem 0;font-size:1.1rem">' + icone(v.host.time, 28) + ' <b>' + esc(v.host.time) + ' ' + pk.p.host + ' x ' + pk.p.guest + ' ' + esc(v.guest.time) + '</b> ' + icone(v.guest.time, 28) + '</div>' + (ganhou ? '<div style="color:#ffd23f">+60 moedas</div>' : '') + '</div>' +
+      (S.host ? '<button type="button" data-p="revanche" style="margin-top:.7rem">🔁 Revanche (mesma sala)</button>' : '<p style="text-align:center;opacity:.8;margin-top:.6rem">O dono da sala pode começar a revanche.</p>') +
+      '<button type="button" data-p="voltar" class="sec" style="margin-top:.4rem">← Sair</button>');
+  }
+
+  // ---------- Firebase ----------
+  function ouvir(){
+    if(!S.ref) return;
+    S.ref.on("value", function(s){
+      var v = s.val(); if(!v){ return; }
+      var antes = S.sala ? S.sala.estado : null; S.sala = v;
+      var outro = S.host ? v.guest : v.host;
+      if(outro && outro.saiu && v.estado !== "fim"){ var m = document.getElementById("pencod-txt") || null; inicio((outro.nick || "O adversário") + " saiu da sala."); try{ S.ref.off(); }catch(e){} S.ref = null; return; }
+      if(v.estado === "espera"){ if(S.tela === "escolher") return; espera(); return; }
+      if(v.estado === "jogo"){ S.tela = "jogo"; if(antes !== "jogo") { S.animN = -1; S.premiado = false; S.escolha = null; } if(v.r && v.r.chute == null && v.r.def == null) S.escolha = null; jogo(); resolver(v); return; }
+      if(v.estado === "fim"){ if(S.tela !== "fim"){ S.tela = "fim"; jogo(); setTimeout(fim, 1700); } }
+    });
+    clearInterval(S.timer);
+    // tempo pra escolher: 15 s (se não escolher, escolhe sozinho)
+    S.timer = setInterval(function(){
+      var v = S.sala; if(!v || v.estado !== "jogo" || !v.r) return;
+      var papel = minhaVez(v), ja = papel === "chute" ? v.r.chute != null : v.r.def != null;
+      var t0 = v.r.t || v.inicio || Date.now(), resta = Math.max(0, 15 - Math.floor((Date.now() - t0) / 1000));
+      var el = document.getElementById("pencod-tempo"); if(el) el.textContent = ja ? "" : "⏱ " + resta + " s";
+      if(!ja && resta <= 0) escolherZona(Math.floor(Math.random() * 6));
+    }, 500);
+  }
+  function comecar(){
+    if(!S.host || !S.ref) return;
+    S.resolvido = -1; S.ref.update({ estado:"jogo", inicio:Date.now(), hist:null, vencedor:null, r:{ n:0, chute:null, def:null, t:Date.now() } });
+  }
+
+  // ---------- cliques ----------
+  document.addEventListener("click", function(ev){
+    if(!box || box.style.display === "none" || !box.contains(ev.target)) return;
+    var b = ev.target.closest("button"); if(!b || b.disabled) return;
+    var p = b.getAttribute("data-p"), cat = b.getAttribute("data-cat"), t = b.getAttribute("data-t"), z = b.getAttribute("data-z");
+    if(p === "voltar"){ sair(); return; }
+    if(p === "criar"){ criar(); return; }
+    if(p === "entrar"){ entrar(); return; }
+    if(p === "trocar"){ escolher(); return; }
+    if(p === "comecar" || p === "revanche"){ comecar(); return; }
+    if(cat){ S.cat = cat; escolher(); return; }
+    if(t){ escolherTime(t); return; }
+    if(z != null){ escolherZona(Number(z)); return; }
+  });
+  window.abrirPenaltisCodigo = function(){ if(typeof getNick === "function" && !getNick()){ try{ abrirNick(); }catch(e){} return; } inicio(); };
+
+  // botão na tela da Batalha com Código
+  function botao(){
+    if(document.getElementById("btn-pencod")) return;
+    var ref = document.getElementById("btn-criar-sala"); if(!ref || !ref.parentNode) return;
+    var card = ref.closest(".card") || ref.parentNode;
+    var w = document.createElement("div");
+    w.setAttribute("style", "background:#21262d;padding:0.9rem;border-radius:10px;margin-bottom:0.8rem;border-left:4px solid #1f6feb");
+    w.innerHTML = '<h3 style="color:#58a6ff;margin-bottom:0.4rem;font-size:1rem">🥅 Pênaltis com Código (Firebase)</h3><p style="font-size:0.85rem;opacity:0.85;margin-bottom:0.6rem">Disputa de pênaltis ao vivo, 1 contra 1, com os times da Batalha Livre (os que precisam liberar continuam bloqueados até você liberar).</p><button type="button" id="btn-pencod" style="background:#1f6feb">🥅 Jogar Pênaltis com Código</button>';
+    var bloco = ref.closest("div[style*='border-left']") || ref.parentNode;
+    bloco.parentNode.insertBefore(w, bloco.nextSibling);
+    document.getElementById("btn-pencod").addEventListener("click", function(ev){ ev.preventDefault(); window.abrirPenaltisCodigo(); });
+  }
+  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", botao); else botao();
+  setTimeout(botao, 1500); setTimeout(botao, 5000);
+  window.__pencod = S;
 })();
 
 </script>
