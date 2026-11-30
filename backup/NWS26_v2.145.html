@@ -28008,7 +28008,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.144", DATA_V = "30/11/2026", KEY = "eaConfig";
+  var VERSAO = "2.145", DATA_V = "30/11/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -28908,7 +28908,15 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   setup(); setTimeout(setup, 1500); setTimeout(setup, 5000);
 
   var ORIG_G = null, ORIG_F = null;
-  function ativo(){ return !!(typeof estado === "object" && estado && estado.intercont && estado.modo === "mundialclubes"); }
+  function gruposIC(){ try{ return !!(typeof gruposMundialClubes !== "undefined" && gruposMundialClubes["Play-off"] && gruposMundialClubes["Derby"]); }catch(e){ return false; } }
+  function ativo(){
+    try{
+      if(!(typeof estado === "object" && estado && estado.modo === "mundialclubes")) return false;
+      if(estado.intercont) return true;
+      if(gruposIC()){ estado.intercont = { res:{} }; return true; } // a marca se perdeu, mas os grupos são da Intercontinental
+    }catch(e){}
+    return false;
+  }
   function aplicar(on){
     try{
       if(on){ setup(); try{ if(window.__fortes && window.__fortes.ativo()) window.__fortes.aplicar(false); }catch(e){} try{ if(window.__medios && window.__medios.ativo()) window.__medios.aplicar(false); }catch(e){} }
@@ -29084,6 +29092,13 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   }, true);
   // "Simular jogo" que aparece depois do treino também passa por aqui (é o mesmo data-acao)
 
+  // qualquer caminho do jogo que voltaria para o mata-mata do Mundial (voltar da escalação, retomar, irMata) vem para a nossa tela
+  ["irMata", "voltarDaEscalacao", "retomarTelaModo", "iniciarGrupos"].forEach(function(nome){
+    var f = window[nome]; if(typeof f !== "function") return;
+    var w = function(){ if(ativo() && estado.intercont && estado.pais){ try{ estado.voltarEscalacao = false; }catch(e){} tela(); return; } return f.apply(this, arguments); };
+    window[nome] = w;
+    try{ if(nome === "irMata") irMata = w; else if(nome === "voltarDaEscalacao") voltarDaEscalacao = w; else if(nome === "iniciarGrupos") iniciarGrupos = w; else retomarTelaModo = w; }catch(e){}
+  });
   // depois do treino o jogo normal chamaria o mata-mata do Mundial: aqui volta para a nossa tela
   var vm = window.voltarMenu;
   if(typeof vm === "function") window.voltarMenu = voltarMenu = function(){ try{ if(estado && estado.intercont) aplicar(false); }catch(e){} return vm.apply(this, arguments); };
