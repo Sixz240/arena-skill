@@ -28096,7 +28096,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.148", DATA_V = "30/11/2026", KEY = "eaConfig";
+  var VERSAO = "2.149", DATA_V = "30/11/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -28363,7 +28363,8 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   var ov = null, aba = "meu", msg = "", visto = null;
   function fechar(){ devolverAmigos(); pararConversa(); if(ov){ ov.remove(); ov = null; } }
   window.__pfFechar = function(){ try{ fechar(); }catch(e){} };
-  function foto(n){ try{ if(typeof fotoNickHTML === "function"){ var h = fotoNickHTML(n, 72); if(/<img/i.test(h)) return h.replace(/style="[^"]*"/, ""); } }catch(e){} return "👤"; }
+  // a foto da conta é um círculo com o escudo de fundo (span .foto-nick): mostra ela; enquanto carrega, o jogo preenche sozinho
+  function foto(n){ try{ if(typeof fotoNickHTML === "function" && n){ var h = fotoNickHTML(n, 72); if(h) return h.replace("margin-right:5px", "margin:0"); } }catch(e){} return "👤"; }
   function blocoRedes(red, editar){
     var lst = REDES.filter(function(r){ return red[r.k]; });
     if(!lst.length) return '<p class="vazio">' + (editar ? "Você ainda não colocou nenhuma rede social." : "Esse jogador não colocou redes sociais.") + '</p>';
@@ -28467,7 +28468,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   function par(a, b){ return [k(a), k(b)].sort().join("__"); }
   function hora(t){ try{ var d = new Date(Number(t)); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + (new Date().toDateString() === d.toDateString() ? "" : " • " + dataBR(t).slice(0, 5)); }catch(e){ return ""; } }
   function pararConversa(){ if(ouvConversa){ try{ ouvConversa.r.off("value", ouvConversa.f); }catch(e){} ouvConversa = null; } }
-  function avatar(n){ try{ if(typeof fotoNickHTML === "function"){ var h = fotoNickHTML(n, 36); if(/<img/i.test(h)) return h.replace(/style="[^"]*"/, ""); } }catch(e){} return "👤"; }
+  function avatar(n){ try{ if(typeof fotoNickHTML === "function" && n){ var h = fotoNickHTML(n, 36); if(h) return h.replace("margin-right:5px", "margin:0"); } }catch(e){} return "👤"; }
   function enviarDM(para, txt){
     var eu = nick(); txt = String(txt || "").trim().slice(0, 300);
     if(!eu || !para || !txt || !temDb()) return;
@@ -29903,6 +29904,45 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
       pintar();
     }catch(e){}
   }, 700);
+})();
+
+</script>
+<script id="fotos-escudos">
+// ===== Fotos da conta e Crie Seu Clube: escudos de todas as ligas (MLS, Liga Portugal, Premier, Sul-Americana...) sem repetir =====
+(function(){
+  if(typeof ESCUDOS_CLUBE === "undefined") return;
+  var ORIG = Object.keys(ESCUDOS_CLUBE).length;
+  function norm(n){ return String(n || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+  function juntar(){
+    try{
+      var vistosSrc = {}, vistosNome = {};
+      Object.keys(ESCUDOS_CLUBE).forEach(function(k){ vistosSrc[ESCUDOS_CLUBE[k]] = 1; vistosNome[norm(k)] = 1; });
+      var novos = [];
+      var esc = window._escudosBR || {};
+      Object.keys(esc).forEach(function(k){ var im = esc[k], src = im && im.src; if(src && /^data:image/.test(src)) novos.push([k, src]); });
+      var L = (typeof mundialClubesLogosBase64 !== "undefined") ? mundialClubesLogosBase64 : {};
+      Object.keys(L).forEach(function(k){ if(L[k]) novos.push([k, "data:image/png;base64," + L[k]]); });
+      novos.sort(function(a, b){ return a[0].localeCompare(b[0], "pt"); });
+      var add = 0;
+      novos.forEach(function(x){
+        var n = norm(x[0]);
+        if(!n || vistosNome[n] || vistosSrc[x[1]]) return; // mesmo nome ou mesmo escudo: não repete
+        if(x[1].length < 300) return; // imagem vazia/quebrada
+        vistosNome[n] = 1; vistosSrc[x[1]] = 1; ESCUDOS_CLUBE[x[0]] = x[1]; add++;
+      });
+      return add;
+    }catch(e){ return 0; }
+  }
+  window.__juntarEscudos = juntar;
+  juntar(); setTimeout(juntar, 1800); setTimeout(juntar, 6000); setTimeout(juntar, 12000);
+  // antes de abrir as grades de escudos (Crie Seu Clube e foto da conta), junta de novo
+  ["montarGradeEscudosClube"].forEach(function(nome){
+    var f = window[nome]; if(typeof f !== "function") return;
+    var w = function(){ juntar(); return f.apply(this, arguments); };
+    window[nome] = w; try{ montarGradeEscudosClube = w; }catch(e){}
+  });
+  document.addEventListener("click", function(){ juntar(); }, true);
+  window.__escudosOriginais = ORIG;
 })();
 
 </script>
