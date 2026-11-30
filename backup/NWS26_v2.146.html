@@ -11633,15 +11633,19 @@ function socOuvir(){
       if(c.tipo==="poke"){
         const inp=$("pokeon-code")||$("input-pokeon")||$("pokeon-entrar-cod");
         if(inp) inp.value=c.codigo||"";
+        try{ if(window.__pfFechar) window.__pfFechar(); }catch(e){}
         mostrar("tela-poke-online");
         if(typeof pokeOnEntrar==="function" && c.codigo){
           const el=$("pokeon-code-in")||$("input-poke-on");
           if(el) el.value=c.codigo;
         }
       } else {
+        try{ if(window.__pfFechar) window.__pfFechar(); }catch(e){}
+        try{ const tA=document.getElementById("tela-amigos"); if(tA && tA.classList.contains("active")) mostrar("menu"); }catch(e){}
         const inp=$("input-codigo");
         if(inp) inp.value=c.codigo||"";
         mostrar("tela-sala");
+        if(c.codigo && typeof entrarSala==="function") setTimeout(function(){ try{ entrarSala(); }catch(e){ console.error(e); } }, 150);
       }
     }
     snap.ref.remove();
@@ -28008,7 +28012,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.145", DATA_V = "30/11/2026", KEY = "eaConfig";
+  var VERSAO = "2.146", DATA_V = "30/11/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -28274,6 +28278,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 
   var ov = null, aba = "meu", msg = "", visto = null;
   function fechar(){ devolverAmigos(); pararConversa(); if(ov){ ov.remove(); ov = null; } }
+  window.__pfFechar = function(){ try{ fechar(); }catch(e){} };
   function foto(n){ try{ if(typeof fotoNickHTML === "function"){ var h = fotoNickHTML(n, 72); if(/<img/i.test(h)) return h.replace(/style="[^"]*"/, ""); } }catch(e){} return "👤"; }
   function blocoRedes(red, editar){
     var lst = REDES.filter(function(r){ return red[r.k]; });
