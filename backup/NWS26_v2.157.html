@@ -28114,7 +28114,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.156", DATA_V = "01/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.157", DATA_V = "01/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -30160,7 +30160,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
       box.textContent = "Carregando...";
       try{ db.ref("nicks/" + nickSeg(n) + "/tacas").once("value").then(function(s){ var t = s.val() || {}, l = Object.keys(NUVEM).filter(function(k){ return Number(t[k]) > 0; }).map(function(k){ return nomeTaca(NUVEM[k]) + " × " + t[k]; });
         db.ref("nicks/" + nickSeg(n) + "/save").once("value").then(function(s2){ var sv = s2.val() || {}, st = sv.tacas || {}; Object.keys(st).forEach(function(e){ var nm = nomeTaca(e) + " × "; var ja = l.findIndex(function(x){ return x.indexOf(nm) === 0; }); var txt = nm + st[e]; if(ja >= 0){ if(Number(st[e]) > Number(l[ja].split("× ")[1])) l[ja] = txt; } else l.push(txt); });
-          var extra = sv.t ? "<br>💰 " + (sv.moedas || 0) + " cruzeiros • ⚡ " + (sv.raios || 0) + " raios • ⚽ " + ((sv.comprados || []).length) + " jogadores • 🃏 " + ((sv.pokeTime || []).length) + " cartas" : "<br>(sem save de moedas/itens na nuvem ainda)";
+          var extra = sv.t ? "<br>💰 " + (sv.moedas || 0) + " cruzeiros • ⚡ " + (sv.raios || 0) + " raios • ⚽ " + ((sv.comprados || []).length) + " jogadores • 🃏 " + ((sv.pokeTime || []).length) + " cartas • 🔓 " + Object.keys(sv.ls || {}).length + " dados salvos (clubes liberados etc.)" : "<br>(sem save de moedas/itens na nuvem ainda)";
           box.innerHTML = (l.length ? "☁️ Taças: <b>" + esc(l.join(" • ")) + "</b>" : "☁️ Nenhuma taça salva na nuvem para " + esc(n) + ".") + extra; }); }); }catch(e){ box.textContent = "Sem conexão."; }
     };
     document.getElementById("admin-dar-enviar").onclick = function(){
@@ -30184,18 +30184,32 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   // nicks/<nick>/save = { moedas, raios, comprados, pokeTime, pokeHP, tacas:{campo:n}, t, dev }
   var SYNC = "eaNuvemSync", sincronizado = {}, timerUp = 0;
   function camposTacas(){ var o = {}; TACAS.forEach(function(t){ o[t[0]] = 1; }); Object.keys(estado).forEach(function(k){ if(/^tacas/.test(k) && typeof estado[k] === "number") o[k] = 1; }); return Object.keys(o); }
+  // tudo que fica salvo no perfil do nick (clubes liberados, desbloqueios, carreira...) — menos senhas/chaves e o aparelho
+  function proibida(k){ return /gemini|api.?key|token|senha|device|^ea_nick$|^eaNuvemSync$|^dar2_|^gift_|^take_/i.test(k); }
+  function chavesPerfil(){
+    var n = getNick(), pre = "__ea_profile_v1__" + encodeURIComponent("user:" + n) + "::", out = [], raw = [];
+    try{ for(var i = 0; i < localStorage.length; i++) raw.push(localStorage.key(i)); }catch(e){}
+    var temPerfil = raw.some(function(k){ return k && k.indexOf(pre) === 0; });
+    raw.forEach(function(k){ if(!k) return; var nome = temPerfil ? (k.indexOf(pre) === 0 ? k.slice(pre.length) : null) : (/^ea/.test(k) ? k : null); if(nome && /^ea/.test(nome) && !proibida(nome)) out.push(nome); });
+    return out;
+  }
+  function codK(k){ return encodeURIComponent(k).replace(/\./g, "%2E"); }
+  function decK(k){ try{ return decodeURIComponent(k); }catch(e){ return k; } }
   function pokeCarregar(){ try{ if(typeof pokeLoad === "function") pokeLoad(); }catch(e){} }
   function montarSave(){
     pokeCarregar();
     var tac = {}; camposTacas().forEach(function(e){ var v = Number(estado[e]) || 0; if(LSKEY[e]){ try{ v = Math.max(v, Number(localStorage.getItem(LSKEY[e])) || 0); }catch(err){} } if(v > 0) tac[e] = v; });
     return { moedas: Number(estado.moedas) || 0, raios: estado.raios == null ? 130 : Number(estado.raios) || 0, bonus: Number(estado.bonus) || 0,
       comprados: (estado.comprados || []).filter(function(c){ return c && c.n; }).map(function(c){ return { n: c.n, p: c.p || "", pos: c.pos || "", preco: c.preco || 0, f: c.f || 0 }; }),
-      pokeTime: (estado.pokeTime || []).slice(), pokeHP: estado.pokeHP || {}, tacas: tac, t: Date.now(), dev: (typeof getDeviceId === "function" ? getDeviceId() : "") };
+      pokeTime: (estado.pokeTime || []).slice(), pokeHP: estado.pokeHP || {}, tacas: tac, ls: lsSave(), t: Date.now(), dev: (typeof getDeviceId === "function" ? getDeviceId() : "") };
   }
+  function lsSave(){ var o = {}, tot = 0; chavesPerfil().forEach(function(k){ var v = null; try{ v = localStorage.getItem(k); }catch(e){} if(v == null || v.length > 200000 || tot + v.length > 1500000) return; tot += v.length; o[codK(k)] = v; }); return o; }
+  var ultimoEnvio = "";
   function enviarSave(){
     try{
       if(typeof db === "undefined" || !db) return; var n = getNick(); if(!n || sincronizado[n] !== 1) return;
-      var ref = db.ref("nicks/" + nickSeg(n) + "/save"), novo = montarSave();
+      var ref = db.ref("nicks/" + nickSeg(n) + "/save"), novo = montarSave(), assinatura = JSON.stringify(Object.assign({}, novo, { t: 0 }));
+      if(assinatura === ultimoEnvio) return; ultimoEnvio = assinatura;
       ref.once("value").then(function(s){
         var c = s.val() || {}, ct = (c && c.tacas) || {};
         Object.keys(ct).forEach(function(k){ if((Number(novo.tacas[k]) || 0) < (Number(ct[k]) || 0)) novo.tacas[k] = Number(ct[k]) || 0; }); // taças nunca diminuem
@@ -30229,10 +30243,21 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
           Object.keys(ct).forEach(function(e){ var v = Number(ct[e]) || 0; if(v > 0){ if((Number(estado[e]) || 0) < v) voltou.push(nomeTaca(e) + " × " + v); subir(e, v); } });
           aplicarGuardadas();
           try{ if(typeof pokeSave === "function") pokeSave0(); }catch(e){}
+          var escritas = 0;
+          if(c.ls && typeof c.ls === "object"){
+            Object.keys(c.ls).forEach(function(ck){
+              var k = decK(ck), v = c.ls[ck]; if(proibida(k) || typeof v !== "string") return;
+              if(k === "eaCopaSave" || k === "eaPokeSave" || k === "eaTacasGuardadas") return; // esses já foram juntados acima
+              var local = null; try{ local = localStorage.getItem(k); }catch(e){}
+              if((!marca && local == null) || (marca && outroAparelho && local !== v)){ try{ localStorage.setItem(k, v); escritas++; }catch(e){} }
+            });
+          }
+          if(escritas){ try{ localStorage.setItem(SYNC, String(Number(c.t) || Date.now())); }catch(e){} voltou.push("🔓 " + escritas + " coisa" + (escritas > 1 ? "s" : "") + " liberada" + (escritas > 1 ? "s" : "") + " (clubes, modos e carreiras)"); }
         }
         sincronizado[n] = 1;
         atualizarTela(); enviarSave();
-        if(voltou.length) setTimeout(function(){ alert("☁️ Seu progresso voltou da nuvem!\n\n" + voltou.slice(0, 25).join("\n") + (voltou.length > 25 ? "\n... e mais " + (voltou.length - 25) : "")); }, 900);
+        var recarregar = voltou.some(function(x){ return x.indexOf("🔓") === 0; });
+        if(voltou.length) setTimeout(function(){ alert("☁️ Seu progresso voltou da nuvem!\n\n" + voltou.slice(0, 25).join("\n") + (voltou.length > 25 ? "\n... e mais " + (voltou.length - 25) : "") + (recarregar ? "\n\nO jogo vai recarregar para liberar tudo." : "")); if(recarregar){ try{ salvar(); }catch(e){} setTimeout(function(){ location.reload(); }, 300); } }, 900);
       }).catch(function(){ sincronizado[n] = 0; });
     }catch(e){}
   }
