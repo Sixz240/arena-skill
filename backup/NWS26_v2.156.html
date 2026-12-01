@@ -28114,7 +28114,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.155", DATA_V = "01/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.156", DATA_V = "01/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -30145,7 +30145,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     c.setAttribute("style", "margin-top:.8rem;border-top:1px solid #30363d;padding-top:.6rem");
     c.innerHTML = '<h4 style="color:#f0883e;margin:0 0 .35rem">🎁 Dar taças e itens</h4>' +
       '<input id="admin-dar-nick" placeholder="Nick da pessoa" maxlength="16" style="' + EST + '">' +
-      '<button type="button" id="admin-dar-ver" class="sec" style="margin:0 0 .4rem">🔍 Ver taças salvas na nuvem desse nick</button><div id="admin-dar-nuvem" style="font-size:.8rem;margin-bottom:.4rem"></div>' +
+      '<button type="button" id="admin-dar-ver" class="sec" style="margin:0 0 .4rem">🔍 Ver o que está salvo na nuvem desse nick</button><div id="admin-dar-nuvem" style="font-size:.8rem;margin-bottom:.4rem"></div>' +
       '<select id="admin-dar-tipo" style="' + EST + '"><option value="taca">🏆 Taça</option><option value="jogador">⚽ Jogador da loja</option><option value="carta">🃏 Carta da Poké Arena</option><option value="raios">⚡ Raios (Poké Arena)</option></select>' +
       '<select id="admin-dar-item" style="' + EST + '"></select>' +
       '<input id="admin-dar-qtd" type="number" min="1" value="1" placeholder="Quantidade" style="' + EST + '">' +
@@ -30159,7 +30159,9 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
       if(n.length < 3){ box.textContent = "Digite o nick."; return; }
       box.textContent = "Carregando...";
       try{ db.ref("nicks/" + nickSeg(n) + "/tacas").once("value").then(function(s){ var t = s.val() || {}, l = Object.keys(NUVEM).filter(function(k){ return Number(t[k]) > 0; }).map(function(k){ return nomeTaca(NUVEM[k]) + " × " + t[k]; });
-        box.innerHTML = l.length ? "☁️ Na nuvem: <b>" + esc(l.join(" • ")) + "</b>" : "☁️ Nenhuma taça salva na nuvem para " + esc(n) + "."; }); }catch(e){ box.textContent = "Sem conexão."; }
+        db.ref("nicks/" + nickSeg(n) + "/save").once("value").then(function(s2){ var sv = s2.val() || {}, st = sv.tacas || {}; Object.keys(st).forEach(function(e){ var nm = nomeTaca(e) + " × "; var ja = l.findIndex(function(x){ return x.indexOf(nm) === 0; }); var txt = nm + st[e]; if(ja >= 0){ if(Number(st[e]) > Number(l[ja].split("× ")[1])) l[ja] = txt; } else l.push(txt); });
+          var extra = sv.t ? "<br>💰 " + (sv.moedas || 0) + " cruzeiros • ⚡ " + (sv.raios || 0) + " raios • ⚽ " + ((sv.comprados || []).length) + " jogadores • 🃏 " + ((sv.pokeTime || []).length) + " cartas" : "<br>(sem save de moedas/itens na nuvem ainda)";
+          box.innerHTML = (l.length ? "☁️ Taças: <b>" + esc(l.join(" • ")) + "</b>" : "☁️ Nenhuma taça salva na nuvem para " + esc(n) + ".") + extra; }); }); }catch(e){ box.textContent = "Sem conexão."; }
     };
     document.getElementById("admin-dar-enviar").onclick = function(){
       var n = document.getElementById("admin-dar-nick").value.trim().replace(/\s+/g, ""), t = tipo.value, msg = document.getElementById("admin-dar-msg");
@@ -30177,7 +30179,70 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     };
   }
   setInterval(function(){ try{ if(typeof ehAdmin === "function" && ehAdmin()) caixa(); }catch(e){} }, 1500);
-  window.__adminDar = { restaurar: restaurar, receber: receber, guardadas: lerG };
+
+  // ---------- 4) save na nuvem: moedas, itens, cartas, raios e TODAS as taças ----------
+  // nicks/<nick>/save = { moedas, raios, comprados, pokeTime, pokeHP, tacas:{campo:n}, t, dev }
+  var SYNC = "eaNuvemSync", sincronizado = {}, timerUp = 0;
+  function camposTacas(){ var o = {}; TACAS.forEach(function(t){ o[t[0]] = 1; }); Object.keys(estado).forEach(function(k){ if(/^tacas/.test(k) && typeof estado[k] === "number") o[k] = 1; }); return Object.keys(o); }
+  function pokeCarregar(){ try{ if(typeof pokeLoad === "function") pokeLoad(); }catch(e){} }
+  function montarSave(){
+    pokeCarregar();
+    var tac = {}; camposTacas().forEach(function(e){ var v = Number(estado[e]) || 0; if(LSKEY[e]){ try{ v = Math.max(v, Number(localStorage.getItem(LSKEY[e])) || 0); }catch(err){} } if(v > 0) tac[e] = v; });
+    return { moedas: Number(estado.moedas) || 0, raios: estado.raios == null ? 130 : Number(estado.raios) || 0, bonus: Number(estado.bonus) || 0,
+      comprados: (estado.comprados || []).filter(function(c){ return c && c.n; }).map(function(c){ return { n: c.n, p: c.p || "", pos: c.pos || "", preco: c.preco || 0, f: c.f || 0 }; }),
+      pokeTime: (estado.pokeTime || []).slice(), pokeHP: estado.pokeHP || {}, tacas: tac, t: Date.now(), dev: (typeof getDeviceId === "function" ? getDeviceId() : "") };
+  }
+  function enviarSave(){
+    try{
+      if(typeof db === "undefined" || !db) return; var n = getNick(); if(!n || sincronizado[n] !== 1) return;
+      var ref = db.ref("nicks/" + nickSeg(n) + "/save"), novo = montarSave();
+      ref.once("value").then(function(s){
+        var c = s.val() || {}, ct = (c && c.tacas) || {};
+        Object.keys(ct).forEach(function(k){ if((Number(novo.tacas[k]) || 0) < (Number(ct[k]) || 0)) novo.tacas[k] = Number(ct[k]) || 0; }); // taças nunca diminuem
+        return ref.set(novo);
+      }).then(function(){ try{ localStorage.setItem(SYNC, String(novo.t)); }catch(e){} }).catch(function(){});
+    }catch(e){}
+  }
+  function agendarEnvio(){ clearTimeout(timerUp); timerUp = setTimeout(enviarSave, 2500); }
+  function sincronizar(){
+    try{
+      if(typeof db === "undefined" || !db || typeof getNick !== "function") return;
+      var n = getNick(); if(!n || sincronizado[n] === 1 || sincronizado[n] === "lendo") return;
+      sincronizado[n] = "lendo";
+      db.ref("nicks/" + nickSeg(n) + "/save").once("value").then(function(s){
+        var c = s.val(), marca = 0; try{ marca = Number(localStorage.getItem(SYNC)) || 0; }catch(e){}
+        var voltou = [];
+        if(c && typeof c === "object"){
+          pokeCarregar();
+          var outroAparelho = !marca || (Number(c.t) || 0) > marca;
+          if(outroAparelho){
+            var m = Number(c.moedas) || 0, r = Number(c.raios) || 0;
+            if(!marca){ if(m > (Number(estado.moedas) || 0)){ voltou.push("💰 " + m + " cruzeiros"); estado.moedas = m; } if(r > (Number(estado.raios) || 0)){ voltou.push("⚡ " + r + " raios"); estado.raios = r; } }
+            else { estado.moedas = m; estado.raios = r; }
+          }
+          if(!Array.isArray(estado.comprados)) estado.comprados = [];
+          (c.comprados || []).forEach(function(j){ if(j && j.n && !estado.comprados.some(function(x){ return x && x.n === j.n; })){ var L = null; try{ L = (loja || []).find(function(x){ return x.n === j.n; }); }catch(e){} var it = Object.assign({}, L || j); estado.comprados.push(it); estado.bonus = (Number(estado.bonus) || 0) + (Number(it.f) || 0); voltou.push("⚽ " + j.n); } });
+          if(!Array.isArray(estado.pokeTime)) estado.pokeTime = [];
+          (c.pokeTime || []).forEach(function(k){ if(k && estado.pokeTime.indexOf(k) < 0){ estado.pokeTime.push(k); voltou.push("🃏 " + k); } });
+          if(c.pokeHP && typeof c.pokeHP === "object"){ estado.pokeHP = estado.pokeHP || {}; Object.keys(c.pokeHP).forEach(function(k){ if(estado.pokeHP[k] == null) estado.pokeHP[k] = c.pokeHP[k]; }); }
+          var ct = c.tacas || {};
+          Object.keys(ct).forEach(function(e){ var v = Number(ct[e]) || 0; if(v > 0){ if((Number(estado[e]) || 0) < v) voltou.push(nomeTaca(e) + " × " + v); subir(e, v); } });
+          aplicarGuardadas();
+          try{ if(typeof pokeSave === "function") pokeSave0(); }catch(e){}
+        }
+        sincronizado[n] = 1;
+        atualizarTela(); enviarSave();
+        if(voltou.length) setTimeout(function(){ alert("☁️ Seu progresso voltou da nuvem!\n\n" + voltou.slice(0, 25).join("\n") + (voltou.length > 25 ? "\n... e mais " + (voltou.length - 25) : "")); }, 900);
+      }).catch(function(){ sincronizado[n] = 0; });
+    }catch(e){}
+  }
+  // toda vez que o jogo salva, manda para a nuvem também
+  var pokeSave0 = function(){};
+  try{ if(typeof salvar === "function"){ var sv0 = salvar; window.salvar = salvar = function(){ var r = sv0.apply(this, arguments); try{ agendarEnvio(); }catch(e){} return r; }; } }catch(e){}
+  try{ if(typeof pokeSave === "function"){ pokeSave0 = pokeSave; window.pokeSave = pokeSave = function(){ var r = pokeSave0.apply(this, arguments); try{ agendarEnvio(); }catch(e){} return r; }; } }catch(e){}
+  setInterval(sincronizar, 2000); setTimeout(sincronizar, 600);
+  setInterval(function(){ try{ var n = getNick(); if(n && sincronizado[n] === 1) enviarSave(); }catch(e){} }, 60000);
+  window.__adminDar = { sincronizar: sincronizar, enviarSave: enviarSave, montarSave: montarSave, restaurar: restaurar, receber: receber, guardadas: lerG };
 })();
 
 </script>
