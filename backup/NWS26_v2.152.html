@@ -22409,6 +22409,10 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     P.cool -= dt;
     if (P.gk) {
       if (J.gkSeg && J.gkSeg.P === P) { P.vdes.setZero(); return; }
+      if (!(ONLINE && !ONLINE.host) && b.velocity.z * -s > 3 && Math.abs(b.position.z - golMeu) < 2.5 && P.ko <= 0) { // bola passando ao alcance das mãos/corpo: defende
+        var alc = P.mergulho > 0 ? .75 : .55, perto = P.partes.some(function (q) { return q.b.position.distanceTo(b.position) < alc; });
+        if (perto) J.defPend = P;
+      }
       var x = clamp(b.position.x * .7, -J.GW / 2 + .3, J.GW / 2 - .3), z = golMeu + s * .9;
       alvo = v3(x, 0, z);
       var dBola = b.position.distanceTo(tb.position);
@@ -22417,10 +22421,12 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
         var t = Math.abs((b.position.z - (golMeu + s * .6)) / (b.velocity.z || 1)), px = b.position.x + b.velocity.x * t;
         if (t > .5 || (J.simT || 0) - (J.tChute || -9) < (J.reacao || 0)) { /* tempo de reação / espera a hora certa */ }
         else if (Math.abs(px - tb.position.x) > .55 && Math.abs(px) < J.GW / 2 + 1) { // voa de lado com os braços esticados
-          var lado = px > tb.position.x ? 1 : -1, dx = Math.abs(px - tb.position.x), erroGK = dx > 1.6 ? .7 + rnd() * .45 : .85 + rnd() * .3; // no cantinho às vezes não alcança
-          var tt = Math.max(t, .25), yAlvo = clamp(py0(b, t), .45, 2.1), vy = clamp((yAlvo - tb.position.y + 10 * tt * tt) / tt, 4.8, 6.8);
-          P.mergulho = .62; P.mergLado = lado; P.cool = 1.8; P.mergT = 0;
-          P.partes.forEach(function (q) { q.b.velocity.set(lado * clamp(Math.max(0, dx - .45) / tt, 2.5, 5.8) * erroGK, vy, s * .8); });
+          var lado = px > tb.position.x ? 1 : -1, dx = Math.abs(px - tb.position.x);
+          var tt = Math.max(t, .2), yAlvo = clamp(py0(b, t), .45, 2.1), vy = clamp((yAlvo - tb.position.y + 10 * tt * tt) / tt, 4.2, 6.8);
+          // velocidade que precisa pra chegar com as mãos (alcance ~.8m); se precisar mais que o máximo, não alcança (gol no cantinho / goleiro fora de posição)
+          var vPrec = Math.max(0, dx - .8) / tt, vMax = 6.2, erroGK = vPrec <= vMax ? .95 + rnd() * .12 : .9 + rnd() * .1;
+          P.mergulho = .62; P.mergLado = lado; P.cool = 1.8; P.mergT = 0; P.alvoDef = px;
+          P.partes.forEach(function (q) { q.b.velocity.set(lado * clamp(vPrec * 1.1 + .6, 2.2, vMax) * erroGK, vy, s * .5); });
           return;
         }
         var py = py0(b, t);
@@ -22429,6 +22435,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
           return;
         }
       }
+      if (vindo) { var t2 = Math.abs((b.position.z - (golMeu + s * .9)) / (b.velocity.z || 1)); alvo.x = clamp(b.position.x + b.velocity.x * t2, -J.GW / 2 + .2, J.GW / 2 - .2); }
       if (dBola < 3.2 && Math.abs(b.position.z - golMeu) < 4.5) alvo = v3(b.position.x, 0, b.position.z - s * .4);
       if (dBola < 1.1 && P.ko <= 0 && P.mergulho <= 0 && b.velocity.length() < 7 && b.position.y < 1.6 && !P.segura) { defesa(P); P.segura = 1; } // bola mansa perto: pega
       if (dBola > 1.6) P.segura = 0;
@@ -28096,7 +28103,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.151", DATA_V = "30/11/2026", KEY = "eaConfig";
+  var VERSAO = "2.152", DATA_V = "01/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
