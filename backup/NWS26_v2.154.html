@@ -21932,7 +21932,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
   document.head.appendChild(css);
   var ov = document.createElement("div"); ov.id = "ff-ov";
   ov.innerHTML = '<div id="ff-menu"></div><div id="ff-jogo"><div class="ff-hud" id="ff-hud"></div><button class="ff-btn ff-sair" id="ff-sair">✕</button><div class="ff-aviso" id="ff-aviso"></div><div id="ff-forca"><i></i></div>' +
-    '<div id="ff-joy"><div id="ff-joyb"></div></div><div class="ff-bts"><button id="ff-b-passe"><span>➰</span>PASSE</button><button id="ff-b-chute"><span>🦶</span>CHUTAR</button><button id="ff-b-troca"><span>🎥</span>CÂMERA</button><button id="ff-b-carr"><span>💥</span>CARRINHO</button></div></div>';
+    '<div id="ff-joy"><div id="ff-joyb"></div></div><div class="ff-bts"><button id="ff-b-passe"><span>➰</span>PASSE</button><button id="ff-b-chute"><span>🦶</span>CHUTAR</button><button id="ff-b-troca"><span>🎥</span>CÂMERA</button><button id="ff-b-carr"><span>💥</span>CARRINHO</button><button id="ff-b-pede"><span>🙋</span>PEDIR<br>PASSE</button></div></div>';
   function anexar() { if (!ov.parentNode && document.body) document.body.appendChild(ov); }
   if (document.body) anexar(); else document.addEventListener("DOMContentLoaded", anexar);
 
@@ -22435,7 +22435,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
           return;
         }
       }
-      if (vindo) { var t2 = Math.abs((b.position.z - (golMeu + s * .9)) / (b.velocity.z || 1)); alvo.x = clamp(b.position.x + b.velocity.x * t2, -J.GW / 2 + .2, J.GW / 2 - .2); }
+      if (vindo) { var t2 = Math.abs((b.position.z - (golMeu + s * .9)) / (b.velocity.z || 1)), pxv = clamp(b.position.x + b.velocity.x * t2, -J.GW / 2 + .2, J.GW / 2 - .2); if (b.velocity.length() < 12) alvo.x = pxv; else { alvo.x = tb.position.x + clamp(pxv - tb.position.x, -1, 1); vmax = 3.5; } } // chute forte: só dá um passinho, o resto é no mergulho
       if (dBola < 3.2 && Math.abs(b.position.z - golMeu) < 4.5) alvo = v3(b.position.x, 0, b.position.z - s * .4);
       if (dBola < 1.1 && P.ko <= 0 && P.mergulho <= 0 && b.velocity.length() < 7 && b.position.y < 1.6 && !P.segura) { defesa(P); P.segura = 1; } // bola mansa perto: pega
       if (dBola > 1.6) P.segura = 0;
@@ -22457,14 +22457,17 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
         var dB = b.position.distanceTo(tb.position);
         // está atrás da bola em relação ao gol? (a bola fica entre ele e o gol)
         var pb = b.position.vsub(tb.position); pb.y = 0; var pbl = pb.length() || 1, atrasOk = (pb.x * dirG.x + pb.z * dirG.z) / pbl > .25;
-        var canto = function () { return v3((rnd() < .5 ? -1 : 1) * J.GW * (.15 + rnd() * .2), 0, s * L / 2); };
+        var canto = function () { return v3((rnd() < .5 ? -1 : 1) * J.GW * (.3 + rnd() * .16), rnd() < .5 ? .3 : 1.2 + rnd() * .8, s * L / 2); };
         // está na frente da bola (entre a bola e o gol): contorna por fora, sem empurrar a bola para trás
         if (!atrasOk && dB < 2.6) { var lat = v3(dirG.z, 0, -dirG.x), ladoL = ((tb.position.x - b.position.x) * lat.x + (tb.position.z - b.position.z) * lat.z) >= 0 ? 1 : -1;
           alvo = v3(b.position.x + lat.x * ladoL * 1.3 - dirG.x * .4, 0, b.position.z + lat.z * ladoL * 1.3 - dirG.z * .4); }
-        if (dB < 1.25 && P.cool <= 0 && dGol < L * .45 && atrasOk) { P.face = Math.atan2(golAlvo.x - tb.position.x, golAlvo.z - tb.position.z); chutar(P, 17 + rnd() * 5, canto(), rnd() < .12); P.cool = 1.2; }
+        var pd = J.pede && J.pede.P !== P && J.pede.P.lado === P.lado && (J.simT || 0) < J.pede.ate ? J.pede.P : null;
+        if (pd && dB < 1.35 && P.cool <= 0) { var pp = pd.tronco.position.vadd(pd.tronco.velocity.scale(.45)), dPa = pp.distanceTo(tb.position); P.face = Math.atan2(pp.x - tb.position.x, pp.z - tb.position.z); chutar(P, clamp(6 + dPa * .9, 8, 19), pp, dPa > 15); P.cool = 1; J.pede = null; }
+        else if (pd) { /* vai na bola para tocar pra você */ }
+        else if (dB < 1.25 && P.cool <= 0 && dGol < L * .45 && atrasOk) { P.face = Math.atan2(golAlvo.x - tb.position.x, golAlvo.z - tb.position.z); chutar(P, 24 + rnd() * 6, canto(), rnd() < .15); P.cool = 1.2; }
         else if (dB < 1.15 && P.cool <= 0 && dA >= 1.1 && dGol < L * .5 && rnd() < .03) { chutar(P, 13 + rnd() * 6, canto(), rnd() < .1); P.cool = 1; }
-        if (dA < 1.1 && P.cool <= 0) {
-          if (dGol < L * .42) { P.face = Math.atan2(golAlvo.x - tb.position.x, golAlvo.z - tb.position.z); chutar(P, 17 + rnd() * 5, canto(), rnd() < .12); P.cool = 1.2; }
+        if (dA < 1.1 && P.cool <= 0 && !pd) {
+          if (dGol < L * .42) { P.face = Math.atan2(golAlvo.x - tb.position.x, golAlvo.z - tb.position.z); chutar(P, 24 + rnd() * 6, canto(), rnd() < .15); P.cool = 1.2; }
           else if (rnd() < .02) { var comp = time.filter(function (q) { return q !== P && (q.tronco.position.z - tb.position.z) * s > 1; })[0]; if (comp) { chutar(P, 11, comp.tronco.position.vadd(v3(0, 0, s * 1.5)), false); P.cool = 1; } }
         }
       } else {
@@ -22490,7 +22493,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     window.addEventListener("keydown", function (e) {
       if (!J || !ov.classList.contains("on")) return; tecla[e.code] = true;
       if (e.code === "Space" && !e.repeat) { iniciarCarga(); e.preventDefault(); }
-      if (e.code === "KeyE") passe(); if (e.code === "KeyQ") trocar(); if (e.code === "ShiftLeft" || e.code === "KeyF") meuCarrinho(); if (e.code === "KeyC") trocarCamera();
+      if (e.code === "KeyE") passe(); if (e.code === "KeyR") pedirPasse(); if (e.code === "KeyQ") trocar(); if (e.code === "ShiftLeft" || e.code === "KeyF") meuCarrinho(); if (e.code === "KeyC") trocarCamera();
     });
     window.addEventListener("keyup", function (e) { tecla[e.code] = false; if (e.code === "Space") soltarCarga(); });
     var cv = renderer.domElement, arr = null;
@@ -22510,6 +22513,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     $("#ff-b-passe").addEventListener("pointerdown", function (e) { e.preventDefault(); passe(); });
     $("#ff-b-troca").addEventListener("pointerdown", function (e) { e.preventDefault(); trocar(); });
     $("#ff-b-carr").addEventListener("pointerdown", function (e) { e.preventDefault(); meuCarrinho(); });
+    $("#ff-b-pede").addEventListener("pointerdown", function (e) { e.preventDefault(); pedirPasse(); });
     $("#ff-sair").onclick = function () { sairOnline(); parar(); $("#ff-jogo").classList.remove("on"); $("#ff-menu").style.display = "block"; telaMenu(); };
   }
   function meuCarrinho() { if (!J || !J.eu) return; if (ONLINE && !ONLINE.host) { ONLINE.acao = { t: "carr", n: (ONLINE.acaoN = (ONLINE.acaoN || 0) + 1) }; return; } carrinho(J.eu); }
@@ -22523,6 +22527,11 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     var b = J.bola.b.position, mira = v3(b.x + Math.sin(yaw) * 30, 0, b.z + Math.cos(yaw) * 30);
     if (ONLINE && !ONLINE.host) { ONLINE.acao = { t: "chute", f: f, yaw: yaw, alto: alto, n: (ONLINE.acaoN = (ONLINE.acaoN || 0) + 1) }; P.kick = .48; P.kickT = 0; return; }
     chutar(P, f, mira, alto);
+  }
+  function pedirPasse() {
+    if (!J || !J.eu) return; var P = J.eu;
+    if (ONLINE && !ONLINE.host) { ONLINE.acao = { t: "pede", n: (ONLINE.acaoN = (ONLINE.acaoN || 0) + 1) }; aviso("🙋 Pediu o passe!", 900); return; }
+    J.pede = { P: P, ate: (J.simT || 0) + 3 }; aviso("🙋 Pediu o passe!", 900);
   }
   function passe() {
     if (!J || !J.eu) return; var P = J.eu;
@@ -22751,6 +22760,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     if (a && a.n && a.n !== P.ultAcao) {
       P.ultAcao = a.n;
       if (a.t === "chute") { var b = J.bola.b.position; chutar(P, clamp(+a.f || 15, 8, 34), v3(b.x + Math.sin(a.yaw) * 30, 0, b.z + Math.cos(a.yaw) * 30), !!a.alto); }
+      else if (a.t === "pede") { J.pede = { P: P, ate: (J.simT || 0) + 3 }; }
       else if (a.t === "passe") { var comp = J.jog.filter(function (q) { return q.lado === P.lado && q !== P && !q.gk; })[0]; if (comp) chutar(P, 12, comp.tronco.position, false); else chutar(P, 10, null, false); }
       else if (a.t === "carr") carrinho(P);
     }
@@ -28103,7 +28113,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.153", DATA_V = "01/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.154", DATA_V = "01/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
