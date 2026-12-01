@@ -28114,7 +28114,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.157", DATA_V = "01/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.158", DATA_V = "01/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -30146,6 +30146,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     c.innerHTML = '<h4 style="color:#f0883e;margin:0 0 .35rem">🎁 Dar taças e itens</h4>' +
       '<input id="admin-dar-nick" placeholder="Nick da pessoa" maxlength="16" style="' + EST + '">' +
       '<button type="button" id="admin-dar-ver" class="sec" style="margin:0 0 .4rem">🔍 Ver o que está salvo na nuvem desse nick</button><div id="admin-dar-nuvem" style="font-size:.8rem;margin-bottom:.4rem"></div>' +
+      '<button type="button" id="admin-dar-buscar" class="sec" style="margin:0 0 .4rem">🔎 Procurar taças antigas desse nick (salas antigas)</button><div id="admin-dar-achou" style="font-size:.8rem;margin-bottom:.4rem"></div>' +
       '<select id="admin-dar-tipo" style="' + EST + '"><option value="taca">🏆 Taça</option><option value="jogador">⚽ Jogador da loja</option><option value="carta">🃏 Carta da Poké Arena</option><option value="raios">⚡ Raios (Poké Arena)</option></select>' +
       '<select id="admin-dar-item" style="' + EST + '"></select>' +
       '<input id="admin-dar-qtd" type="number" min="1" value="1" placeholder="Quantidade" style="' + EST + '">' +
@@ -30162,6 +30163,26 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
         db.ref("nicks/" + nickSeg(n) + "/save").once("value").then(function(s2){ var sv = s2.val() || {}, st = sv.tacas || {}; Object.keys(st).forEach(function(e){ var nm = nomeTaca(e) + " × "; var ja = l.findIndex(function(x){ return x.indexOf(nm) === 0; }); var txt = nm + st[e]; if(ja >= 0){ if(Number(st[e]) > Number(l[ja].split("× ")[1])) l[ja] = txt; } else l.push(txt); });
           var extra = sv.t ? "<br>💰 " + (sv.moedas || 0) + " cruzeiros • ⚡ " + (sv.raios || 0) + " raios • ⚽ " + ((sv.comprados || []).length) + " jogadores • 🃏 " + ((sv.pokeTime || []).length) + " cartas • 🔓 " + Object.keys(sv.ls || {}).length + " dados salvos (clubes liberados etc.)" : "<br>(sem save de moedas/itens na nuvem ainda)";
           box.innerHTML = (l.length ? "☁️ Taças: <b>" + esc(l.join(" • ")) + "</b>" : "☁️ Nenhuma taça salva na nuvem para " + esc(n) + ".") + extra; }); }); }catch(e){ box.textContent = "Sem conexão."; }
+    };
+    document.getElementById("admin-dar-buscar").onclick = function(){
+      var n = document.getElementById("admin-dar-nick").value.trim().replace(/\s+/g, ""), box = document.getElementById("admin-dar-achou");
+      if(n.length < 3){ box.textContent = "Digite o nick."; return; }
+      box.textContent = "Procurando nas salas antigas... (pode demorar)";
+      var alvo = n.toLowerCase(), mx = { tacasCopa: 0, tacasBR: 0, tacasUCL: 0 }, vistos = 0;
+      function olhar(o){ if(!o || typeof o !== "object") return; if(String(o.nick || "").toLowerCase() === alvo){ vistos++; mx.tacasCopa = Math.max(mx.tacasCopa, Number(o.tacas && typeof o.tacas === "object" ? o.tacas.copa : o.tacas) || 0); mx.tacasBR = Math.max(mx.tacasBR, Number(o.tacasBR) || 0); mx.tacasUCL = Math.max(mx.tacasUCL, Number(o.tacasUCL) || 0); } }
+      function varrer(v, d){ if(!v || typeof v !== "object" || d > 4) return; olhar(v); Object.keys(v).forEach(function(k){ if(v[k] && typeof v[k] === "object") varrer(v[k], d + 1); }); }
+      Promise.all([db.ref("salas").once("value"), db.ref("trocasInsig").once("value").catch(function(){ return null; })]).then(function(r){
+        r.forEach(function(sn){ if(sn) varrer(sn.val(), 0); });
+        var l = Object.keys(mx).filter(function(k){ return mx[k] > 0; });
+        if(!l.length){ box.innerHTML = "Não achei taças antigas de " + esc(n) + " nas salas (" + vistos + " registros dele)."; return; }
+        box.innerHTML = "🔎 Achei em " + vistos + " sala(s): <b>" + esc(l.map(function(k){ return nomeTaca(k) + " × " + mx[k]; }).join(" • ")) + "</b><br><button type='button' id='admin-dar-devolver' style='margin-top:.3rem;background:#238636'>🎁 Devolver essas taças para " + esc(n) + "</button>";
+        document.getElementById("admin-dar-devolver").onclick = function(){
+          if(!confirm("Devolver " + l.map(function(k){ return nomeTaca(k) + " × " + mx[k]; }).join(", ") + " para " + n + "?")) return;
+          ehAdminDesteCelular(function(ok){ if(!ok){ alert("SixzOwner99OfcGG só vale no celular que reservou o nick."); return; }
+            var t0 = Date.now(); Promise.all(l.map(function(k, i){ var pl = { tipo: "taca", campo: k, qtd: mx[k], de: NICK_ADMIN, t: t0 + i, nick: n }; return db.ref("adminV2/itens/" + nickSeg(n) + "/" + pl.t).set(pl); }))
+              .then(function(){ alert("✅ Taças devolvidas para " + n + "!"); }).catch(function(e){ alert("Erro: " + (e && e.message || e)); }); });
+        };
+      }).catch(function(e){ box.textContent = "Erro: " + (e && e.message || e); });
     };
     document.getElementById("admin-dar-enviar").onclick = function(){
       var n = document.getElementById("admin-dar-nick").value.trim().replace(/\s+/g, ""), t = tipo.value, msg = document.getElementById("admin-dar-msg");
