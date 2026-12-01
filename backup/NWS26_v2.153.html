@@ -28103,7 +28103,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.152", DATA_V = "01/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.153", DATA_V = "01/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -30550,6 +30550,390 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     try{ if(time === NOME && /sosa/i.test(String(autor || ""))) return html ? '<span style="display:block;font-size:.5em;line-height:1.08;word-break:keep-all;overflow-wrap:normal">GOL!!!!!<br>1 X 0 NO ESTUDIANTES!</span>' : FRASE; }catch(e){}
     return null;
   };
+})();
+
+</script>
+<script id="manager-mercado">
+// ===== Carreira de Manager: mercado de transferências, contratos, renovação, propostas e caixa dos clubes =====
+// O elenco do Manager é separado: NÃO usa os jogadores comprados na loja (eles continuam salvos na loja normal).
+(function(){
+  // ---------- valores de mercado (milhões de euros, aproximados do Transfermarkt 2025/26) ----------
+  var EURO = 5.9; // R$ por euro
+  var VAL = {
+    "Flamengo":{"Rossi":6,"Matheus Cunha":3,"Léo Ortiz":12,"Léo Pereira":9,"Danilo":2,"Fabrício Bruno":7,"Wesley":25,"Ayrton Lucas":6,"Varela":4,"Alex Sandro":1.5,"Erick Pulgar":4,"Jorginho":6,"Allan":3,"Arrascaeta":14,"Gerson":18,"De la Cruz":10,"Bruno Henrique":3,"Pedro":14,"Gonzalo Plata":14,"Luiz Araújo":7,"Juninho":8,"Wallace Yan":5},
+    "Palmeiras":{"Bruno Bertinato":1,"Marcelo Lomba":0.5,"Gustavo Gómez":3,"Murilo":10,"Naves":4,"Marcos Rocha":0.8,"Piquerez":10,"Felipe Giovanini":3,"Aníbal Moreno":12,"Emiliano Martínez":10,"Zé Rafael":3,"Raphael Veiga":12,"Maurício":13,"Rony":4,"José Manuel López":25,"Vitor Roque":38,"Paulinho":18,"Thalys":3},
+    "Athletico-PR":{"Léo Linck":0.5,"Mycael":2,"Thiago Heleno":0.3,"Kaique Rocha":4,"Tobias Figueiredo":1.5,"Leonardo Godoy":3,"Fernando":1.5,"Madson":0.5,"Fernandinho":0.5,"Erick":4,"Alex Santana":2,"Zapelli":6,"Canobbio":6,"Nikão":0.8,"Pablo":0.8,"Mastriani":3,"Julimar":1},
+    "Bahia":{"Guido Herrera":0.8,"Kanu":3,"Gabriel Xavier":3,"David Duarte":2,"Santiago Ramos Mingo":4,"Marcos Victor":2,"Luciano Juba":8,"Román Gómez":3,"Caio Alexandre":6,"Jean Lucas":8,"Nicolás Acevedo":4,"Rodrigo Nestor":4,"Éverton Ribeiro":1.5,"Michel Araújo":4,"Cauly":4,"Erick":4,"Erick Pulga":8,"Everaldo":1,"Willian José":2,"Ademir":4,"Cristian Olivera":5,"Kayky":4,"Mateo Sanabria":3,"Ruan Pablo":3},
+    "Fluminense":{"Fábio":0.4,"Vitor Eudes":0.5,"Thiago Silva":1.5,"Felipe Melo":0.3,"Samuel Xavier":0.6,"Marcelo":0.8,"André":25,"Martinelli":12,"Ganso":1,"Arias":12,"Keno":1.5,"Cano":1.5,"John Kennedy":6},
+    "Cruzeiro":{"Cássio":0.8,"Rafael Cabral":1,"João Marcelo":3,"Villalba":3,"William":2,"Kaiki":9,"Walace":3,"Lucas Silva":2,"Matheus Pereira":10,"Barreal":4,"Rafael Elias":3,"Kaio Jorge":20,"Lautaro Díaz":4},
+    "Atlético-MG":{"Everson":2,"Matheus Mendes":1,"Junior Alonso":1.5,"Lyanco":4,"Saravia":3,"Guilherme Arana":6,"Otávio":5,"Gustavo Scarpa":5,"Bernard":2,"Zaracho":6,"Hulk":2.5,"Paulinho":14,"Deyverson":1},
+    "Bragantino":{"Cleiton":3,"Lucão":1,"Pedro Henrique":4,"Guzmán Rodríguez":3,"Eduardo Santos":3,"Juninho Capixaba":3,"Andrés Hurtado":4,"Jadsom":6,"Eric Ramires":4,"Lucas Evangelista":2,"Helinho":4,"Lincoln":4,"Jhon Jhon":8,"Eduardo Sasha":2,"Thiago Borbas":4,"Sorriso":4},
+    "Santos":{"Gabriel Brazão":4,"João Paulo":1,"Diógenes":0.3,"Rodrigo Falcão":0.5,"Gonzalo Escobar":2,"Igor Vinicius":1.5,"Luan Peres":2,"Lucas Veríssimo":2,"João Schmidt":1,"Willian Arão":1,"Christian Oliva":2,"Miguelito":3,"Rollheiser":5,"Barreal":4,"Neymar (Menino Ney)":15,"Gabigol":4,"Rony":4,"Robinho Jr.":6,"Thaciano":3,"Caballero":1.5,"Moisés":2},
+    "Botafogo":{"John":3,"Gatito Fernández":0.5,"Bastos":2,"Alexander Barboza":6,"Vitinho":4,"Cuiabano":6,"Marlon Freitas":10,"Gregore":4,"Savarino":12,"Eduardo":1.5,"Tiquinho Soares":1.5,"Júnior Santos":4,"Luiz Henrique":25},
+    "São Paulo":{"Rafael":2,"Jandrei":0.5,"Arboleda":2,"Alan Franco":4,"Rafinha":0.3,"Wendell":2,"Luiz Gustavo":0.5,"Pablo Maia":8,"Lucas Moura":3,"Marcos Antônio":4,"Calleri":4,"Luciano":1.5,"Ferreirinha":3},
+    "Corinthians":{"Hugo Souza":12,"Carlos Miguel":2,"Félix Torres":4,"Cacá":3,"Fagner":0.5,"Hugo":3,"Raniele":3,"Maycon":2,"Rodrigo Garro":10,"Igor Coronado":2,"Yuri Alberto":18,"Memphis Depay":8,"Romero":2},
+    "Grêmio":{"Weverton":1,"Marchesín":1,"Gabriel Grando":1.5,"Kannemann":1,"Geromel":0.3,"João Pedro":4,"Marlon":1.5,"Villasanti":8,"Dodi":3,"Cristaldo":3,"Monsalve":8,"Soteldo":4,"Braithwaite":2,"Arezo":3},
+    "Vasco":{"Léo Jardim":5,"Léo":1.5,"Maicon":1,"Paulo Henrique":6,"Puma Rodríguez":3,"Hugo Moura":4,"JP":3,"Philippe Coutinho":4,"Payet":0.8,"Vegetti":3,"David":4,"Rayan":25},
+    "Internacional":{"Rochet":3,"Anthoni":2,"Vitão":7,"Mercado":1,"Bustos":3,"Bernabei":6,"Fernando":1,"Bruno Henrique":1.5,"Alan Patrick":3,"Thiago Maia":3,"Enner Valencia":1.5,"Borré":6,"Wesley":7}
+  };
+  // jogadores a mais na lista de transferências (não são os da loja) — [nome, posição, país, clube, valor €M, força]
+  var EXTRAS = [
+    ["Lucas Paquetá","MEI","Brasil","Flamengo",32,84],["Samuel Lino","ATA","Brasil","Flamengo",20,81],["Emerson Royal","LAT","Brasil","Flamengo",8,78],["Saúl Ñíguez","VOL","Espanha","Flamengo",6,79],
+    ["Danilo Oliveira","VOL","Brasil","Botafogo",32,82],["Breno Bidon","VOL","Brasil","Corinthians",22,80],["Andreas Pereira","MEI","Brasil","Palmeiras",15,80],["Facundo Torres","ATA","Uruguai","Palmeiras",18,80],["Ramón Sosa","ATA","Paraguai","Palmeiras",12,79],["Khellven","LAT","Brasil","Palmeiras",6,77],
+    ["Ángel Di María","ATA","Argentina","Rosario Central",2,82],["Edinson Cavani","ATA","Uruguai","Boca Juniors",1,78],["Miguel Merentiel","ATA","Uruguai","Boca Juniors",8,80],["Rodrigo De Paul","VOL","Argentina","Inter Miami",15,82],["Luis Suárez","ATA","Uruguai","Inter Miami",2,80],["James Rodríguez","MEI","Colômbia","León",2,79],["Paulo Dybala","MEI","Argentina","Roma",8,82],["Ángel Correa","ATA","Argentina","Tigres",8,80],
+    ["Endrick","ATA","Brasil","Real Madrid",35,80],["Vinícius Júnior","ATA","Brasil","Real Madrid",150,91],["Rodrygo","ATA","Brasil","Real Madrid",80,86],["Federico Valverde","VOL","Uruguai","Real Madrid",120,89],
+    ["Raphinha","ATA","Brasil","Barcelona",80,89],["Lamine Yamal","ATA","Espanha","Barcelona",200,90],["Pedri","MEI","Espanha","Barcelona",140,89],
+    ["Bruno Guimarães","VOL","Brasil","Newcastle",75,87],["Gabriel Martinelli","ATA","Brasil","Arsenal",50,84],["Gabriel Magalhães","ZAG","Brasil","Arsenal",75,87],["Gabriel Jesus","ATA","Brasil","Arsenal",25,81],["Declan Rice","VOL","Inglaterra","Arsenal",120,88],["Bukayo Saka","ATA","Inglaterra","Arsenal",140,88],
+    ["Estêvão","ATA","Brasil","Chelsea",70,84],["Andrey Santos","VOL","Brasil","Chelsea",35,81],["Enzo Fernández","MEI","Argentina","Chelsea",75,86],["Moisés Caicedo","VOL","Equador","Chelsea",100,88],["Cole Palmer","MEI","Inglaterra","Chelsea",110,87],
+    ["Savinho","ATA","Brasil","Manchester City",50,83],["Gianluigi Donnarumma","GOL","Itália","Manchester City",40,88],
+    ["Alisson","GOL","Brasil","Liverpool",18,88],["Alexis Mac Allister","VOL","Argentina","Liverpool",90,87],["Florian Wirtz","MEI","Alemanha","Liverpool",120,88],["Mohamed Salah","ATA","Egito","Liverpool",40,88],
+    ["Marquinhos","ZAG","Brasil","PSG",40,86],["Lucas Beraldo","ZAG","Brasil","PSG",25,79],["Achraf Hakimi","LAT","Marrocos","PSG",80,87],["Ousmane Dembélé","ATA","França","PSG",80,89],["Vitinha","MEI","Portugal","PSG",110,88],
+    ["Harry Kane","ATA","Inglaterra","Bayern de Munique",70,89],["Michael Olise","ATA","França","Bayern de Munique",120,88],["Luis Díaz","ATA","Colômbia","Bayern de Munique",70,86],
+    ["Julián Álvarez","ATA","Argentina","Atlético de Madrid",90,88],["Thiago Almada","MEI","Argentina","Atlético de Madrid",25,82],["Lautaro Martínez","ATA","Argentina","Inter de Milão",85,88],
+    ["Murillo","ZAG","Brasil","Nottingham Forest",50,83],["Igor Jesus","ATA","Brasil","Nottingham Forest",20,80],["Douglas Luiz","VOL","Brasil","Nottingham Forest",25,80],["Ederson","GOL","Brasil","Fenerbahçe",12,85],["Casemiro","VOL","Brasil","Manchester United",8,82],["Antony","ATA","Brasil","Real Betis",22,81],["Richarlison","ATA","Brasil","Tottenham",25,81],["Darwin Núñez","ATA","Uruguai","Al-Hilal",45,83]
+  ];
+  // receita 2025 (R$ milhões) — Sports Value/Times Brasil; "est" = estimativa (clube fora do ranking divulgado)
+  var RECEITA = {"Flamengo":[2089],"Palmeiras":[1696],"Botafogo":[1388],"São Paulo":[1085],"Fluminense":[1022],"Corinthians":[971.1],"Grêmio":[736.8],"Santos":[678.5],"Cruzeiro":[677.2],"Atlético-MG":[669.8],"Internacional":[655.5],"Bragantino":[637],"Vasco":[570.2],"Bahia":[562.2],
+    "Athletico-PR":[450,"est"],"Fortaleza":[380,"est"],"Vitória":[260,"est"],"Coritiba":[230,"est"],"Remo":[200,"est"],"Mirassol":[180,"est"],"Chapecoense":[120,"est"]};
+  var CAIXA_FORA = {"Real Madrid":1200,"Barcelona":500,"PSG":1300,"Manchester City":1300,"Chelsea":1500,"Arsenal":900,"Liverpool":1000,"Bayern de Munique":900,"Newcastle":700,"Atlético de Madrid":500,"Inter de Milão":450,"Nottingham Forest":400,"Benfica":400,"Porto":350,"Zenit":500,"Al-Hilal":1500,"Inter Miami":300,"Roma":300,"Ajax":300,"Boca Juniors":200,"River Plate":250};
+
+  var KEY = "eaMgrMerc", POS = ["GOL","ZAG","LAT","VOL","MEI","ATA"], NPOS = {GOL:"Goleiros",ZAG:"Zagueiros",LAT:"Laterais",VOL:"Volantes",MEI:"Meias",ATA:"Atacantes"};
+  var S = null, aba = "elenco", busca = "", filtroPos = "", base0 = null;
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
+  function ler(){ try{ return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){ return {}; } }
+  function chave(){ return (estado.time || "") + "|" + (estado.nomeManager || ""); }
+  function gravar(){ try{ var t = ler(); t[chave()] = S; localStorage.setItem(KEY, JSON.stringify(t)); }catch(e){} }
+  function ativo(){ try{ return !!(estado && estado.managerCareer && estado.time && estado.modo !== "clube" && !estado.treinandoSelecao); }catch(e){ return false; } }
+  function hash(s){ var h = 0; s = String(s); for(var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; }
+  function ano(){ return 2025 + (Number(estado.temporada) || 1); }
+  function rs(m){ m = Number(m) || 0; return m >= 1000 ? "R$ " + (m / 1000).toFixed(2).replace(".", ",") + " bi" : "R$ " + (m >= 100 ? Math.round(m) : m.toFixed(1).replace(".", ",")) + " mi"; }
+  function nomesLoja(){ var o = {}; try{ (loja || []).forEach(function(j){ o[j.n] = 1; }); }catch(e){} return o; }
+  function receita(t){ return (RECEITA[t] || [0])[0]; }
+  function caixaInicial(t){ if(RECEITA[t]) return Math.round(receita(t) * .12); if(CAIXA_FORA[t]) return CAIXA_FORA[t]; return 60; }
+  function caixaDe(t){ if(!S.caixas) S.caixas = {}; if(S.caixas[t] == null) S.caixas[t] = caixaInicial(t); return S.caixas[t]; }
+  function ovr(j, pos){ try{ return ovrJogador(j.n, pos, j.p); }catch(e){ return 70; } }
+  function valorEuro(n, clube, o){
+    var v = VAL[clube] && VAL[clube][n];
+    if(v != null) return v;
+    var f = 80; try{ if(forcaBR[clube] != null) f = forcaBR[clube]; }catch(e){}
+    var fat = Math.max(.25, Math.min(1.2, (f - 60) / 25));
+    return Math.max(.2, Math.round(1.5 * Math.pow(2, ((o || 70) - 70) / 5) * fat * 10) / 10);
+  }
+  function valorRS(n, clube, o){ return Math.round(valorEuro(n, clube, o) * EURO * 10) / 10; }
+  function fimContrato(n){ return 2026 + (hash(n + "|ctr") % 5); }
+
+  // elenco original do clube (sem a loja), chamando a função antiga
+  var gep0 = window.getElencoPais || (typeof getElencoPais === "function" ? getElencoPais : null);
+  function elencoOriginal(t){ try{ var e = gep0(t); return e || {}; }catch(err){ return {}; } }
+  function top11(lista){ var a = lista.map(function(x){ return x.o; }).sort(function(a, b){ return b - a; }).slice(0, 11); return a.length ? a.reduce(function(s, x){ return s + x; }, 0) / a.length : 70; }
+
+  function novoEstado(){
+    var t = estado.time;
+    S = { time: t, temp: Number(estado.temporada) || 1, caixas: {}, saiu: [], chegou: [], vendidos: [], ofertas: [], ctr: {}, hist: [], avisoCtr: 0, rod: 0 };
+    caixaDe(t);
+    var e = elencoOriginal(t);
+    POS.forEach(function(p){ (e[p] || []).forEach(function(j){ S.ctr[j.n] = fimContrato(j.n); }); });
+    S.base = top11(meuElenco());
+    gravar();
+  }
+  function carregar(){
+    if(!ativo()) return false;
+    if(S && S.time === estado.time && S._k === chave()) { checarTemporada(); return true; }
+    var t = ler()[chave()];
+    if(t && t.time === estado.time) S = t; else novoEstado();
+    S._k = chave();
+    checarTemporada();
+    return true;
+  }
+
+  // ---------- elenco do manager ----------
+  function meuElenco(){
+    var t = estado.time, e = elencoOriginal(t), out = [], saiu = {};
+    (S.saiu || []).forEach(function(n){ saiu[n] = 1; });
+    POS.forEach(function(p){ (e[p] || []).forEach(function(j){ if(!saiu[j.n]) out.push({ n: j.n, p: j.p, pos: p, o: ovr(j, p), de: t, orig: 1 }); }); });
+    (S.chegou || []).forEach(function(j){ out.push({ n: j.n, p: j.p, pos: j.pos, o: j.o || ovr(j, j.pos), de: j.de, valor: j.valor }); });
+    return out;
+  }
+  function elencoObj(){ var o = {}; POS.forEach(function(p){ o[p] = []; }); meuElenco().forEach(function(j){ (o[j.pos] = o[j.pos] || []).push({ n: j.n, p: j.p }); }); return o; }
+  function valorMeu(j){ return j.valor ? Math.round(j.valor / 1.1 * 10) / 10 : valorRS(j.n, j.orig ? estado.time : j.de, j.o); }
+  function bonusElenco(){
+    try{ if(!carregar()) return 0; var b = Math.round((top11(meuElenco()) - (S.base || 70)) * 2.5); return Math.max(-10, Math.min(12, b)); }catch(e){ return 0; }
+  }
+
+  // getElencoPais: no manager o seu clube usa o elenco do mercado; os outros perdem quem você comprou e ganham quem você vendeu
+  if(gep0){
+    window.getElencoPais = getElencoPais = function(pf){
+      var r = gep0.apply(this, arguments);
+      try{
+        if(!ativo() || !carregar()) return r;
+        var t = pf || estado.time;
+        if(t === estado.time) return elencoObj();
+        var tira = {}, poe = [];
+        (S.chegou || []).forEach(function(j){ if(j.de === t) tira[j.n] = 1; });
+        (S.vendidos || []).forEach(function(j){ if(j.para === t) poe.push(j); });
+        if(!Object.keys(tira).length && !poe.length) return r;
+        var o = {}; Object.keys(r || {}).forEach(function(k){ o[k] = Array.isArray(r[k]) ? r[k].filter(function(j){ return !tira[j.n]; }) : r[k]; });
+        poe.forEach(function(j){ (o[j.pos] = o[j.pos] || []).push({ n: j.n, p: j.p }); });
+        return o;
+      }catch(e){ return r; }
+    };
+  }
+  // getLista: no manager não entra ninguém da loja
+  if(typeof getLista === "function"){
+    var gl0 = getLista;
+    window.getLista = getLista = function(tipo){
+      var l = gl0.apply(this, arguments);
+      try{
+        if(!ativo()) return l;
+        var base = getElencoPais(), nomes = {};
+        (base[tipo] || []).forEach(function(j){ nomes[j.n] = 1; });
+        return l.filter(function(j){ return nomes[j.n]; });
+      }catch(e){ return l; }
+    };
+  }
+  // força: reforços melhores deixam o time mais forte; vender os craques deixa mais fraco
+  if(typeof forcaTime === "function"){
+    var ft0 = forcaTime;
+    window.forcaTime = forcaTime = function(){ var r = ft0.apply(this, arguments); try{ if(ativo()) r += bonusElenco(); }catch(e){} return r; };
+  }
+
+  // ---------- temporada / contratos ----------
+  function checarTemporada(){
+    var tp = Number(estado.temporada) || 1;
+    if(S.temp === tp) return;
+    var anoNovo = 2025 + tp, sairam = [];
+    meuElenco().forEach(function(j){ var f = S.ctr[j.n] || fimContrato(j.n); if(f < anoNovo){ sairam.push(j.n); tirarDoElenco(j); } });
+    var t = estado.time, ganho = Math.round((receita(t) || 300) * .1);
+    S.caixas[t] = caixaDe(t) + ganho;
+    Object.keys(S.caixas).forEach(function(c){ if(c !== t) S.caixas[c] = Math.round(S.caixas[c] + (receita(c) || (CAIXA_FORA[c] || 100) * .5) * .1); });
+    S.temp = tp; S.avisoCtr = 0; S.ofertas = [];
+    gravar();
+    if(typeof addInbox === "function"){
+      addInbox("💰 Orçamento da temporada " + anoNovo, "A diretoria liberou " + rs(ganho) + " para contratações. Caixa do " + t + ": " + rs(S.caixas[t]) + ".", "diretoria", t);
+      if(sairam.length) addInbox("📄 Fim de contrato", "Saíram de graça porque o contrato acabou e não foi renovado: " + sairam.join(", ") + ".", "diretoria", t);
+    }
+  }
+  function tirarDoElenco(j){
+    var k = (S.chegou || []).findIndex(function(x){ return x.n === j.n && x.de === j.de; });
+    if(k >= 0) S.chegou.splice(k, 1); else if(S.saiu.indexOf(j.n) < 0) S.saiu.push(j.n);
+    delete S.ctr[j.n];
+    try{ if(estado.escalacao) Object.keys(estado.escalacao).forEach(function(p){ if(estado.escalacao[p] === j.n) delete estado.escalacao[p]; }); }catch(e){}
+  }
+  function avisarContratos(){
+    var r = Number(estado.brRodada) || Number(estado.rodada) || 0, max = estado.modo === "brasileirao" ? 38 : (estado.maxRodadasManager || 10);
+    if(S.avisoCtr || r < max * .7) return;
+    var acaba = meuElenco().filter(function(j){ return (S.ctr[j.n] || 0) <= ano(); }).map(function(j){ return j.n; });
+    S.avisoCtr = 1; gravar();
+    if(acaba.length && typeof addInbox === "function") addInbox("⚠️ Contratos acabando", "O contrato destes jogadores acaba em " + ano() + ": " + acaba.join(", ") + ". Renove no 💼 Mercado ou eles saem de graça no fim da temporada.", "diretoria", estado.time);
+  }
+
+  // ---------- propostas dos outros clubes ----------
+  function compradores(preco, excluir){
+    var l = Object.keys(RECEITA).concat(Object.keys(CAIXA_FORA)).filter(function(c){ return c !== estado.time && c !== excluir && caixaDe(c) >= preco; });
+    return l.sort(function(){ return Math.random() - .5; });
+  }
+  function gerarOferta(jEsc, n){
+    var el = meuElenco(); if(el.length <= 16 && !jEsc) return 0;
+    var feitas = 0;
+    for(var i = 0; i < (n || 1); i++){
+      var j = jEsc;
+      if(!j){ var pesos = el.map(function(x){ return Math.pow(valorMeu(x), .7) + .3; }), tot = pesos.reduce(function(a, b){ return a + b; }, 0), r = Math.random() * tot; for(var k = 0; k < el.length; k++){ r -= pesos[k]; if(r <= 0){ j = el[k]; break; } } }
+      if(!j) continue;
+      var v = valorMeu(j), preco = Math.round(v * (.85 + Math.random() * .5) * 10) / 10;
+      var cs = compradores(preco, j.de).filter(function(c){ return !S.ofertas.some(function(o){ return o.n === j.n && o.clube === c; }); });
+      if(!cs.length) continue;
+      S.ofertas.push({ id: Date.now() + "_" + Math.floor(Math.random() * 1e6), n: j.n, de: j.de, clube: cs[0], preco: preco, ate: (S.rod || 0) + 3 });
+      feitas++;
+    }
+    if(S.ofertas.length > 8) S.ofertas = S.ofertas.slice(-8);
+    gravar(); return feitas;
+  }
+  function depoisDaRodada(){
+    if(!ativo() || !carregar()) return;
+    S.rod = (S.rod || 0) + 1;
+    S.ofertas = S.ofertas.filter(function(o){ return o.ate >= S.rod && meuElenco().some(function(j){ return j.n === o.n; }); });
+    if(Math.random() < .35){ var antes = S.ofertas.length; gerarOferta(null, 1); var o = S.ofertas[S.ofertas.length - 1];
+      if(S.ofertas.length > antes && typeof addInbox === "function") addInbox("📨 Proposta por " + o.n, o.clube + " ofereceu " + rs(o.preco) + " pelo " + o.n + ". Responda no 💼 Mercado (aba Propostas).", "diretoria", estado.time); }
+    avisarContratos(); gravar(); botao();
+  }
+  ["rodadaBR", "jogarManager", "jogarUCL"].forEach(function(nm){
+    var f = window[nm]; if(typeof f !== "function") return;
+    var w = function(){ var r = f.apply(this, arguments); try{ depoisDaRodada(); }catch(e){ console.warn("mercado", e); } return r; };
+    window[nm] = w; try{ if(nm === "rodadaBR") rodadaBR = w; else if(nm === "jogarManager") jogarManager = w; else if(nm === "jogarUCL") jogarUCL = w; }catch(e){}
+  });
+  // nova carreira no mesmo clube começa um mercado novo
+  if(typeof confirmarTimeManager === "function"){
+    var ctm0 = confirmarTimeManager;
+    window.confirmarTimeManager = confirmarTimeManager = function(){
+      try{ var sel = (typeof selecionado !== "undefined") ? selecionado : null; if(sel){ var t = ler(), k = sel + "|" + (estado.nomeManager || ""); if(t[k]){ try{ localStorage.setItem(KEY + "Bak", JSON.stringify(t[k])); }catch(e){} delete t[k]; localStorage.setItem(KEY, JSON.stringify(t)); } } S = null; }catch(e){}
+      return ctm0.apply(this, arguments);
+    };
+  }
+
+  // ---------- ações ----------
+  var msgT = "", msgAte = 0;
+  function msg(t){ msgT = t; msgAte = Date.now() + 3500; var m = document.getElementById("mgrm-msg"); if(m){ m.innerHTML = t; m.style.display = "block"; clearTimeout(msg._t); msg._t = setTimeout(function(){ m.style.display = "none"; }, 3500); } }
+  function aceitar(id){
+    var o = S.ofertas.find(function(x){ return x.id === id; }); if(!o) return;
+    var j = meuElenco().find(function(x){ return x.n === o.n && x.de === o.de; }) || meuElenco().find(function(x){ return x.n === o.n; });
+    if(!j){ S.ofertas = S.ofertas.filter(function(x){ return x.id !== id; }); gravar(); pintar(); return; }
+    if(meuElenco().length <= 14){ msg("❌ Seu elenco ficaria pequeno demais (mínimo 14 jogadores)."); return; }
+    if(caixaDe(o.clube) < o.preco){ msg("❌ O " + esc(o.clube) + " não tem mais dinheiro para isso."); S.ofertas = S.ofertas.filter(function(x){ return x.id !== id; }); gravar(); pintar(); return; }
+    S.caixas[o.clube] = caixaDe(o.clube) - o.preco; S.caixas[estado.time] = caixaDe(estado.time) + o.preco;
+    tirarDoElenco(j);
+    S.vendidos.push({ n: j.n, p: j.p, pos: j.pos, para: o.clube, preco: o.preco });
+    S.ofertas = S.ofertas.filter(function(x){ return x.n !== j.n; });
+    S.hist.unshift("✅ Vendeu " + j.n + " ao " + o.clube + " por " + rs(o.preco) + " (" + ano() + ")");
+    gravar(); try{ salvar(); }catch(e){}
+    if(typeof addInbox === "function") addInbox("✍️ Venda concluída", j.n + " foi vendido ao " + o.clube + " por " + rs(o.preco) + ".", "diretoria", estado.time);
+    msg("✅ " + esc(j.n) + " vendido ao " + esc(o.clube) + " por " + rs(o.preco)); pintar(); botao();
+  }
+  function recusar(id){ S.ofertas = S.ofertas.filter(function(x){ return x.id !== id; }); gravar(); pintar(); botao(); }
+  function venderJog(n){
+    var j = meuElenco().find(function(x){ return x.n === n; }); if(!j) return;
+    var f = gerarOferta(j, 1 + Math.floor(Math.random() * 3));
+    if(!f){ msg("Nenhum clube tem dinheiro para pagar por " + esc(n) + " agora. Tente depois."); return; }
+    aba = "propostas"; pintar(); msg("📨 Chegaram " + f + " proposta" + (f > 1 ? "s" : "") + " por " + esc(n) + "!");
+  }
+  function renovar(n){
+    var j = meuElenco().find(function(x){ return x.n === n; }); if(!j) return;
+    var custo = Math.max(.5, Math.round(valorMeu(j) * .15 * 10) / 10), anos = 3;
+    if(caixaDe(estado.time) < custo){ msg("❌ Precisa de " + rs(custo) + " de luvas para renovar."); return; }
+    if((S.ctr[n] || 0) >= ano() + 5){ msg(esc(n) + " já tem contrato longo (até " + S.ctr[n] + ")."); return; }
+    if(!confirm("Renovar com " + n + " até " + Math.min(ano() + 5, Math.max(S.ctr[n] || ano(), ano()) + anos) + "?\nLuvas: " + rs(custo))) return;
+    var aceita = Math.random() < .72 + (Number(estado.reputacao) || 50) / 400;
+    if(!aceita){ S.ctr[n + "_recusou"] = S.temp; gravar(); msg("😕 " + esc(n) + " recusou a renovação por enquanto."); pintar(); return; }
+    S.caixas[estado.time] = caixaDe(estado.time) - custo;
+    S.ctr[n] = Math.min(ano() + 5, Math.max(S.ctr[n] || ano(), ano()) + anos);
+    S.hist.unshift("📝 Renovou com " + n + " até " + S.ctr[n]);
+    gravar(); msg("✅ " + esc(n) + " renovou até " + S.ctr[n] + "!"); pintar();
+  }
+  function mercado(){
+    var lj = nomesLoja(), meus = {}, out = [];
+    meuElenco().forEach(function(j){ meus[j.n + "|" + j.de] = 1; });
+    var clubes = []; try{ clubes = timesBR.slice(); }catch(e){}
+    clubes.forEach(function(c){
+      if(c === estado.time) return;
+      var e = getElencoPais(c);
+      POS.forEach(function(p){ (e[p] || []).forEach(function(j){ if(meus[j.n + "|" + c] || (S.vendidos || []).some(function(v){ return v.n === j.n && v.para === c; })) return; var o = ovr(j, p); out.push({ n: j.n, p: j.p, pos: p, o: o, de: c, valor: valorRS(j.n, c, o) }); }); });
+    });
+    EXTRAS.forEach(function(x){ if(lj[x[0]] || meus[x[0] + "|" + x[3]] || x[3] === estado.time) return; out.push({ n: x[0], p: x[2], pos: x[1], o: x[5], de: x[3], valor: Math.round(x[4] * EURO * 10) / 10, extra: 1 }); });
+    return out;
+  }
+  function comprarJog(n, de){
+    var j = mercado().find(function(x){ return x.n === n && x.de === de; }); if(!j) return;
+    var preco = Math.round(j.valor * 1.1 * 10) / 10, t = estado.time;
+    if(meuElenco().length >= 32){ msg("❌ Elenco cheio (máximo 32). Venda alguém antes."); return; }
+    if(meuElenco().some(function(x){ return x.n === n; })){ msg("❌ Você já tem um jogador chamado " + esc(n) + "."); return; }
+    if(caixaDe(t) < preco){ msg("❌ Dinheiro insuficiente: precisa de " + rs(preco) + " e o " + esc(t) + " tem " + rs(caixaDe(t)) + "."); return; }
+    if(!confirm("Comprar " + n + " (" + de + ") por " + rs(preco) + "?\nContrato até " + (ano() + 4) + ".")) return;
+    S.caixas[t] = caixaDe(t) - preco; S.caixas[de] = caixaDe(de) + preco;
+    S.chegou.push({ n: j.n, p: j.p, pos: j.pos, o: j.o, de: de, valor: preco });
+    S.ctr[j.n] = ano() + 4;
+    if(j.extra){ try{ if(OVR_STARS[j.n] == null) OVR_STARS[j.n] = j.o; }catch(e){} }
+    S.hist.unshift("🛒 Comprou " + n + " do " + de + " por " + rs(preco) + " (" + ano() + ")");
+    gravar(); try{ salvar(); }catch(e){}
+    if(typeof addInbox === "function") addInbox("✍️ Reforço contratado", n + " chegou do " + de + " por " + rs(preco) + ". Contrato até " + (ano() + 4) + ".", "diretoria", t);
+    msg("✅ " + esc(n) + " contratado! Escale ele em ✏️ Mudar Escalação."); pintar();
+  }
+
+  // ---------- tela ----------
+  function abrir(){
+    if(!carregar()) return;
+    var ov = document.getElementById("mgrm-ov");
+    if(!ov){ ov = document.createElement("div"); ov.id = "mgrm-ov"; ov.setAttribute("style", "position:fixed;inset:0;z-index:99990;background:#0d1117;overflow:auto;color:#e6edf3;font-family:inherit"); document.body.appendChild(ov);
+      ov.addEventListener("click", function(ev){
+        var b = ev.target.closest("[data-mm]"); if(!b) return; ev.preventDefault(); ev.stopPropagation();
+        var a = b.getAttribute("data-mm"), n = b.getAttribute("data-n"), d = b.getAttribute("data-d");
+        if(a === "fechar"){ ov.remove(); try{ if(document.getElementById("campo")) montarCampo(); }catch(e){} return; }
+        if(a === "aba"){ aba = n; pintar(); return; }
+        if(a === "pos"){ filtroPos = n; pintar(); return; }
+        if(a === "comprar") comprarJog(n, d); else if(a === "vender") venderJog(n); else if(a === "renovar") renovar(n);
+        else if(a === "aceitar") aceitar(n); else if(a === "recusar") recusar(n);
+      });
+      ov.addEventListener("input", function(ev){ if(ev.target.id === "mgrm-busca"){ busca = ev.target.value; pintarLista(); } });
+    }
+    pintar();
+  }
+  function cab(){
+    var t = estado.time, n = S.ofertas.length;
+    var bt = function(k, txt){ return '<button type="button" data-mm="aba" data-n="' + k + '" style="flex:1;width:auto;margin:0;padding:.55rem .2rem;font-size:.8rem;border-radius:8px;' + (aba === k ? 'background:#238636;color:#fff;border:0' : 'background:#21262d;color:#c9d1d9;border:1px solid #30363d') + '">' + txt + '</button>'; };
+    return '<div style="position:sticky;top:0;background:#0d1117;padding:.7rem .8rem .5rem;border-bottom:1px solid #30363d;z-index:2">' +
+      '<div style="display:flex;align-items:center;gap:.5rem"><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:1.05rem">💼 Mercado • ' + esc(t) + '</div><div style="font-size:.8rem;opacity:.8">Temporada ' + ano() + ' • Elenco: ' + meuElenco().length + ' jogadores • Força do elenco: ' + (bonusElenco() >= 0 ? "+" : "") + bonusElenco() + '</div></div>' +
+      '<button type="button" data-mm="fechar" style="width:auto;margin:0;padding:.45rem .8rem;background:#30363d">✕ Fechar</button></div>' +
+      '<div style="margin:.5rem 0;padding:.5rem .7rem;background:linear-gradient(135deg,#0b3d1f,#13301a);border:1px solid #3fb950;border-radius:10px;font-weight:800">🏦 Dinheiro do clube: <span style="color:#3fb950">' + rs(caixaDe(t)) + '</span></div>' +
+      '<div style="display:flex;gap:.3rem">' + bt("elenco", "📋 Elenco") + bt("comprar", "🛒 Comprar") + bt("propostas", "📨 Propostas" + (n ? " (" + n + ")" : "")) + bt("clubes", "🏦 Clubes") + '</div>' +
+      '<div id="mgrm-msg" style="display:none;margin-top:.45rem;padding:.45rem .6rem;background:#21262d;border-radius:8px;font-size:.85rem"></div></div>';
+  }
+  function linha(esq, dir){ return '<div style="display:flex;align-items:center;gap:.5rem;padding:.45rem .2rem;border-bottom:1px solid #21262d">' + esq + '<div style="display:flex;gap:.3rem;flex-wrap:wrap;justify-content:flex-end">' + dir + '</div></div>'; }
+  function bt(a, n, txt, cor, d, dis){ return '<button type="button" data-mm="' + a + '" data-n="' + esc(n) + '"' + (d ? ' data-d="' + esc(d) + '"' : '') + (dis ? ' disabled' : '') + ' style="width:auto;margin:0;padding:.35rem .55rem;font-size:.75rem;border-radius:7px;background:' + cor + ';color:#fff;border:0' + (dis ? ';opacity:.45' : '') + '">' + txt + '</button>'; }
+  function viewElenco(){
+    var el = meuElenco(), h = '<p style="font-size:.8rem;opacity:.8;margin:.2rem 0 .5rem">Os jogadores da loja não entram no Manager (eles continuam salvos na loja). Contrato acabando no fim do ano: renove ou ele sai de graça.</p>';
+    POS.forEach(function(p){
+      var l = el.filter(function(j){ return j.pos === p; }).sort(function(a, b){ return b.o - a.o; }); if(!l.length) return;
+      h += '<div style="margin-top:.6rem;font-weight:800;color:#f2c572">' + NPOS[p] + '</div>';
+      l.forEach(function(j){
+        var f = S.ctr[j.n] || fimContrato(j.n), acaba = f <= ano(), v = valorMeu(j), recusou = S.ctr[j.n + "_recusou"] === S.temp;
+        h += linha('<div style="flex:1;min-width:0"><b>' + esc(j.n) + '</b> <span style="opacity:.75">· ' + j.o + '</span><br><small style="opacity:.8">' + rs(v) + ' • contrato até <b style="color:' + (acaba ? '#f85149' : (f === ano() + 1 ? '#f0883e' : '#3fb950')) + '">' + f + '</b>' + (acaba ? ' ⚠️ sai no fim do ano' : '') + (j.orig ? '' : ' • veio do ' + esc(j.de)) + '</small></div>',
+          bt("renovar", j.n, recusou ? "Recusou" : "📝 Renovar", "#1f6feb", null, recusou) + bt("vender", j.n, "💸 Vender", "#9e6a03"));
+      });
+    });
+    if(S.hist.length) h += '<div style="margin-top:1rem;font-weight:800">📜 Histórico</div><div style="font-size:.8rem;opacity:.85">' + S.hist.slice(0, 15).map(esc).join("<br>") + '</div>';
+    return h;
+  }
+  function viewComprar(){
+    var pb = function(k, txt){ return '<button type="button" data-mm="pos" data-n="' + k + '" style="width:auto;margin:0;padding:.3rem .5rem;font-size:.75rem;border-radius:7px;' + (filtroPos === k ? 'background:#238636;color:#fff;border:0' : 'background:#21262d;color:#c9d1d9;border:1px solid #30363d') + '">' + txt + '</button>'; };
+    return '<p style="font-size:.8rem;opacity:.8;margin:.2rem 0 .4rem">Preços com base no valor de mercado real (Transfermarkt, convertido para reais). O clube vendedor pede 10% a mais.</p>' +
+      '<input id="mgrm-busca" value="' + esc(busca) + '" placeholder="Buscar jogador ou clube..." style="width:100%;box-sizing:border-box;padding:.55rem;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:16px;margin-bottom:.4rem">' +
+      '<div style="display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.3rem">' + pb("", "Todos") + POS.map(function(p){ return pb(p, p); }).join("") + '</div><div id="mgrm-lista"></div>';
+  }
+  function pintarLista(){
+    var box = document.getElementById("mgrm-lista"); if(!box) return;
+    var q = busca.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""), cx = caixaDe(estado.time);
+    var l = mercado().filter(function(j){ return (!filtroPos || j.pos === filtroPos) && (!q || (j.n + " " + j.de).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").indexOf(q) >= 0); })
+      .sort(function(a, b){ var pa = a.valor * 1.1 <= cx ? 1 : 0, pb = b.valor * 1.1 <= cx ? 1 : 0; return (pb - pa) || (b.valor - a.valor); });
+    var tot = l.length; l = l.slice(0, 120);
+    box.innerHTML = '<div style="font-size:.78rem;opacity:.7;margin:.2rem 0">' + tot + ' jogadores' + (tot > 120 ? ' (mostrando 120 — primeiro os que dá pra pagar; use a busca)' : '') + '</div>' + l.map(function(j){
+      var preco = Math.round(j.valor * 1.1 * 10) / 10;
+      return linha('<div style="flex:1;min-width:0"><b>' + esc(j.n) + '</b> <span style="opacity:.75">· ' + j.o + ' · ' + j.pos + '</span><br><small style="opacity:.8">' + esc(j.de) + ' • valor ' + rs(j.valor) + '</small></div>',
+        '<div style="font-weight:800;color:' + (cx >= preco ? '#3fb950' : '#f85149') + ';font-size:.85rem;align-self:center">' + rs(preco) + '</div>' + bt("comprar", j.n, "🛒 Comprar", "#238636", j.de, cx < preco));
+    }).join("");
+  }
+  function viewPropostas(){
+    if(!S.ofertas.length) return '<p style="opacity:.75;margin-top:.8rem">Nenhuma proposta agora. Os clubes mandam propostas durante a temporada, ou toque em 💸 Vender no elenco para ouvir ofertas.</p>';
+    return '<p style="font-size:.8rem;opacity:.8;margin:.2rem 0 .4rem">As propostas valem por 3 rodadas.</p>' + S.ofertas.slice().reverse().map(function(o){
+      var j = meuElenco().find(function(x){ return x.n === o.n; }), v = j ? valorMeu(j) : 0, d = v ? Math.round((o.preco / v - 1) * 100) : 0;
+      return linha('<div style="flex:1;min-width:0"><b>' + esc(o.clube) + '</b> quer <b>' + esc(o.n) + '</b><br><small style="opacity:.85">Oferta: <b style="color:#3fb950">' + rs(o.preco) + '</b> • valor ' + rs(v) + ' (' + (d >= 0 ? "+" : "") + d + '%) • caixa do ' + esc(o.clube) + ': ' + rs(caixaDe(o.clube)) + '</small></div>',
+        bt("aceitar", o.id, "✅ Aceitar", "#238636") + bt("recusar", o.id, "❌ Recusar", "#da3633"));
+    }).join("");
+  }
+  function viewClubes(){
+    var l = Object.keys(RECEITA).map(function(c){ return { c: c, r: receita(c), est: RECEITA[c][1], cx: caixaDe(c) }; }).sort(function(a, b){ return b.cx - a.cx; });
+    return '<p style="font-size:.8rem;opacity:.8;margin:.2rem 0 .5rem">Receita de 2025 de cada clube (pesquisa: ranking Sports Value / Times Brasil, 2026). O dinheiro para contratar começa em 12% da receita e cada temporada nova a diretoria libera mais 10%. <b>(est.)</b> = estimativa, clube fora do ranking divulgado.</p>' +
+      '<table style="width:100%;border-collapse:collapse;font-size:.82rem"><tr style="opacity:.7;text-align:left"><th>Clube</th><th>Receita 2025</th><th>Dinheiro p/ contratar</th></tr>' +
+      l.map(function(x){ return '<tr style="border-bottom:1px solid #21262d;' + (x.c === estado.time ? 'background:rgba(242,197,114,.18);font-weight:800' : '') + '"><td style="padding:.35rem .2rem">' + esc(x.c) + '</td><td>' + rs(x.r) + (x.est ? ' <small style="opacity:.6">(est.)</small>' : '') + '</td><td style="color:#3fb950;font-weight:700">' + rs(x.cx) + '</td></tr>'; }).join("") + '</table>';
+  }
+  function pintar(){
+    var ov = document.getElementById("mgrm-ov"); if(!ov) return;
+    var corpo = aba === "comprar" ? viewComprar() : aba === "propostas" ? viewPropostas() : aba === "clubes" ? viewClubes() : viewElenco();
+    ov.innerHTML = cab() + '<div style="padding:.4rem .8rem 2rem;max-width:760px;margin:0 auto">' + corpo + '</div>';
+    if(aba === "comprar") pintarLista();
+    if(Date.now() < msgAte){ var m = document.getElementById("mgrm-msg"); if(m){ m.innerHTML = msgT; m.style.display = "block"; } }
+  }
+  // botão 💼 Mercado do lado do E-mail
+  function botao(){
+    try{
+      if(!ativo()) return;
+      var bx = document.getElementById("botoes"); if(!bx) return;
+      var ib = bx.querySelector('[data-acao="inbox-manager"]'); if(!ib) return;
+      var b = document.getElementById("btn-mgr-mercado");
+      if(!b){ b = document.createElement("button"); b.type = "button"; b.id = "btn-mgr-mercado"; b.className = "shop"; b.onclick = function(ev){ ev.preventDefault(); ev.stopPropagation(); abrir(); }; ib.parentNode.insertBefore(b, ib.nextSibling); }
+      var n = (S && S.time === estado.time) ? S.ofertas.length : 0;
+      var txt = "💼 Mercado" + (n ? " (" + n + " proposta" + (n > 1 ? "s" : "") + ")" : ""); if(b.textContent !== txt) b.textContent = txt;
+    }catch(e){}
+  }
+  setInterval(botao, 700);
+  window.__mgrMerc = { abrir: abrir, estado: function(){ carregar(); return S; }, elenco: function(){ carregar(); return meuElenco(); }, mercado: function(){ carregar(); return mercado(); }, bonus: bonusElenco, rodada: depoisDaRodada, comprar: comprarJog, aceitar: aceitar, renovar: renovar, vender: venderJog };
 })();
 
 </script>
