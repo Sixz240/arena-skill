@@ -28215,7 +28215,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.163", DATA_V = "02/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.164", DATA_V = "02/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -30390,6 +30390,88 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   setInterval(sincronizar, 2000); setTimeout(sincronizar, 600);
   setInterval(function(){ try{ var n = getNick(); if(n && sincronizado[n] === 1) enviarSave(); }catch(e){} }, 60000);
   window.__adminDar = { sincronizar: sincronizar, enviarSave: enviarSave, montarSave: montarSave, restaurar: restaurar, receber: receber, guardadas: lerG };
+})();
+
+</script>
+<script id="arquivo-sixz">
+// ===== Arquivo .sixz: o save completo do NWS 26 num arquivo (salvar / abrir) =====
+// Formato: 1ª linha "SIXZ1", 2ª linha = dados embaralhados (JSON -> UTF-8 -> XOR com a chave -> base64).
+// No app NWS 26 EDITION (WebView) o arquivo vai e volta pelo window.ReactNativeWebView.
+(function(){
+  var CAB = "SIXZ1", CHAVE = "NWS26-SIXZ-EDITION";
+  function utf8(s){ return new TextEncoder().encode(s); }
+  function deUtf8(b){ return new TextDecoder().decode(b); }
+  function xor(b){ var k = utf8(CHAVE), o = new Uint8Array(b.length); for(var i = 0; i < b.length; i++) o[i] = b[i] ^ k[i % k.length] ^ (i * 31 & 255); return o; }
+  function b64(b){ var s = ""; for(var i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); }
+  function deB64(t){ var s = atob(t), o = new Uint8Array(s.length); for(var i = 0; i < s.length; i++) o[i] = s.charCodeAt(i); return o; }
+  function nick(){ try{ return getNick() || "sem-nick"; }catch(e){ return "sem-nick"; } }
+
+  function montar(){
+    var sv = (window.__adminDar && window.__adminDar.montarSave) ? window.__adminDar.montarSave() : null;
+    if(!sv){ try{ salvar(); }catch(e){} sv = { ls: {} }; }
+    var dados = { app: "NWS 26", v: 1, nick: nick(), t: Date.now(), save: sv };
+    return CAB + "\n" + b64(xor(utf8(JSON.stringify(dados))));
+  }
+  function ler(texto){
+    texto = String(texto || "").replace(/^﻿/, "").trim();
+    var i = texto.indexOf("\n"); if(i < 0 || texto.slice(0, i).trim() !== CAB) throw new Error("Esse arquivo não é um save .sixz do NWS 26.");
+    var d = JSON.parse(deUtf8(xor(deB64(texto.slice(i + 1).trim()))));
+    if(!d || d.app !== "NWS 26" || !d.save) throw new Error("Arquivo .sixz estragado ou de outra versão.");
+    return d;
+  }
+  function nomeArquivo(){ var dt = new Date(), p = function(n){ return String(n).padStart(2, "0"); }; return "NWS26_" + nick().replace(/[^A-Za-z0-9_-]/g, "") + "_" + dt.getFullYear() + p(dt.getMonth() + 1) + p(dt.getDate()) + "_" + p(dt.getHours()) + p(dt.getMinutes()) + ".sixz"; }
+
+  function exportar(){
+    var conteudo = montar(), nome = nomeArquivo();
+    if(window.ReactNativeWebView && window.ReactNativeWebView.postMessage){ // app NWS 26 EDITION: o app salva/compartilha o arquivo
+      window.ReactNativeWebView.postMessage(JSON.stringify({ tipo: "sixz-salvar", nome: nome, conteudo: conteudo }));
+      return;
+    }
+    var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([conteudo], { type: "application/octet-stream" })); a.download = nome;
+    document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    alert("💾 Save baixado: " + nome + "\n\nGuarde esse arquivo. Para voltar o progresso, use 📂 Abrir .sixz.");
+  }
+  function importar(texto){
+    var d;
+    try{ d = ler(texto); }catch(e){ alert("❌ " + (e && e.message || e)); return false; }
+    var sv = d.save, ls = sv.ls || {}, n = Object.keys(ls).length;
+    var quando = new Date(d.t).toLocaleString("pt-BR");
+    if(!confirm("📂 Abrir o save .sixz de " + d.nick + " (" + quando + ")?\n\n💰 " + (sv.moedas || 0) + " cruzeiros • ⚡ " + (sv.raios || 0) + " raios • ⚽ " + ((sv.comprados || []).length) + " jogadores da loja • 🃏 " + ((sv.pokeTime || []).length) + " cartas • 🔓 " + n + " dados\n\nO progresso deste aparelho no nick " + nick() + " vai ser trocado pelo do arquivo. As taças ficam com o maior número.")) return false;
+    Object.keys(ls).forEach(function(ck){
+      var k; try{ k = decodeURIComponent(ck); }catch(e){ k = ck; }
+      if(/gemini|api.?key|token|senha|device|^ea_nick$|^eaNuvemSync$/i.test(k) || typeof ls[ck] !== "string") return;
+      try{ localStorage.setItem(k, ls[ck]); }catch(e){}
+    });
+    // taças nunca diminuem
+    try{ var g = JSON.parse(localStorage.getItem("eaTacasGuardadas") || "{}") || {}; Object.keys(sv.tacas || {}).forEach(function(e){ g[e] = Math.max(Number(g[e]) || 0, Number(sv.tacas[e]) || 0); }); localStorage.setItem("eaTacasGuardadas", JSON.stringify(g)); }catch(e){}
+    try{ localStorage.setItem("eaNuvemSync", String(Date.now())); }catch(e){} // este aparelho fica sendo o mais novo: a nuvem recebe o save do arquivo
+    alert("✅ Save .sixz aberto! O jogo vai recarregar.");
+    setTimeout(function(){ location.reload(); }, 300);
+    return true;
+  }
+  function abrirEscolha(){
+    var inp = document.createElement("input"); inp.type = "file"; inp.accept = ".sixz,application/octet-stream,text/plain"; inp.style.display = "none";
+    inp.onchange = function(){ var f = inp.files && inp.files[0]; if(!f) return; var r = new FileReader(); r.onload = function(){ importar(String(r.result || "")); }; r.readAsText(f); inp.remove(); };
+    document.body.appendChild(inp); inp.click();
+  }
+  // o app chama isso quando você abre um .sixz pelo celular
+  window.__nwsAbrirSixz = function(texto){ return importar(texto); };
+  window.__sixz = { exportar: exportar, importar: importar, abrir: abrirEscolha, montar: montar, ler: ler };
+
+  // botões no menu principal
+  setInterval(function(){
+    try{
+      if(document.getElementById("sixz-box")) return;
+      var ref = document.getElementById("btn-loja-menu"); if(!ref) return;
+      var box = document.createElement("div"); box.id = "sixz-box";
+      box.setAttribute("style", "margin-top:.7rem;padding:.7rem;border:1px solid #30363d;border-radius:12px;background:#161b22");
+      box.innerHTML = '<div style="font-weight:800;margin-bottom:.4rem">📁 Arquivo de save (.sixz)</div><div style="font-size:.78rem;opacity:.8;margin-bottom:.5rem">Guarde todo o seu progresso num arquivo e abra em outro celular.</div>' +
+        '<div style="display:flex;gap:.4rem"><button type="button" id="sixz-salvar" style="flex:1;margin:0">💾 Salvar .sixz</button><button type="button" id="sixz-abrir" class="sec" style="flex:1;margin:0">📂 Abrir .sixz</button></div>';
+      ref.parentNode.insertBefore(box, ref.nextSibling);
+      box.querySelector("#sixz-salvar").onclick = function(ev){ ev.preventDefault(); exportar(); };
+      box.querySelector("#sixz-abrir").onclick = function(ev){ ev.preventDefault(); abrirEscolha(); };
+    }catch(e){}
+  }, 1500);
 })();
 
 </script>
