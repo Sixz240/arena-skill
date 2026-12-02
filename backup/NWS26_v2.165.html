@@ -28215,7 +28215,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.164", DATA_V = "02/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.165", DATA_V = "02/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -30472,6 +30472,275 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
       box.querySelector("#sixz-abrir").onclick = function(ev){ ev.preventDefault(); abrirEscolha(); };
     }catch(e){}
   }, 1500);
+})();
+
+</script>
+<script id="pasta-mods">
+// ===== Mods .nwsedit: a 📁 Pasta de Mods do NWS 26 =====
+// Um .nwsedit é um arquivo de texto (JSON) que dá pra abrir e mudar. Ele pode trazer:
+//   imagens (escudos, fotos, taças), times novos (com jogadores), ligas novas (modos de campeonato) e fotos de perfil.
+// Os mods ficam guardados no aparelho (IndexedDB) e são carregados toda vez que o jogo abre.
+(function(){
+  // ---------- motor de liga (o mesmo das ligas extras do jogo) ----------
+  function registrarLiga(L){
+  window[L.var] = L.times.slice();
+  window[L.taca] = L.tacaImg;
+  window[L.foto] = L.fotoImg;
+  const esc = window._escudosBR || (window._escudosBR = {});
+  L.times.forEach(function(t){
+    try { if (L.esc[t]) { const im = new Image(); im.src = L.esc[t]; esc[t] = im; } } catch (e) {}
+    try { if (typeof bandeiras !== "undefined" && !bandeiras[t]) bandeiras[t] = L.flag; } catch (e) {}
+    try { if (typeof forcaLaLiga !== "undefined" && L.forca[t] != null) forcaLaLiga[t] = L.forca[t]; } catch (e) {}
+  });
+  const FLAGS = { "Kosovo": "🇽🇰", "Macedônia do Norte": "🇲🇰", "Comores": "🇰🇲", "Curaçao": "🇨🇼", "Moldávia": "🇲🇩", "Luxemburgo": "🇱🇺", "Guiné-Bissau": "🇬🇼", "Guiné Equatorial": "🇬🇶", "Suriname": "🇸🇷", "Gâmbia": "🇬🇲", "Líbia": "🇱🇾" };
+  try { Object.keys(FLAGS).forEach(function(k){ if (!bandeiras[k]) bandeiras[k] = FLAGS[k]; }); } catch (e) {}
+  // notas: craques que o jogo já conhece mantêm a nota; os outros pela força do clube
+  const NOTA = {}, hash = function(s){ let h = 0; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) >>> 0; return h; };
+  Object.keys(L.elenco).forEach(function(t){ Object.values(L.elenco[t]).forEach(function(lista){ lista.forEach(function(j, k){
+    let v = L.forca[t] + (hash(j.n) % 8) - 7 - (k >= 2 ? 1 : 0);
+    try { if (OVR_STARS[j.n] != null) v = OVR_STARS[j.n]; } catch (e) {}
+    NOTA[j.n] = Math.max(NOTA[j.n] || 0, Math.max(55, Math.min(93, v)));
+  }); }); });
+  if (typeof ovrJogador === "function") ovrJogador = (function(orig){ return function(nome){ try { if (estado.modo === L.key && NOTA[nome] != null) return NOTA[nome]; } catch (e) {} return orig.apply(this, arguments); }; })(ovrJogador);
+  if (typeof getElencoPais === "function") getElencoPais = (function(orig){ return function(paisForcado){ try { const t = paisForcado || estado.time || estado.pais; if (estado.modo === L.key && L.elenco[t]) return L.elenco[t]; } catch (e) {} return orig.apply(this, arguments); }; })(getElencoPais);
+  // títulos (guardados também à parte para não sumirem)
+  const campo = "tacas_" + L.key;
+  const titulos = function(){ let n = 0; try { n = Number(localStorage.getItem(L.kt)) || 0; } catch (e) {} try { n = Math.max(n, estado[campo] || 0); } catch (e) {} return n; };
+  try { estado[campo] = titulos(); } catch (e) {}
+  function fim(){
+    const n = titulos() + 1; estado[campo] = n; try { localStorage.setItem(L.kt, String(n)); } catch (e) {}
+    estado.treinoFeito = false; try { estado.moedas = (estado.moedas || 0) + 150; attMoedas(); } catch (e) {}
+    try { attTacas(); } catch (e) {}
+    $("resultado-titulo").innerHTML = '<h1 style="color:' + L.cor_card[2] + '">🏆 ' + L.campeao + '</h1><img src="' + L.tacaImg + '" alt="Troféu" style="width:120px;height:140px;object-fit:contain;margin-top:.6rem;filter:drop-shadow(0 0 14px rgba(255,255,255,.35))">';
+    $("resultado-msg").innerHTML = 'O <b>' + (estado.time || "") + '</b> terminou em <b>1º lugar</b> e conquistou a <b>' + L.nome + '</b>! ' + L.flag + '<br><span style="color:' + L.cor_card[2] + ';font-weight:800">Insígnia ' + L.insig + ' conquistada • Total: ' + n + ' • +150 moedas</span>';
+    mostrar("resultado"); try { salvar(); } catch (e) {}
+  }
+  window.LIGAS_EXTRA = window.LIGAS_EXTRA || {};
+  window.LIGAS_EXTRA[L.key] = { times: L.times.slice(), nome: L.liga, sub: L.sub, fim: fim };
+  if (typeof attTacas === "function") attTacas = (function(orig){ return function(){
+    const r = orig.apply(this, arguments);
+    try {
+      const n = titulos(), box = document.getElementById("box-tacas-menu");
+      if (box && n > 0) {
+        const velho = box.querySelector('[data-liga-card="' + L.key + '"]'); if (velho) velho.remove();
+        box.insertAdjacentHTML("afterbegin", '<div data-liga-card="' + L.key + '" style="display:flex;align-items:center;gap:0.7rem;background:linear-gradient(135deg,' + L.cor_card[0] + ',' + L.cor_card[1] + ');border:1px solid ' + L.cor_card[2] + ';border-radius:12px;padding:0.75rem 1rem;margin-bottom:0.5rem"><img src="' + L.tacaImg + '" alt="Troféu" style="width:44px;height:56px;object-fit:contain"><div><div style="font-weight:800;color:' + L.cor_card[2] + ';font-size:1rem">Insígnia ' + L.insig + '</div><div style="opacity:0.95;font-size:0.9rem">' + n + ' título' + (n > 1 ? 's' : '') + ' conquistado' + (n > 1 ? 's' : '') + '</div></div></div>');
+        box.style.display = "block";
+      }
+      let b = document.getElementById("badge-tacas-" + L.key);
+      const ref = document.getElementById("badge-tacas-italia") || document.getElementById("badge-tacas-ligue1") || document.getElementById("badge-tacas-premier");
+      if (!b && ref) { b = document.createElement("div"); b.className = "moedas"; b.id = "badge-tacas-" + L.key; b.title = L.curto; b.setAttribute("style", "display:none;background:rgba(0,0,0,0.4);padding:0.25rem 0.65rem;border-radius:20px;font-weight:800;align-items:center;gap:0.35rem"); b.innerHTML = '<img src="' + L.tacaImg + '" style="width:20px;height:22px;object-fit:contain;vertical-align:middle"> <span>0</span>'; ref.parentNode.insertBefore(b, ref.nextSibling); }
+      if (b) { b.style.display = n > 0 ? "flex" : "none"; b.lastChild.textContent = n; }
+    } catch (e) {}
+    return r;
+  }; })(attTacas);
+  try { attTacas(); } catch (e) {}
+  // botão no menu (fica dentro do modo Torneios)
+  function botao(){
+    if (document.getElementById(L.btn)) return;
+    const ref = document.getElementById("btn-italia") || document.getElementById("btn-ligue1") || document.getElementById("btn-premier"); if (!ref || !ref.parentNode) return;
+    const b = document.createElement("button"); b.type = "button"; b.className = "menu-btn"; b.id = L.btn;
+    b.innerHTML = "<h3>" + L.flag + " " + L.nome + "</h3><p>" + L.desc + "</p>";
+    b.addEventListener("click", function(ev){ ev.preventDefault(); ev.stopPropagation(); try { estado.copaCarreira = false; estado.modoAmistoso = false; estado.managerCareer = false; estado._managerUCL = false; estado.uclFase = null; } catch (e) {} iniciarModo(L.key); });
+    ref.insertAdjacentElement("afterend", b);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", botao); else botao();
+  setTimeout(botao, 1300); setTimeout(botao, 3000);
+  }
+
+  // ---------- pasta (IndexedDB) ----------
+  var DBN = "nws-mods", ST = "mods", dbp = null;
+  function abrirDB(){
+    if(dbp) return dbp;
+    dbp = new Promise(function(ok, er){ try{ var r = indexedDB.open(DBN, 1); r.onupgradeneeded = function(){ r.result.createObjectStore(ST, { keyPath: "id" }); }; r.onsuccess = function(){ ok(r.result); }; r.onerror = function(){ er(r.error); }; }catch(e){ er(e); } });
+    return dbp;
+  }
+  function tx(modo, fn){ return abrirDB().then(function(db){ return new Promise(function(ok, er){ var t = db.transaction(ST, modo), s = t.objectStore(ST), res = fn(s); t.oncomplete = function(){ ok(res && res.result !== undefined ? res.result : res); }; t.onerror = function(){ er(t.error); }; }); }); }
+  function listar(){ return tx("readonly", function(s){ return s.getAll(); }); }
+  function guardar(m){ return tx("readwrite", function(s){ s.put(m); }); }
+  function apagar(id){ return tx("readwrite", function(s){ s.delete(id); }); }
+
+  // ---------- ler e conferir o .nwsedit ----------
+  function slug(s){ return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || "mod"; }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
+  function ler(texto){
+    var d; try{ d = JSON.parse(String(texto || "").replace(/^﻿/, "")); }catch(e){ throw new Error("Esse arquivo não é um .nwsedit (o texto dentro dele não é JSON válido)."); }
+    if(!d || typeof d !== "object" || !d.nwsedit) throw new Error('Esse arquivo não é um .nwsedit (falta o "nwsedit": 1).');
+    if(!d.nome) throw new Error('O mod precisa de um "nome".');
+    ["times", "ligas", "fotos"].forEach(function(k){ if(d[k] != null && !Array.isArray(d[k])) throw new Error('"' + k + '" tem que ser uma lista [ ... ].'); });
+    d.imagens = d.imagens && typeof d.imagens === "object" ? d.imagens : {};
+    return d;
+  }
+  function img(d, ref){ if(!ref) return ""; ref = String(ref); if(/^(data:image\/|https?:\/\/)/.test(ref)) return ref; return d.imagens[ref] || ""; }
+  var POS = ["GOL", "ZAG", "LAT", "VOL", "MEI", "ATA"], MIN = { GOL: 1, ZAG: 2, LAT: 2, VOL: 2, MEI: 2, ATA: 3 };
+  function elencoDe(t){
+    var o = {}, n = 1, j = t.jogadores || {};
+    POS.forEach(function(p){ o[p] = (Array.isArray(j[p]) ? j[p] : []).map(function(x){ var nome = typeof x === "string" ? x : (x && (x.nome || x.n)); var pais = (x && typeof x === "object" && (x.pais || x.p)) || t.nome; return nome ? { n: String(nome).slice(0, 40), p: String(pais) } : null; }).filter(Boolean);
+      while(o[p].length < MIN[p]) o[p].push({ n: "Reserva " + (n++) + " (" + t.nome + ")", p: t.nome }); });
+    return o;
+  }
+
+  // ---------- aplicar no jogo ----------
+  var TIMES_MOD = {}, aplicados = {}, FOTOS_MOD = [];
+  function aplicar(d){
+    if(aplicados[d._id]) return; aplicados[d._id] = 1;
+    (d.times || []).forEach(function(t){
+      if(!t || !t.nome) return;
+      var nome = String(t.nome).slice(0, 40), e = img(d, t.escudo), forca = Math.max(40, Math.min(99, Number(t.forca) || 75));
+      var info = { nome: nome, escudo: e, forca: forca, bandeira: t.bandeira || "⚽", elenco: elencoDe(Object.assign({}, t, { nome: nome })), fotos: (t.fotos || []).map(function(f){ return img(d, f); }).filter(Boolean), mod: d.nome };
+      TIMES_MOD[nome] = info;
+      try{ if(e){ var im = new Image(); im.src = e; (window._escudosBR || (window._escudosBR = {}))[nome] = im; } }catch(err){}
+      try{ if(!bandeiras[nome]) bandeiras[nome] = info.bandeira; }catch(err){}
+      try{ forcaLaLiga[nome] = forca; }catch(err){}
+      try{ if(e && typeof ESCUDOS_CLUBE !== "undefined" && !ESCUDOS_CLUBE[nome]) ESCUDOS_CLUBE[nome] = e; }catch(err){}
+      info.fotos.forEach(function(f, i){ FOTOS_MOD.push([nome + " • foto " + (i + 1), f]); });
+    });
+    (d.fotos || []).forEach(function(f, i){ var src = img(d, f && (f.img || f.imagem) || f); if(src) FOTOS_MOD.push([(f && f.nome) || (d.nome + " • foto " + (i + 1)), src]); });
+    FOTOS_MOD.forEach(function(f){ try{ if(typeof ESCUDOS_CLUBE !== "undefined" && !ESCUDOS_CLUBE["📷 " + f[0]]) ESCUDOS_CLUBE["📷 " + f[0]] = f[1]; }catch(err){} });
+    (d.ligas || []).forEach(function(lg){
+      if(!lg || !lg.nome || !Array.isArray(lg.times) || lg.times.length < 2) return;
+      var id = slug(lg.id || lg.nome), cor = /^#[0-9a-f]{6}$/i.test(lg.cor || "") ? lg.cor : "#ffd23f", flag = lg.bandeira || "🏆";
+      var times = lg.times.map(String).slice(0, 40), escs = {}, forcas = {}, elenco = {};
+      times.forEach(function(t){ var tm = TIMES_MOD[t]; if(tm){ if(tm.escudo) escs[t] = tm.escudo; forcas[t] = tm.forca; elenco[t] = tm.elenco; } });
+      var nr = times.length % 2 ? times.length : times.length - 1, rod = nr * 2;
+      var taca = img(d, lg.taca) || "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 80"><path d="M14 6h36v14c0 12-8 22-18 22S14 32 14 20z" fill="' + cor + '"/><path d="M14 10H4c0 10 5 16 12 17M50 10h10c0 10-5 16-12 17" fill="none" stroke="' + cor + '" stroke-width="4"/><rect x="28" y="42" width="8" height="16" fill="' + cor + '"/><rect x="18" y="58" width="28" height="8" rx="2" fill="' + cor + '"/><rect x="14" y="68" width="36" height="8" rx="2" fill="#5a4a2a"/></svg>');
+      var L = { key: "mod_" + id, "var": "timesMod_" + id, btn: "btn-mod-" + id, nome: String(lg.nome).slice(0, 50), curto: String(lg.curto || lg.nome).slice(0, 20), liga: String(lg.nome).slice(0, 50), flag: flag, ico: flag,
+        taca: "IMG_TACA_MOD_" + id, foto: "FOTO_MOD_" + id, kt: "eaTacasMod_" + id, insig: String(lg.insignia || lg.nome).slice(0, 30), campeao: String(lg.campeao || ("CAMPEÃO DA " + String(lg.nome).toUpperCase() + "!")).slice(0, 60),
+        cor_card: ["#1c2230", "#0d1117", cor], desc: String(lg.descricao || (times.length + " clubes • " + rod + " rodadas • mod " + d.nome)).slice(0, 120), sub: String(lg.descricao || (times.length + " clubes • " + rod + " rodadas (turno e returno) • escolha seu time")).slice(0, 160),
+        times: times, esc: escs, forca: forcas, elenco: elenco, tacaImg: taca, fotoImg: img(d, lg.foto) || taca };
+      try{ registrarLiga(L); }catch(err){ console.warn("liga do mod", err); }
+    });
+  }
+  // times dos mods também aparecem na Batalha (todos os times) e usam os jogadores do mod
+  try{
+    if(typeof timesCategoriaBatalha === "function"){ var tcb = timesCategoriaBatalha; window.timesCategoriaBatalha = timesCategoriaBatalha = function(cat){ var r = tcb.apply(this, arguments) || []; try{ if(cat === "todos" || cat === "mods"){ Object.keys(TIMES_MOD).forEach(function(t){ if(r.indexOf(t) < 0) r = r.concat([t]); }); } }catch(e){} return r; }; }
+  }catch(e){}
+  try{
+    if(typeof getElencoPais === "function"){ var gep = getElencoPais; window.getElencoPais = getElencoPais = function(pf){ try{ var t = pf || estado.time || estado.pais; if(TIMES_MOD[t]) return TIMES_MOD[t].elenco; if(!pf && typeof sala !== "undefined" && sala && TIMES_MOD[sala.pais]) return TIMES_MOD[sala.pais].elenco; }catch(e){} return gep.apply(this, arguments); }; }
+    if(typeof forcaDe === "function"){ var fd = forcaDe; window.forcaDe = forcaDe = function(n){ if(TIMES_MOD[n]) return TIMES_MOD[n].forca; return fd.apply(this, arguments); }; }
+  }catch(e){}
+
+  // ---------- carregar os mods ligados ao abrir o jogo ----------
+  var MODS = [];
+  function carregar(){
+    return listar().then(function(l){ MODS = (l || []).sort(function(a, b){ return (a.t || 0) - (b.t || 0); }); MODS.forEach(function(m){ if(m.ativo !== false){ try{ var d = ler(m.texto); d._id = m.id; aplicar(d); }catch(e){ console.warn("mod", m.nome, e); } } }); pintar(); }).catch(function(e){ console.warn("pasta de mods", e); });
+  }
+  function instalar(texto, origem){
+    var d; try{ d = ler(texto); }catch(e){ alert("❌ " + (e && e.message || e)); return Promise.resolve(false); }
+    var id = slug(d.id || d.nome), resumo = (d.times || []).length + " time(s), " + (d.ligas || []).length + " liga(s), " + ((d.fotos || []).length) + " foto(s)";
+    var ja = MODS.find(function(m){ return m.id === id; });
+    if(!confirm("📁 Adicionar o mod \"" + d.nome + "\"" + (d.autor ? " (de " + d.autor + ")" : "") + " na Pasta de Mods?\n\n" + resumo + (ja ? "\n\nJá existe um mod com esse nome: ele vai ser trocado por este." : ""))) return Promise.resolve(false);
+    var m = { id: id, nome: String(d.nome).slice(0, 60), autor: d.autor || "", versao: d.versao || "", texto: String(texto), ativo: true, t: ja ? ja.t : Date.now(), tam: String(texto).length, resumo: resumo };
+    return guardar(m).then(function(){
+      if(ja){ alert("✅ Mod atualizado! O jogo vai recarregar para usar a versão nova."); setTimeout(function(){ location.reload(); }, 300); return true; }
+      MODS.push(m); d._id = id; aplicar(d); pintar();
+      alert("✅ Mod \"" + d.nome + "\" adicionado!" + ((d.ligas || []).length ? "\nAs ligas novas ficam no menu de Torneios." : "") + ((d.times || []).length ? "\nOs times novos aparecem nas ligas do mod e na Batalha (todos os times)." : "") + (((d.fotos || []).length || (d.times || []).some(function(t){ return t.fotos && t.fotos.length; })) ? "\nAs fotos aparecem na escolha de foto do Perfil." : ""));
+      return true;
+    }).catch(function(e){ alert("Erro ao guardar o mod: " + (e && e.message || e)); return false; });
+  }
+  // o app (e o botão) mandam o arquivo pra cá: .sixz vai pro save, .nwsedit vai pra Pasta de Mods
+  window.__nwsInstalarMod = instalar;
+  window.__nwsAbrirArquivo = function(texto){ texto = String(texto || ""); if(/^﻿?SIXZ1/.test(texto) && window.__nwsAbrirSixz) return window.__nwsAbrirSixz(texto); return instalar(texto, "app"); };
+
+  // ---------- exemplo e criador ----------
+  function exemplo(){
+    return JSON.stringify({
+      nwsedit: 1, nome: "Exemplo de mod", autor: "Seu nome", versao: "1.0",
+      imagens: { escudo_aves: "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M50 4l40 14v30c0 24-18 40-40 48C28 88 10 72 10 48V18z" fill="#2d6a4f"/><path d="M22 52c14-6 24-18 28-30 4 12 14 24 28 30-10 2-20 8-28 18-8-10-18-16-28-18z" fill="#ffd166"/></svg>') },
+      times: [{ nome: "Aves FC", escudo: "escudo_aves", forca: 78, bandeira: "🐦", jogadores: { GOL: ["Gavião"], ZAG: ["Carcará", "Coruja"], LAT: ["Bem-te-vi", "Sabiá"], VOL: ["João-de-barro", "Urubu"], MEI: ["Tucano", "Arara"], ATA: ["Calopsita", "Beija-flor", "Andorinha"] }, fotos: [] }],
+      ligas: [{ id: "liga_aves", nome: "Liga das Aves", bandeira: "🐦", cor: "#ffd166", times: ["Aves FC", "Flamengo", "Palmeiras", "Corinthians"], descricao: "Liga de exemplo feita por mod" }],
+      fotos: []
+    }, null, 2);
+  }
+  function baixar(nome, texto){
+    if(window.ReactNativeWebView && window.ReactNativeWebView.postMessage){ window.ReactNativeWebView.postMessage(JSON.stringify({ tipo: "sixz-salvar", nome: nome, conteudo: texto })); return; }
+    var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([texto], { type: "application/json" })); a.download = nome; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+  function lerImagem(arquivo, max){
+    return new Promise(function(ok){ var r = new FileReader(); r.onload = function(){ var im = new Image(); im.onload = function(){ var k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL("image/png")); }; im.onerror = function(){ ok(""); }; im.src = r.result; }; r.readAsDataURL(arquivo); });
+  }
+
+  // ---------- a tela da Pasta de Mods ----------
+  var aba = "pasta";
+  function abrir(){
+    var ov = document.getElementById("mods-ov");
+    if(!ov){ ov = document.createElement("div"); ov.id = "mods-ov"; ov.setAttribute("style", "position:fixed;inset:0;z-index:99985;background:#0d1117;color:#e6edf3;overflow:auto"); document.body.appendChild(ov); }
+    pintar(true);
+  }
+  var EST_IN = "width:100%;box-sizing:border-box;padding:.55rem;border-radius:8px;border:1px solid #30363d;background:#161b22;color:#e6edf3;font-size:16px;margin:.2rem 0 .5rem";
+  function pintar(forcar){
+    var ov = document.getElementById("mods-ov"); if(!ov) return;
+    var bt = function(k, t){ return '<button type="button" data-ma="aba" data-k="' + k + '" style="flex:1;width:auto;margin:0;padding:.5rem;font-size:.82rem;border-radius:8px;' + (aba === k ? 'background:#238636;color:#fff;border:0' : 'background:#21262d;color:#c9d1d9;border:1px solid #30363d') + '">' + t + '</button>'; };
+    var h = '<div style="position:sticky;top:0;background:#0d1117;padding:.7rem .8rem;border-bottom:1px solid #30363d;z-index:2"><div style="display:flex;align-items:center;gap:.5rem"><div style="flex:1;font-weight:800;font-size:1.1rem">📁 Pasta de Mods</div><button type="button" data-ma="fechar" style="width:auto;margin:0;padding:.45rem .8rem;background:#30363d">✕ Fechar</button></div>' +
+      '<div style="display:flex;gap:.35rem;margin-top:.5rem">' + bt("pasta", "📁 Mods instalados") + bt("criar", "🛠️ Criar mod") + bt("ajuda", "❓ Como funciona") + '</div></div><div style="padding:.8rem;max-width:760px;margin:0 auto">';
+    if(aba === "pasta"){
+      h += '<div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:.7rem"><button type="button" data-ma="add" style="flex:1;margin:0;background:#238636">➕ Adicionar .nwsedit</button><button type="button" data-ma="exemplo" class="sec" style="flex:1;margin:0">📄 Baixar exemplo</button></div>';
+      if(!MODS.length) h += '<p style="opacity:.75">A pasta está vazia. Adicione um arquivo .nwsedit ou crie o seu na aba 🛠️ Criar mod.</p>';
+      MODS.forEach(function(m){
+        h += '<div style="display:flex;align-items:center;gap:.6rem;padding:.6rem;border:1px solid #30363d;border-radius:10px;margin-bottom:.5rem;background:#161b22"><div style="font-size:1.6rem">' + (m.ativo === false ? "⏸️" : "🧩") + '</div><div style="flex:1;min-width:0"><b>' + esc(m.nome) + '</b>' + (m.versao ? ' <small style="opacity:.6">v' + esc(m.versao) + '</small>' : '') + '<br><small style="opacity:.75">' + (m.autor ? "de " + esc(m.autor) + " • " : "") + esc(m.resumo || "") + ' • ' + Math.round((m.tam || 0) / 1024) + ' KB</small></div>' +
+          '<div style="display:flex;flex-direction:column;gap:.25rem"><button type="button" data-ma="ativo" data-id="' + esc(m.id) + '" style="width:auto;margin:0;padding:.3rem .55rem;font-size:.75rem;background:' + (m.ativo === false ? '#238636' : '#9e6a03') + '">' + (m.ativo === false ? "▶ Ligar" : "⏸ Desligar") + '</button><button type="button" data-ma="exportar" data-id="' + esc(m.id) + '" style="width:auto;margin:0;padding:.3rem .55rem;font-size:.75rem;background:#1f6feb">⬇ Arquivo</button><button type="button" data-ma="apagar" data-id="' + esc(m.id) + '" style="width:auto;margin:0;padding:.3rem .55rem;font-size:.75rem;background:#da3633">🗑 Apagar</button></div></div>';
+      });
+    } else if(aba === "criar"){
+      h += '<p style="font-size:.85rem;opacity:.85;margin-top:0">Monte um time (e uma liga, se quiser) e salve como <b>.nwsedit</b>. Depois dá pra abrir o arquivo num editor de texto e mudar o que quiser.</p>' +
+        '<label>Nome do mod</label><input id="mc-mod" placeholder="Ex.: Liga das Aves" style="' + EST_IN + '"><label>Seu nome (autor)</label><input id="mc-autor" placeholder="Ex.: SixzOwner" style="' + EST_IN + '">' +
+        '<div style="font-weight:800;margin:.6rem 0 .2rem;color:#f2c572">⚽ Time</div><label>Nome do time</label><input id="mc-time" placeholder="Ex.: Aves FC" style="' + EST_IN + '">' +
+        '<label>Escudo (imagem)</label><input id="mc-escudo" type="file" accept="image/*" style="' + EST_IN + '"><label>Força (40 a 99)</label><input id="mc-forca" type="number" min="40" max="99" value="78" style="' + EST_IN + '"><label>Bandeira / emoji</label><input id="mc-band" value="⚽" maxlength="4" style="' + EST_IN + '">' +
+        '<label>Jogadores (uma posição por linha: GOL, ZAG, LAT, VOL, MEI, ATA)</label><textarea id="mc-jog" rows="6" style="' + EST_IN + '">GOL: Gavião\nZAG: Carcará, Coruja\nLAT: Bem-te-vi, Sabiá\nVOL: João-de-barro, Urubu\nMEI: Tucano, Arara\nATA: Calopsita, Beija-flor, Andorinha</textarea>' +
+        '<label>Fotos (qualquer imagem, viram fotos de perfil)</label><input id="mc-fotos" type="file" accept="image/*" multiple style="' + EST_IN + '">' +
+        '<div style="font-weight:800;margin:.6rem 0 .2rem;color:#f2c572">🏆 Liga (opcional)</div><label>Nome da liga</label><input id="mc-liga" placeholder="Deixe vazio para não criar liga" style="' + EST_IN + '"><label>Outros times da liga (separados por vírgula, nomes iguais aos do jogo)</label><input id="mc-ltimes" value="Flamengo, Palmeiras, Corinthians, São Paulo, Santos, Grêmio, Internacional" style="' + EST_IN + '">' +
+        '<label>Taça (imagem, opcional)</label><input id="mc-taca" type="file" accept="image/*" style="' + EST_IN + '">' +
+        '<div style="display:flex;gap:.4rem"><button type="button" data-ma="criar-inst" style="flex:1;margin:0;background:#238636">📁 Criar e colocar na pasta</button><button type="button" data-ma="criar-baixar" class="sec" style="flex:1;margin:0">⬇ Criar e baixar .nwsedit</button></div>';
+    } else {
+      h += '<div style="line-height:1.55;font-size:.92rem"><p><b>.nwsedit</b> é o arquivo de mod do NWS 26. Por dentro ele é um <b>texto (JSON)</b>, então dá pra abrir e mudar em qualquer editor de texto.</p>' +
+        '<p>Ponha o arquivo na <b>📁 Pasta de Mods</b> (botão ➕ Adicionar, ou no app: toque no arquivo e escolha NWS 26 EDITION). Ele fica guardado no aparelho e carrega sozinho toda vez que o jogo abre. Dá pra desligar ou apagar quando quiser.</p>' +
+        '<p><b>O que um mod pode adicionar:</b></p><ul><li><b>imagens</b>: escudos, fotos e taças (dentro do próprio arquivo).</li><li><b>times</b>: nome, escudo, força, bandeira e jogadores por posição. Aparecem nas ligas do mod e na Batalha (todos os times).</li><li><b>ligas</b>: campeonato de pontos corridos (turno e returno) com taça e insígnia, no menu de Torneios. Pode misturar times do mod com times do jogo.</li><li><b>fotos</b>: qualquer imagem (não precisa ser escudo) vira opção de foto no Perfil.</li></ul>' +
+        '<p style="opacity:.8">Por segurança, um mod não roda código: ele só traz dados (times, ligas, imagens). Assim ninguém consegue mandar um mod que estrague o jogo ou roube a sua conta.</p>' +
+        '<p>Modelo do arquivo:</p><pre style="background:#161b22;border:1px solid #30363d;border-radius:8px;padding:.6rem;overflow:auto;font-size:.75rem;white-space:pre">' + esc(exemplo().replace(/"data:image[^"]{80,}"/g, '"data:image/png;base64,..."')) + '</pre></div>';
+    }
+    h += '</div>';
+    ov.innerHTML = h;
+    ov.onclick = function(ev){
+      var b = ev.target.closest("[data-ma]"); if(!b) return; ev.preventDefault();
+      var a = b.getAttribute("data-ma"), id = b.getAttribute("data-id"), m = MODS.find(function(x){ return x.id === id; });
+      if(a === "fechar"){ ov.remove(); return; }
+      if(a === "aba"){ aba = b.getAttribute("data-k"); pintar(true); return; }
+      if(a === "add"){ var inp = document.createElement("input"); inp.type = "file"; inp.multiple = true; inp.accept = ".nwsedit,application/json,text/plain"; inp.style.display = "none"; inp.onchange = function(){ var fs = Array.prototype.slice.call(inp.files || []); (function prox(){ var f = fs.shift(); if(!f) return; var r = new FileReader(); r.onload = function(){ instalar(String(r.result || "")).then(prox); }; r.readAsText(f); })(); inp.remove(); }; document.body.appendChild(inp); inp.click(); return; }
+      if(a === "exemplo"){ baixar("exemplo.nwsedit", exemplo()); return; }
+      if(a === "exportar" && m){ baixar(m.id + ".nwsedit", m.texto); return; }
+      if(a === "ativo" && m){ m.ativo = m.ativo === false; guardar(m).then(function(){ if(confirm((m.ativo ? "▶ Mod ligado." : "⏸ Mod desligado.") + "\nRecarregar o jogo agora para valer?")) location.reload(); else pintar(true); }); return; }
+      if(a === "apagar" && m){ if(!confirm("Apagar o mod \"" + m.nome + "\" da pasta?")) return; apagar(m.id).then(function(){ MODS = MODS.filter(function(x){ return x.id !== m.id; }); pintar(true); if(confirm("🗑 Mod apagado. Recarregar o jogo agora para tirar ele de vez?")) location.reload(); }); return; }
+      if(a === "criar-inst" || a === "criar-baixar"){ criar().then(function(texto){ if(!texto) return; if(a === "criar-baixar") baixar(slug(JSON.parse(texto).nome) + ".nwsedit", texto); else instalar(texto).then(function(ok){ if(ok){ aba = "pasta"; pintar(true); } }); }); }
+    };
+  }
+  function criar(){
+    var g = function(i){ var e = document.getElementById(i); return e ? e.value.trim() : ""; }, f = function(i){ var e = document.getElementById(i); return e && e.files ? Array.prototype.slice.call(e.files) : []; };
+    var nomeMod = g("mc-mod"), time = g("mc-time");
+    if(!nomeMod){ alert("Dê um nome para o mod."); return Promise.resolve(""); }
+    if(!time){ alert("Dê um nome para o time."); return Promise.resolve(""); }
+    var jog = {}; g("mc-jog").split(/\n+/).forEach(function(l){ var m = l.match(/^\s*(GOL|ZAG|LAT|VOL|MEI|ATA)\s*:\s*(.+)$/i); if(m) jog[m[1].toUpperCase()] = m[2].split(",").map(function(x){ return x.trim(); }).filter(Boolean); });
+    var d = { nwsedit: 1, nome: nomeMod, autor: g("mc-autor"), versao: "1.0", imagens: {}, times: [], ligas: [], fotos: [] };
+    return Promise.all([f("mc-escudo")[0] ? lerImagem(f("mc-escudo")[0], 256) : "", Promise.all(f("mc-fotos").slice(0, 12).map(function(x){ return lerImagem(x, 512); })), f("mc-taca")[0] ? lerImagem(f("mc-taca")[0], 256) : ""]).then(function(r){
+      var t = { nome: time, forca: Number(g("mc-forca")) || 75, bandeira: g("mc-band") || "⚽", jogadores: jog, fotos: [] };
+      if(r[0]){ d.imagens.escudo = r[0]; t.escudo = "escudo"; }
+      r[1].forEach(function(src, i){ if(src){ d.imagens["foto" + (i + 1)] = src; t.fotos.push("foto" + (i + 1)); } });
+      d.times.push(t);
+      if(g("mc-liga")){ var outros = g("mc-ltimes").split(",").map(function(x){ return x.trim(); }).filter(Boolean); var lg = { nome: g("mc-liga"), bandeira: t.bandeira, times: [time].concat(outros.filter(function(x){ return x !== time; })) }; if(r[2]){ d.imagens.taca = r[2]; lg.taca = "taca"; } d.ligas.push(lg); }
+      return JSON.stringify(d, null, 2);
+    });
+  }
+
+  // ---------- botão no menu ----------
+  setInterval(function(){
+    try{
+      if(document.getElementById("btn-menu-mods")) return;
+      var ref = document.getElementById("btn-menu-camisas") || document.getElementById("btn-menu-raio"); if(!ref) return;
+      var b = document.createElement("button"); b.type = "button"; b.className = "menu-btn"; b.id = "btn-menu-mods"; b.style.borderColor = "#a371f7";
+      b.innerHTML = '<h3>📁 Pasta de Mods</h3><p>Arquivos .nwsedit: times, ligas e fotos novas no jogo</p>';
+      b.onclick = function(ev){ ev.preventDefault(); abrir(); };
+      ref.parentNode.insertBefore(b, ref.nextSibling);
+    }catch(e){}
+  }, 1500);
+  window.__mods = { abrir: abrir, instalar: instalar, listar: function(){ return MODS; }, times: function(){ return TIMES_MOD; }, exemplo: exemplo };
+  carregar();
 })();
 
 </script>
