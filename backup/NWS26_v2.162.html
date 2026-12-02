@@ -21950,8 +21950,8 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       '<div class="ff-h">CÂMERA</div><div class="ff-seg" id="ff-cam"><button class="ff-btn' + (CFG.cam === "1p" ? " on" : "") + '" data-c="1p">👁 1ª pessoa</button><button class="ff-btn' + (CFG.cam === "3p" ? " on" : "") + '" data-c="3p">🎥 3ª pessoa</button><button class="ff-btn' + (CFG.cam === "tv" ? " on" : "") + '" data-c="tv">📺 TV</button></div>' +
       '<div class="ff-h">1. FORMATO</div><div class="ff-seg" id="ff-n">' + [2, 3, 4, 5, 6].map(function (n) { return '<button class="ff-btn' + (CFG.n === n ? " on" : "") + '" data-n="' + n + '">' + n + " x " + n + "</button>"; }).join("") + "</div>" +
       '<div style="color:#bfe6cc;font-size:.78rem;margin-top:4px">1 goleiro + ' + (CFG.n - 1) + " jogador" + (CFG.n > 2 ? "es" : "") + " de linha em cada time</div>" +
-      '<div class="ff-h">2. SEU TIME</div><div class="ff-seg ff-ligas" id="ff-lmeu"></div><div class="ff-times" id="ff-meu" style="margin-top:6px"></div>' +
-      '<div class="ff-h">3. ADVERSÁRIO</div><div class="ff-seg ff-ligas" id="ff-ladv"></div><div class="ff-times" id="ff-adv" style="margin-top:6px"></div>' +
+      '<div class="ff-h">2. SEU TIME</div><div class="ff-seg ff-ligas" id="ff-lmeu"></div><div class="ff-times" id="ff-meu" style="margin-top:6px"></div><div id="ff-cmeu"></div>' +
+      '<div class="ff-h">3. ADVERSÁRIO</div><div class="ff-seg ff-ligas" id="ff-ladv"></div><div class="ff-times" id="ff-adv" style="margin-top:6px"></div><div id="ff-cadv"></div>' +
       '<div class="ff-h">4. FUNÇÃO DE CADA JOGADOR</div><div id="ff-funcs"></div>' +
       '<div style="display:flex;gap:8px;margin-top:6px"><button class="ff-btn" id="ff-aleat">🎲 Aleatório</button><button class="ff-btn" id="ff-padrao">↺ Padrão</button></div>' +
       '<button class="ff-btn ouro" id="ff-jogar" style="width:100%;margin-top:16px;padding:.9rem;font-size:1rem">🤖 JOGAR CONTRA BOTS</button>' +
@@ -21968,6 +21968,17 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       box.onclick = function (ev) { var b = ev.target.closest(".ff-time"); if (!b) return; var t = b.getAttribute("data-t"); if (t === outro) return; if (id === "ff-meu") CFG.meu = t; else CFG.adv = t; salvarCfg(); telaMenu(); };
     };
     grade("ff-meu", CFG.meu, CFG.adv, "on"); grade("ff-adv", CFG.adv, CFG.meu, "adv");
+    // escolher a camisa (uniforme 1, 2 ou 3) quando o time tem camisa de verdade
+    var camisas = function (id, time) {
+      var box = $("#" + id), d = window.__camisas && window.__camisas.achar(time); if (!box) return;
+      if (!d || !d.c) { box.innerHTML = ""; return; }
+      CFG.cams = CFG.cams || {}; var esc = CFG.cams[time] || "auto", rot = { j0: "Uniforme 1", j1: "Uniforme 2", j3: "Uniforme 3" };
+      var bt = function (k, inner) { return '<button class="ff-btn' + (esc === k ? " on" : "") + '" data-cam="' + k + '" style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:.3rem .45rem;min-width:66px">' + inner + "</button>"; };
+      box.innerHTML = '<div style="color:#bfe6cc;font-size:.78rem;margin:8px 0 4px">👕 Camisa do ' + time + "</div>" + '<div class="ff-seg" style="flex-wrap:wrap">' + bt("auto", '<span style="font-size:1.4rem;line-height:52px">🔄</span><span style="font-size:.7rem">Automática</span>') +
+        ["j0", "j1", "j3"].filter(function (j) { return d.c[j]; }).map(function (j) { return bt(j, '<img src="' + d.c[j][0] + '" style="width:52px;height:52px;object-fit:contain"><span style="font-size:.7rem">' + rot[j] + "</span>"); }).join("") + "</div>";
+      box.onclick = function (ev) { var b = ev.target.closest("[data-cam]"); if (!b) return; var k = b.getAttribute("data-cam"); CFG.cams = CFG.cams || {}; if (k === "auto") delete CFG.cams[time]; else CFG.cams[time] = k; salvarCfg(); telaMenu(); };
+    };
+    camisas("ff-cmeu", CFG.meu); camisas("ff-cadv", CFG.adv);
     var nm = nomesDe(CFG.meu), gkN = (nm.find(function (x) { return x.p === "GOL"; }) || {}).n || "Goleiro";
     var lin = nm.filter(function (x) { return x.p !== "GOL"; });
     var fh = '<div class="ff-func"><span>🧤 <b>GOLEIRO BOT</b> #1</span><b style=\"color:#ffd23f\">Goleiro</b></div>';
@@ -22307,7 +22318,11 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     montarCampo(L, W, GW, GH);
     var kA = kitDe(ONLINE && ONLINE.roster ? ONLINE.timeA : CFG.meu), kB = kitDe(ONLINE && ONLINE.roster ? ONLINE.timeB : CFG.adv);
     if (corDist(kA.cor, kB.cor) < 140) kB = Object.assign({}, kB, { cor: "#ffffff", padrao: "", num: "#111111" });
-    J = { camEsc: (function () { try { return window.__camisas ? window.__camisas.escolher(ONLINE && ONLINE.roster ? ONLINE.timeA : CFG.meu, ONLINE && ONLINE.roster ? ONLINE.timeB : CFG.adv) : null; } catch (e) { return null; } })(), n: n, L: L, W: W, GW: GW, GH: GH, kA: kA, kB: kB, jog: [], gols: [0, 0], tempo: 150, pausa: 1.5, fim: false, ctrl: null, escTime: CFG.meu, carga: 0, carregando: false };
+    J = { camEsc: (function () { try { if (!window.__camisas) return null; var tA = ONLINE && ONLINE.roster ? ONLINE.timeA : CFG.meu, tB = ONLINE && ONLINE.roster ? ONLINE.timeB : CFG.adv, e = window.__camisas.escolher(tA, tB), cs = CFG.cams || {};
+      var dA = window.__camisas.achar(tA), dB = window.__camisas.achar(tB);
+      if (cs[tA] && dA && dA.c[cs[tA]]) e.a = cs[tA];
+      if (cs[tB] && dB && dB.c[cs[tB]]) e.b = cs[tB];
+      return e; } catch (e) { return null; } })(), n: n, L: L, W: W, GW: GW, GH: GH, kA: kA, kB: kB, jog: [], gols: [0, 0], tempo: 150, pausa: 1.5, fim: false, ctrl: null, escTime: CFG.meu, carga: 0, carregando: false };
     var nb = 0;
     var monta = function (time, kit, lado, funcs, humanos) {
       var s = lado ? -1 : 1;
@@ -28135,7 +28150,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.161", DATA_V = "02/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.162", DATA_V = "02/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
