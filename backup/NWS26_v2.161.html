@@ -22272,7 +22272,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     if (b.position.y > .7) return;
     var fx = Math.sin(P.face), fz = Math.cos(P.face);
     var dx = b.position.x - tb.position.x, dz = b.position.z - tb.position.z, dist = Math.hypot(dx, dz);
-    var raio = P.humano ? 1.25 : 1.0;
+    var raio = P.humano ? 1.25 : (/ZÉ/.test(P.nome || "") ? 1.15 : 1.0);
     if (dist > raio || (dx * fx + dz * fz) < -.3) return;
     var forca = P.humano ? 14 : 8;
     if (!P.humano && P.lado === MEU_LADO && J.eu && J.eu.tronco.position.distanceTo(b.position) < 1.4) return; // não rouba do seu jogador
@@ -22423,6 +22423,9 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
   function ia(P, dt) {
     var b = J.bola.b, tb = P.tronco, s = P.lado ? -1 : 1, L = J.L, W = J.W, golAlvo = v3(0, 0, s * L / 2), golMeu = -s * L / 2;
     var alvo, vmax = P.lado ? 5.6 : 5.9;
+    // BOT ZÉ: às vezes liga o turbo (corre mais), vai mais na bola e chuta de mais longe
+    var ze = !P.gk && !P.humano && /ZÉ/.test(P.nome || "");
+    if (ze) { P.zeTurbo = (P.zeTurbo || 0) - dt; P.zeEspera = (P.zeEspera == null ? 2 + rnd() * 4 : P.zeEspera) - dt; if (P.zeEspera <= 0) { P.zeTurbo = 2.5 + rnd() * 2; P.zeEspera = P.zeTurbo + 5 + rnd() * 6; try { if (!(ONLINE && !ONLINE.host)) aviso("⚡ BOT ZÉ ligou o turbo!", 900); } catch (e) {} } }
     P.cool -= dt;
     if (P.gk) {
       if (J.gkSeg && J.gkSeg.P === P) { P.vdes.setZero(); return; }
@@ -22464,6 +22467,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       var hum = time.filter(function (q) { return q.humano; }).sort(function (a, c) { return a.tronco.position.distanceTo(b.position) - c.tronco.position.distanceTo(b.position); })[0];
       var caca = perto === P;
       if (hum && hum !== P) caca = caca && P.tronco.position.distanceTo(b.position) < Math.min(2.5, hum.tronco.position.distanceTo(b.position) - 1);
+      if (ze && !caca && P.tronco.position.distanceTo(b.position) < (P.zeTurbo > 0 ? 13 : 7) && !(hum && hum !== P && hum.tronco.position.distanceTo(b.position) < 2.5)) caca = true;
       if (J.gkSeg) caca = false; // goleiro com a bola na mão: ninguém vai em cima da bola
       if (caca) {
         var dirG = golAlvo.vsub(b.position); dirG.y = 0; dirG.normalize();
@@ -22481,10 +22485,10 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
         var pd = J.pede && J.pede.P !== P && J.pede.P.lado === P.lado && (J.simT || 0) < J.pede.ate ? J.pede.P : null;
         if (pd && dB < 1.35 && P.cool <= 0) { var pp = pd.tronco.position.vadd(pd.tronco.velocity.scale(.45)), dPa = pp.distanceTo(tb.position); P.face = Math.atan2(pp.x - tb.position.x, pp.z - tb.position.z); chutar(P, clamp(6 + dPa * .9, 8, 19), pp, dPa > 15); P.cool = 1; J.pede = null; }
         else if (pd) { /* vai na bola para tocar pra você */ }
-        else if (dB < 1.25 && P.cool <= 0 && dGol < L * .45 && atrasOk) { P.face = Math.atan2(golAlvo.x - tb.position.x, golAlvo.z - tb.position.z); chutar(P, 24 + rnd() * 6, canto(), rnd() < .15); P.cool = 1.2; }
+        else if (dB < 1.25 && P.cool <= 0 && dGol < L * (ze ? .6 : .45) && atrasOk) { P.face = Math.atan2(golAlvo.x - tb.position.x, golAlvo.z - tb.position.z); chutar(P, (ze ? 27 : 24) + rnd() * 6, canto(), rnd() < .15); P.cool = ze ? .8 : 1.2; }
         else if (dB < 1.15 && P.cool <= 0 && dA >= 1.1 && dGol < L * .5 && rnd() < .03) { chutar(P, 13 + rnd() * 6, canto(), rnd() < .1); P.cool = 1; }
         if (dA < 1.1 && P.cool <= 0 && !pd) {
-          if (dGol < L * .42) { P.face = Math.atan2(golAlvo.x - tb.position.x, golAlvo.z - tb.position.z); chutar(P, 24 + rnd() * 6, canto(), rnd() < .15); P.cool = 1.2; }
+          if (dGol < L * (ze ? .58 : .42)) { P.face = Math.atan2(golAlvo.x - tb.position.x, golAlvo.z - tb.position.z); chutar(P, (ze ? 27 : 24) + rnd() * 6, canto(), rnd() < .15); P.cool = ze ? .8 : 1.2; }
           else if (rnd() < .02) { var comp = time.filter(function (q) { return q !== P && (q.tronco.position.z - tb.position.z) * s > 1; })[0]; if (comp) { chutar(P, 11, comp.tronco.position.vadd(v3(0, 0, s * 1.5)), false); P.cool = 1; } }
         }
       } else {
@@ -22500,6 +22504,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       }
     }
     var d = alvo.vsub(v3(tb.position.x, 0, tb.position.z)), dl = d.length();
+    if (ze) vmax *= P.zeTurbo > 0 ? 1.45 : 1.08;
     var vv = dl > .25 ? Math.min(vmax, dl * 2.5) : 0;
     if (dl > .01) { P.vdes.set(d.x / dl * vv, 0, d.z / dl * vv); if (dl > .3) P.face = Math.atan2(d.x, d.z); } else P.vdes.setZero();
     if (P.gk && dl < .3) P.face = Math.atan2(b.position.x - tb.position.x, b.position.z - tb.position.z);
@@ -28130,7 +28135,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.160", DATA_V = "02/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.161", DATA_V = "02/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
