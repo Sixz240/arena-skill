@@ -28215,7 +28215,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.169", DATA_V = "03/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.170", DATA_V = "03/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -29993,6 +29993,17 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     try{ if(nome === "fimTemporadaManager") fimTemporadaManager = w; else if(nome === "fimVitoriaBR") fimVitoriaBR = w; }catch(e){}
   }
   portao("fimTemporadaManager"); portao("fimVitoriaBR");
+  // carreira NOVA (quando você digita o nome do técnico) começa na temporada 1 = 2026.
+  // Antes o número da temporada continuava somando as carreiras antigas (por isso aparecia 2057).
+  // Ser demitido e ir para outro clube continua a mesma carreira, então aí o ano segue normal.
+  try{
+    if(typeof salvarNomeManager === "function"){ var snm = salvarNomeManager; window.salvarNomeManager = salvarNomeManager = function(){
+      var inp = document.getElementById("input-nome-manager"), ok = !!(inp && String(inp.value || "").trim().length >= 2);
+      if(ok){ estado.temporada = 1; }
+      var r = snm.apply(this, arguments);
+      try{ if(ok){ estado.temporada = 1; estado.reputacao = estado.reputacao || 50; try{ localStorage.removeItem(KEY); }catch(e){} try{ salvar(); }catch(e){} } }catch(e){}
+      return r; }; }
+  }catch(e){}
   window.__mgrMundial = { ler: ler, montarEdicao: montarEdicao, registrarAno: registrarAno, preparar: preparar, tela: tela, avancar: avancar };
 })();
 
