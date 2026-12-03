@@ -28215,7 +28215,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.171", DATA_V = "03/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.172", DATA_V = "03/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -35671,6 +35671,527 @@ window.CR7_GLB_B64="Z2xURgIAAACoLDQAyJIAAEpTT057ImFjY2Vzc29ycyI6W3siYnVmZmVyVmll
       ref.parentNode.insertBefore(b, ref.nextSibling);
     }catch(e){}
   }, 1500);
+})();
+
+</script>
+<script id="xadrez-apenas-voce">
+// ===== Xadrez Apenas Você: uma pessoa controla as brancas E as pretas (sem bot) =====
+(function () {
+  var Motor = (function () { var module; // ===== Motor de xadrez do Mittens (0x88, alfa-beta, aprofundamento iterativo, quiescência, tabela de transposição) =====
+var Motor = (function () {
+  var P = 1, N = 2, B = 3, R = 4, Q = 5, K = 6, PRETO = 8;
+  var VAL = [0, 100, 320, 330, 500, 900, 20000];
+  var DN = [33, 31, 18, 14, -33, -31, -18, -14], DB = [15, 17, -15, -17], DR = [16, -16, 1, -1], DK = [15, 16, 17, 1, -1, -15, -16, -17];
+  // tabelas de posição (do ponto de vista das brancas, a8 primeiro)
+  var PST = {};
+  PST[P] = [0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 50, 50, 10, 10, 20, 30, 30, 20, 10, 10, 5, 5, 10, 27, 27, 10, 5, 5, 0, 0, 0, 25, 25, 0, 0, 0, 5, -5, -10, 0, 0, -10, -5, 5, 5, 10, 10, -25, -25, 10, 10, 5, 0, 0, 0, 0, 0, 0, 0, 0];
+  PST[N] = [-50, -40, -30, -30, -30, -30, -40, -50, -40, -20, 0, 0, 0, 0, -20, -40, -30, 0, 10, 15, 15, 10, 0, -30, -30, 5, 15, 20, 20, 15, 5, -30, -30, 0, 15, 20, 20, 15, 0, -30, -30, 5, 10, 15, 15, 10, 5, -30, -40, -20, 0, 5, 5, 0, -20, -40, -50, -40, -30, -30, -30, -30, -40, -50];
+  PST[B] = [-20, -10, -10, -10, -10, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 10, 10, 5, 0, -10, -10, 5, 5, 10, 10, 5, 5, -10, -10, 0, 10, 10, 10, 10, 0, -10, -10, 10, 10, 10, 10, 10, 10, -10, -10, 5, 0, 0, 0, 0, 5, -10, -20, -10, -40, -10, -10, -40, -10, -20];
+  PST[R] = [0, 0, 0, 0, 0, 0, 0, 0, 5, 10, 10, 10, 10, 10, 10, 5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, 0, 0, 0, 5, 5, 0, 0, 0];
+  PST[Q] = [-20, -10, -10, -5, -5, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 5, 5, 5, 0, -10, -5, 0, 5, 5, 5, 5, 0, -5, 0, 0, 5, 5, 5, 5, 0, -5, -10, 5, 5, 5, 5, 5, 0, -10, -10, 0, 5, 0, 0, 0, 0, -10, -20, -10, -10, -5, -5, -10, -10, -20];
+  var KMEIO = [-30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -20, -30, -30, -40, -40, -30, -30, -20, -10, -20, -20, -20, -20, -20, -20, -10, 20, 20, 0, 0, 0, 0, 20, 20, 20, 30, 10, 0, 0, 10, 30, 20];
+  var KFIM = [-50, -40, -30, -20, -20, -30, -40, -50, -30, -20, -10, 0, 0, -10, -20, -30, -30, -10, 20, 30, 30, 20, -10, -30, -30, -10, 30, 40, 40, 30, -10, -30, -30, -10, 30, 40, 40, 30, -10, -30, -30, -10, 20, 30, 30, 20, -10, -30, -30, -30, 0, 0, 0, 0, -30, -30, -50, -30, -30, -30, -30, -30, -30, -50];
+  function idx64(sq, preto) { var f = sq & 7, r = sq >> 4; return preto ? r * 8 + f : (7 - r) * 8 + f; }
+
+  // zobrist (dois números de 31 bits)
+  var Z1 = [], Z2 = [], ZS1, ZS2, ZC1 = [], ZC2 = [], ZE1 = [], ZE2 = [];
+  var semente = 1234567;
+  function rnd31() { semente = (semente * 1103515245 + 12345) & 0x7fffffff; return semente; }
+  for (var i = 0; i < 16 * 128; i++) { Z1.push(rnd31()); Z2.push(rnd31()); }
+  ZS1 = rnd31(); ZS2 = rnd31();
+  for (i = 0; i < 16; i++) { ZC1.push(rnd31()); ZC2.push(rnd31()); }
+  for (i = 0; i < 128; i++) { ZE1.push(rnd31()); ZE2.push(rnd31()); }
+
+  function Jogo() {
+    this.b = new Array(128); this.lado = 0; this.roque = 15; this.ep = -1; this.meio = 0; this.lance = 1;
+    this.reis = [4, 116]; this.h1 = 0; this.h2 = 0; this.pilha = []; this.hist = [];
+    this.inicial();
+  }
+  Jogo.prototype.inicial = function () { this.carregarFEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"); };
+  Jogo.prototype.carregarFEN = function (fen) {
+    var p = fen.split(" "), linhas = p[0].split("/"), m = { p: P, n: N, b: B, r: R, q: Q, k: K };
+    for (var i = 0; i < 128; i++) this.b[i] = 0;
+    for (var r = 0; r < 8; r++) {
+      var f = 0, l = linhas[r];
+      for (var c = 0; c < l.length; c++) {
+        var ch = l[c];
+        if (ch >= "1" && ch <= "8") { f += +ch; continue; }
+        var t = m[ch.toLowerCase()], cor = ch === ch.toLowerCase() ? PRETO : 0, sq = (7 - r) * 16 + f;
+        this.b[sq] = t | cor; if (t === K) this.reis[cor ? 1 : 0] = sq; f++;
+      }
+    }
+    this.lado = p[1] === "b" ? PRETO : 0;
+    this.roque = 0; var rq = p[2] || "-";
+    if (rq.indexOf("K") >= 0) this.roque |= 1; if (rq.indexOf("Q") >= 0) this.roque |= 2; if (rq.indexOf("k") >= 0) this.roque |= 4; if (rq.indexOf("q") >= 0) this.roque |= 8;
+    this.ep = p[3] && p[3] !== "-" ? (p[3].charCodeAt(0) - 97) + (p[3].charCodeAt(1) - 49) * 16 : -1;
+    this.meio = +(p[4] || 0); this.lance = +(p[5] || 1);
+    this.pilha = []; this.hist = []; this.calcHash();
+  };
+  Jogo.prototype.fen = function () {
+    var s = "", l = ["", "p", "n", "b", "r", "q", "k"];
+    for (var r = 7; r >= 0; r--) {
+      var v = 0;
+      for (var f = 0; f < 8; f++) { var x = this.b[r * 16 + f]; if (!x) { v++; continue; } if (v) { s += v; v = 0; } var c = l[x & 7]; s += x & PRETO ? c : c.toUpperCase(); }
+      if (v) s += v; if (r) s += "/";
+    }
+    var rq = (this.roque & 1 ? "K" : "") + (this.roque & 2 ? "Q" : "") + (this.roque & 4 ? "k" : "") + (this.roque & 8 ? "q" : "");
+    return s + " " + (this.lado ? "b" : "w") + " " + (rq || "-") + " " + (this.ep >= 0 ? nomeCasa(this.ep) : "-") + " " + this.meio + " " + this.lance;
+  };
+  Jogo.prototype.calcHash = function () {
+    var a = 0, b = 0;
+    for (var i = 0; i < 128; i++) if (!(i & 0x88) && this.b[i]) { a ^= Z1[this.b[i] * 128 + i]; b ^= Z2[this.b[i] * 128 + i]; }
+    if (this.lado) { a ^= ZS1; b ^= ZS2; }
+    a ^= ZC1[this.roque]; b ^= ZC2[this.roque];
+    if (this.ep >= 0) { a ^= ZE1[this.ep]; b ^= ZE2[this.ep]; }
+    this.h1 = a; this.h2 = b;
+  };
+  Jogo.prototype.atacada = function (sq, cor) { // cor = cor de quem ataca (0 ou 8)
+    var b = this.b, i, t, d, x;
+    var pd = cor ? 1 : -1; // peões pretos atacam para baixo
+    t = sq + pd * 15; if (!(t & 0x88) && b[t] === (P | cor)) return true;
+    t = sq + pd * 17; if (!(t & 0x88) && b[t] === (P | cor)) return true;
+    for (i = 0; i < 8; i++) { t = sq + DN[i]; if (!(t & 0x88) && b[t] === (N | cor)) return true; }
+    for (i = 0; i < 8; i++) { t = sq + DK[i]; if (!(t & 0x88) && b[t] === (K | cor)) return true; }
+    for (i = 0; i < 4; i++) { d = DB[i]; t = sq + d; while (!(t & 0x88)) { x = b[t]; if (x) { if (x === (B | cor) || x === (Q | cor)) return true; break; } t += d; } }
+    for (i = 0; i < 4; i++) { d = DR[i]; t = sq + d; while (!(t & 0x88)) { x = b[t]; if (x) { if (x === (R | cor) || x === (Q | cor)) return true; break; } t += d; } }
+    return false;
+  };
+  Jogo.prototype.emXeque = function (cor) { if (cor === undefined) cor = this.lado; return this.atacada(this.reis[cor ? 1 : 0], cor ^ PRETO); };
+  // lance: f | t<<7 | promo<<14 | flag<<17  (flag: 1 captura, 2 ep, 4 roque, 8 duplo)
+  function mv(f, t, pr, fl) { return f | (t << 7) | (pr << 14) | (fl << 17); }
+  Jogo.prototype.gerar = function (soCapturas) {
+    var b = this.b, lado = this.lado, inim = lado ^ PRETO, ls = [], sq, x, t, d, i, k, y;
+    var dir = lado ? -16 : 16, ini = lado ? 6 : 1, ult = lado ? 0 : 7;
+    for (sq = 0; sq < 128; sq++) {
+      if (sq & 0x88) { sq += 7; continue; }
+      x = b[sq]; if (!x || (x & PRETO) !== lado) continue;
+      var tp = x & 7;
+      if (tp === P) {
+        t = sq + dir;
+        if (!soCapturas && !(t & 0x88) && !b[t]) {
+          if ((t >> 4) === ult) { ls.push(mv(sq, t, Q, 0), mv(sq, t, N, 0), mv(sq, t, R, 0), mv(sq, t, B, 0)); }
+          else { ls.push(mv(sq, t, 0, 0)); if ((sq >> 4) === ini && !b[t + dir]) ls.push(mv(sq, t + dir, 0, 8)); }
+        } else if (soCapturas && !(t & 0x88) && !b[t] && (t >> 4) === ult) ls.push(mv(sq, t, Q, 0));
+        for (k = -1; k <= 1; k += 2) {
+          t = sq + dir + k; if (t & 0x88) continue;
+          y = b[t];
+          if (y && (y & PRETO) === inim) { if ((t >> 4) === ult) { ls.push(mv(sq, t, Q, 1)); if (!soCapturas) ls.push(mv(sq, t, N, 1), mv(sq, t, R, 1), mv(sq, t, B, 1)); } else ls.push(mv(sq, t, 0, 1)); }
+          else if (t === this.ep) ls.push(mv(sq, t, 0, 3));
+        }
+      } else if (tp === N || tp === K) {
+        var D = tp === N ? DN : DK;
+        for (i = 0; i < 8; i++) { t = sq + D[i]; if (t & 0x88) continue; y = b[t]; if (!y) { if (!soCapturas) ls.push(mv(sq, t, 0, 0)); } else if ((y & PRETO) === inim) ls.push(mv(sq, t, 0, 1)); }
+        if (tp === K && !soCapturas) {
+          if (lado === 0 && sq === 4) {
+            if ((this.roque & 1) && !b[5] && !b[6] && b[7] === R && !this.atacada(4, inim) && !this.atacada(5, inim) && !this.atacada(6, inim)) ls.push(mv(4, 6, 0, 4));
+            if ((this.roque & 2) && !b[3] && !b[2] && !b[1] && b[0] === R && !this.atacada(4, inim) && !this.atacada(3, inim) && !this.atacada(2, inim)) ls.push(mv(4, 2, 0, 4));
+          } else if (lado && sq === 116) {
+            if ((this.roque & 4) && !b[117] && !b[118] && b[119] === (R | PRETO) && !this.atacada(116, 0) && !this.atacada(117, 0) && !this.atacada(118, 0)) ls.push(mv(116, 118, 0, 4));
+            if ((this.roque & 8) && !b[115] && !b[114] && !b[113] && b[112] === (R | PRETO) && !this.atacada(116, 0) && !this.atacada(115, 0) && !this.atacada(114, 0)) ls.push(mv(116, 114, 0, 4));
+          }
+        }
+      } else {
+        var DD = tp === B ? DB : tp === R ? DR : DK;
+        for (i = 0; i < DD.length; i++) {
+          d = DD[i]; t = sq + d;
+          while (!(t & 0x88)) { y = b[t]; if (!y) { if (!soCapturas) ls.push(mv(sq, t, 0, 0)); } else { if ((y & PRETO) === inim) ls.push(mv(sq, t, 0, 1)); break; } t += d; }
+        }
+      }
+    }
+    return ls;
+  };
+  var MASC_ROQUE = new Array(128); for (i = 0; i < 128; i++) MASC_ROQUE[i] = 15;
+  MASC_ROQUE[0] = 13; MASC_ROQUE[4] = 12; MASC_ROQUE[7] = 14; MASC_ROQUE[112] = 7; MASC_ROQUE[116] = 3; MASC_ROQUE[119] = 11;
+  Jogo.prototype.fazer = function (m) {
+    var f = m & 127, t = (m >> 7) & 127, pr = (m >> 14) & 7, fl = m >> 17, b = this.b, x = b[f], lado = this.lado;
+    var cap = (fl & 2) ? (P | (lado ^ PRETO)) : b[t], capSq = (fl & 2) ? t + (lado ? 16 : -16) : t;
+    this.pilha.push([m, cap, this.roque, this.ep, this.meio, this.h1, this.h2]);
+    this.hist.push(this.h1);
+    var h1 = this.h1, h2 = this.h2;
+    h1 ^= ZC1[this.roque]; h2 ^= ZC2[this.roque]; if (this.ep >= 0) { h1 ^= ZE1[this.ep]; h2 ^= ZE2[this.ep]; }
+    if (cap) { h1 ^= Z1[cap * 128 + capSq]; h2 ^= Z2[cap * 128 + capSq]; b[capSq] = 0; }
+    h1 ^= Z1[x * 128 + f]; h2 ^= Z2[x * 128 + f];
+    b[f] = 0;
+    var nx = pr ? (pr | lado) : x; b[t] = nx;
+    h1 ^= Z1[nx * 128 + t]; h2 ^= Z2[nx * 128 + t];
+    if ((x & 7) === K) {
+      this.reis[lado ? 1 : 0] = t;
+      if (fl & 4) { var rf, rt; if (t === f + 2) { rf = f + 3; rt = f + 1; } else { rf = f - 4; rt = f - 1; } var rr = b[rf]; b[rf] = 0; b[rt] = rr; h1 ^= Z1[rr * 128 + rf] ^ Z1[rr * 128 + rt]; h2 ^= Z2[rr * 128 + rf] ^ Z2[rr * 128 + rt]; }
+    }
+    this.roque &= MASC_ROQUE[f] & MASC_ROQUE[t];
+    this.ep = (fl & 8) ? (f + t) >> 1 : -1;
+    this.meio = (cap || (x & 7) === P) ? 0 : this.meio + 1;
+    if (lado) this.lance++;
+    this.lado ^= PRETO;
+    h1 ^= ZC1[this.roque]; h2 ^= ZC2[this.roque]; if (this.ep >= 0) { h1 ^= ZE1[this.ep]; h2 ^= ZE2[this.ep]; }
+    h1 ^= ZS1; h2 ^= ZS2;
+    this.h1 = h1; this.h2 = h2;
+    if (this.emXeque(lado)) { this.desfazer(); return false; }
+    return true;
+  };
+  Jogo.prototype.desfazer = function () {
+    var u = this.pilha.pop(); if (!u) return; this.hist.pop();
+    var m = u[0], f = m & 127, t = (m >> 7) & 127, pr = (m >> 14) & 7, fl = m >> 17, b = this.b;
+    this.lado ^= PRETO; var lado = this.lado;
+    var x = b[t]; if (pr) x = P | lado;
+    b[f] = x; b[t] = 0;
+    if (u[1]) { var capSq = (fl & 2) ? t + (lado ? 16 : -16) : t; b[capSq] = u[1]; }
+    if ((x & 7) === K) {
+      this.reis[lado ? 1 : 0] = f;
+      if (fl & 4) { var rf, rt; if (t === f + 2) { rf = f + 3; rt = f + 1; } else { rf = f - 4; rt = f - 1; } b[rf] = b[rt]; b[rt] = 0; }
+    }
+    this.roque = u[2]; this.ep = u[3]; this.meio = u[4]; this.h1 = u[5]; this.h2 = u[6];
+    if (lado) this.lance--;
+  };
+  Jogo.prototype.legais = function () { var ls = this.gerar(false), ok = []; for (var i = 0; i < ls.length; i++) if (this.fazer(ls[i])) { ok.push(ls[i]); this.desfazer(); } return ok; };
+  Jogo.prototype.repetida = function (vezes) {
+    var n = 0, lim = Math.max(0, this.hist.length - this.meio);
+    for (var i = this.hist.length - 2; i >= lim; i -= 2) if (this.hist[i] === this.h1) { n++; if (n >= vezes) return true; }
+    return false;
+  };
+  Jogo.prototype.materialInsuficiente = function () {
+    var menores = 0;
+    for (var i = 0; i < 128; i++) { if (i & 0x88) continue; var x = this.b[i] & 7; if (!x || x === K) continue; if (x === N || x === B) { menores++; continue; } return false; }
+    return menores <= 1;
+  };
+  Jogo.prototype.estado = function () {
+    var ls = this.legais();
+    if (!ls.length) return this.emXeque() ? "mate" : "afogado";
+    if (this.meio >= 100) return "50lances";
+    if (this.repetida(2)) return "repeticao";
+    if (this.materialInsuficiente()) return "material";
+    return "";
+  };
+  // ---------- avaliação ----------
+  Jogo.prototype.avaliar = function () {
+    var b = this.b, mg = 0, mat = 0, sq, x, tp, preto, s, bispos = [0, 0], peoesCol = [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]];
+    for (sq = 0; sq < 128; sq++) { if (sq & 0x88) { sq += 7; continue; } x = b[sq]; if (!x) continue; tp = x & 7; if (tp !== K && tp !== P) mat += VAL[tp]; }
+    var fim = mat <= 2600;
+    for (sq = 0; sq < 128; sq++) {
+      if (sq & 0x88) { sq += 7; continue; }
+      x = b[sq]; if (!x) continue;
+      tp = x & 7; preto = x & PRETO; s = VAL[tp];
+      var i64 = idx64(sq, preto);
+      s += tp === K ? (fim ? KFIM[i64] : KMEIO[i64]) : PST[tp][i64];
+      if (tp === B) bispos[preto ? 1 : 0]++;
+      if (tp === P) peoesCol[preto ? 1 : 0][sq & 7]++;
+      mg += preto ? -s : s;
+    }
+    if (bispos[0] >= 2) mg += 30; if (bispos[1] >= 2) mg -= 30;
+    for (var c = 0; c < 2; c++) for (var f = 0; f < 8; f++) {
+      var n = peoesCol[c][f]; if (!n) continue;
+      var pen = 0; if (n > 1) pen += 12 * (n - 1);
+      if (!(f > 0 && peoesCol[c][f - 1]) && !(f < 7 && peoesCol[c][f + 1])) pen += 10;
+      // peão passado (simples)
+      if (!peoesCol[1 - c][f] && !(f > 0 && peoesCol[1 - c][f - 1]) && !(f < 7 && peoesCol[1 - c][f + 1])) pen -= fim ? 35 : 15;
+      mg += c ? pen : -pen;
+    }
+    // no final, empurra o rei inimigo para a borda quando estamos ganhando
+    if (fim) {
+      var rb = this.reis[0], rp = this.reis[1];
+      var dist = Math.abs((rb & 7) - (rp & 7)) + Math.abs((rb >> 4) - (rp >> 4));
+      var borda = function (k) { var f = k & 7, r = k >> 4; return Math.max(3 - f, f - 4) + Math.max(3 - r, r - 4); };
+      if (mg > 200) mg += borda(rp) * 10 + (14 - dist) * 4; else if (mg < -200) mg -= borda(rb) * 10 + (14 - dist) * 4;
+    }
+    return this.lado ? -mg : mg;
+  };
+  // ---------- busca ----------
+  var MATE = 100000;
+  function Busca(jogo) { this.j = jogo; this.tt = new Map(); this.killers = []; this.hist = new Int32Array(16 * 128); this.nos = 0; this.fim = 0; this.parou = false; }
+  Busca.prototype.ordenar = function (ls, ttm, ply) {
+    var b = this.j.b, k = this.killers[ply] || [], sc = new Array(ls.length);
+    for (var i = 0; i < ls.length; i++) {
+      var m = ls[i], fl = m >> 17, t = (m >> 7) & 127, f = m & 127, s = 0;
+      if (m === ttm) s = 10000000;
+      else if (fl & 1) s = 1000000 + VAL[(fl & 2) ? P : (b[t] & 7)] * 10 - VAL[b[f] & 7] / 10;
+      else if ((m >> 14) & 7) s = 900000;
+      else if (m === k[0]) s = 800000; else if (m === k[1]) s = 700000;
+      else s = this.hist[b[f] * 128 + t];
+      sc[i] = s;
+    }
+    var ord = ls.map(function (m, i) { return i; }).sort(function (a, c) { return sc[c] - sc[a]; });
+    return ord.map(function (i) { return ls[i]; });
+  };
+  Busca.prototype.quies = function (alfa, beta, ply) {
+    if ((++this.nos & 2047) === 0 && Date.now() > this.fim) this.parou = true;
+    if (this.parou) return 0;
+    var est = this.j.avaliar();
+    if (est >= beta) return beta;
+    if (est > alfa) alfa = est;
+    var ls = this.ordenar(this.j.gerar(true), 0, 63);
+    for (var i = 0; i < ls.length; i++) {
+      var m = ls[i];
+      if (!((m >> 14) & 7) && est + VAL[this.j.b[(m >> 7) & 127] & 7] + 200 < alfa && !((m >> 17) & 2)) continue; // poda delta
+      if (!this.j.fazer(m)) continue;
+      var v = -this.quies(-beta, -alfa, ply + 1);
+      this.j.desfazer();
+      if (this.parou) return 0;
+      if (v >= beta) return beta;
+      if (v > alfa) alfa = v;
+    }
+    return alfa;
+  };
+  Busca.prototype.temPecas = function () { var b = this.j.b, lado = this.j.lado; for (var i = 0; i < 128; i++) { if (i & 0x88) continue; var x = b[i]; if (x && (x & PRETO) === lado && (x & 7) !== P && (x & 7) !== K) return true; } return false; };
+  Busca.prototype.ab = function (prof, alfa, beta, ply, nulo) {
+    if ((++this.nos & 2047) === 0 && Date.now() > this.fim) this.parou = true;
+    if (this.parou) return 0;
+    var j = this.j;
+    if (ply > 0 && (j.meio >= 100 || j.repetida(1))) return 0;
+    var xeque = j.emXeque();
+    if (xeque) prof++;
+    if (prof <= 0) return this.quies(alfa, beta, ply);
+    var e = this.tt.get(j.h1), ttm = 0;
+    if (e && e.h2 === j.h2) {
+      ttm = e.m;
+      if (ply > 0 && e.p >= prof) {
+        var v0 = e.v; if (v0 > MATE - 500) v0 -= ply; else if (v0 < -MATE + 500) v0 += ply;
+        if (e.t === 0) return v0; if (e.t === 1 && v0 >= beta) return v0; if (e.t === 2 && v0 <= alfa) return v0;
+      }
+    }
+    // poda do lance nulo
+    if (nulo && !xeque && prof >= 3 && ply > 0 && this.temPecas() && j.avaliar() >= beta) {
+      var epAnt = j.ep; j.lado ^= PRETO; j.h1 ^= ZS1; j.h2 ^= ZS2; if (epAnt >= 0) { j.h1 ^= ZE1[epAnt]; j.h2 ^= ZE2[epAnt]; } j.ep = -1; j.hist.push(0);
+      var vn = -this.ab(prof - 3, -beta, -beta + 1, ply + 1, false);
+      j.hist.pop(); j.ep = epAnt; if (epAnt >= 0) { j.h1 ^= ZE1[epAnt]; j.h2 ^= ZE2[epAnt]; } j.lado ^= PRETO; j.h1 ^= ZS1; j.h2 ^= ZS2;
+      if (this.parou) return 0;
+      if (vn >= beta) return beta;
+    }
+    var ls = this.ordenar(j.gerar(false), ttm, ply), melhor = -MATE * 2, mm = 0, legais = 0, a0 = alfa;
+    for (var i = 0; i < ls.length; i++) {
+      var m = ls[i];
+      if (!j.fazer(m)) continue;
+      legais++;
+      var quieto = !((m >> 17) & 1) && !((m >> 14) & 7), v;
+      if (legais === 1) v = -this.ab(prof - 1, -beta, -alfa, ply + 1, true);
+      else {
+        var red = (prof >= 3 && legais > 4 && quieto && !xeque && !j.emXeque()) ? (legais > 10 ? 2 : 1) : 0;
+        v = -this.ab(prof - 1 - red, -alfa - 1, -alfa, ply + 1, true);
+        if (v > alfa && (red || v < beta)) v = -this.ab(prof - 1, -beta, -alfa, ply + 1, true);
+      }
+      j.desfazer();
+      if (this.parou) return 0;
+      if (v > melhor) { melhor = v; mm = m; }
+      if (v > alfa) {
+        alfa = v;
+        if (v >= beta) {
+          if (quieto) { var kl = this.killers[ply] || (this.killers[ply] = [0, 0]); if (kl[0] !== m) { kl[1] = kl[0]; kl[0] = m; } this.hist[j.b[m & 127] * 128 + ((m >> 7) & 127)] += prof * prof; }
+          break;
+        }
+      }
+    }
+    if (!legais) return xeque ? -MATE + ply : 0;
+    var vs = melhor; if (vs > MATE - 500) vs += ply; else if (vs < -MATE + 500) vs -= ply;
+    if (this.tt.size > 600000) this.tt.clear();
+    this.tt.set(j.h1, { h2: j.h2, p: prof, v: vs, m: mm, t: melhor >= beta ? 1 : melhor <= a0 ? 2 : 0 });
+    return melhor;
+  };
+  // pensa por "ms" milissegundos e devolve {lance, valor, prof}
+  function pensar(fen, hist, ms, variedade, estilo, maxProf, erro) {
+    var j = new Jogo(); j.carregarFEN(fen); j.hist = (hist || []).slice();
+    var bs = new Busca(j); bs.fim = Date.now() + ms;
+    var raiz = j.legais(); if (!raiz.length) return { lance: 0 };
+    if (raiz.length === 1) return { lance: raiz[0], valor: 0, prof: 0 };
+    var melhor = raiz[0], valor = 0, prof = 0, notas = [];
+    for (var d = 1; d <= (maxProf || 30); d++) {
+      var alfa = -MATE * 2, beta = MATE * 2, bm = 0, bv = -MATE * 2, sc = [];
+      var ls = bs.ordenar(raiz, melhor, 0);
+      for (var i = 0; i < ls.length; i++) {
+        j.fazer(ls[i]);
+        var v = i === 0 ? -bs.ab(d - 1, -beta, -alfa, 1, true) : -bs.ab(d - 1, -alfa - 1, -alfa, 1, true);
+        if (!bs.parou && i > 0 && v > alfa) v = -bs.ab(d - 1, -beta, -alfa, 1, true);
+        j.desfazer();
+        if (bs.parou) break;
+        sc.push([ls[i], v]);
+        if (v > bv) { bv = v; bm = ls[i]; }
+        if (v > alfa) alfa = v;
+      }
+      if (bs.parou && !bm) break;
+      if (bm) { melhor = bm; valor = bv; prof = d; notas = sc; }
+      if (bs.parou || Math.abs(valor) > MATE - 500) break;
+      if (Date.now() > bs.fim - ms * .45) break; // não começa uma profundidade que não vai terminar
+    }
+    // variedade na abertura: escolhe entre lances quase iguais
+    if (variedade && notas.length > 1) {
+      var bons = notas.filter(function (x) { return x[1] >= valor - variedade; });
+      if (bons.length > 1) melhor = bons[Math.floor(Math.random() * bons.length)][0];
+    }
+    // adversário mais fraco: às vezes escolhe um lance pior (mas nunca um que entregue mate)
+    if (erro && notas.length > 1 && Math.random() < erro) {
+      var ruins = notas.filter(function (x) { return x[1] > -MATE + 500 && x[1] >= valor - 350 && x[0] !== melhor; });
+      if (ruins.length) melhor = ruins[Math.floor(Math.random() * ruins.length)][0];
+    }
+    // estilo Mittens: ganhando muito, não tem pressa — junta damas e só depois dá o mate
+    var enrolou = false;
+    if (estilo === "mittens" && valor > 700 && notas.length > 1 && j.meio < 60 && j.lance < 90) {
+      var lado = j.lado, damas = 0;
+      for (var s0 = 0; s0 < 128; s0++) if (!(s0 & 0x88) && j.b[s0] === (Q | lado)) damas++;
+      if (damas < 3) {
+        var melhorNota = -1e9, escolha = 0;
+        for (var c = 0; c < notas.length; c++) {
+          var mm = notas[c][0], v = notas[c][1];
+          if (v < 600) continue;
+          if (!j.fazer(mm)) continue;
+          var progresso = 0, est = j.estado();
+          for (var s1 = 0; s1 < 128; s1++) { if (s1 & 0x88) continue; var x = j.b[s1]; if (x === (P | lado)) progresso += (lado ? 7 - (s1 >> 4) : (s1 >> 4)) * 12; else if (x === (Q | lado)) progresso += 260; }
+          j.desfazer();
+          if (est === "mate" || est === "afogado" || est === "repeticao") continue;
+          var nota = progresso + Math.min(v, 2500) * .08 + Math.random() * 6;
+          if (nota > melhorNota) { melhorNota = nota; escolha = mm; }
+        }
+        if (escolha && escolha !== melhor) { melhor = escolha; enrolou = true; }
+      }
+    }
+    return { lance: melhor, valor: valor, prof: prof, nos: bs.nos, enrolou: enrolou };
+  }
+  function nomeCasa(sq) { return String.fromCharCode(97 + (sq & 7)) + ((sq >> 4) + 1); }
+  // notação (SAN simplificada)
+  function san(j, m) {
+    var f = m & 127, t = (m >> 7) & 127, pr = (m >> 14) & 7, fl = m >> 17, tp = j.b[f] & 7, s;
+    if (fl & 4) s = (t & 7) === 6 ? "O-O" : "O-O-O";
+    else {
+      var letras = ["", "", "C", "B", "T", "D", "R"];
+      s = tp === P ? ((fl & 1) ? String.fromCharCode(97 + (f & 7)) : "") : letras[tp];
+      if (tp !== P) {
+        var amb = j.legais().filter(function (o) { return o !== m && ((o >> 7) & 127) === t && (j.b[o & 127] & 7) === tp; });
+        if (amb.length) { var mesmaCol = amb.some(function (o) { return ((o & 127) & 7) === (f & 7); }); s += mesmaCol ? ((f >> 4) + 1) : String.fromCharCode(97 + (f & 7)); }
+      }
+      if (fl & 1) s += "x";
+      s += nomeCasa(t);
+      if (pr) s += "=" + ["", "", "C", "B", "T", "D"][pr];
+    }
+    if (j.fazer(m)) { var e = j.estado(); s += e === "mate" ? "#" : j.emXeque() ? "+" : ""; j.desfazer(); }
+    return s;
+  }
+  return { Jogo: Jogo, pensar: pensar, san: san, nomeCasa: nomeCasa, P: P, N: N, B: B, R: R, Q: Q, K: K, PRETO: PRETO, VAL: VAL, MATE: MATE };
+})();
+if (typeof self !== "undefined" && typeof document === "undefined") {
+  self.onmessage = function (e) { var d = e.data; var r = Motor.pensar(d.fen, d.hist, d.ms, d.variedade, d.estilo, d.maxProf, d.erro); self.postMessage(r); };
+}
+if (typeof module !== "undefined") module.exports = Motor;
+
+  ; return Motor; })();
+  if (!Motor) return;
+  var CHAVE = "nws-xadrez-solo";
+  var css = document.createElement("style");
+  css.textContent = [
+    "#xav-ov{position:fixed;inset:0;z-index:100002;background:radial-gradient(ellipse at top,#2a1f4a 0,#08080f 70%);color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:auto;padding:12px 10px 28px}",
+    "#xav-ov *{box-sizing:border-box}#xav-ov .w{max-width:520px;margin:0 auto}",
+    "#xav-ov .top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}",
+    "#xav-ov button{border:1px solid #5a4a8a;background:#1c1638;color:#fff;border-radius:10px;padding:.5rem .7rem;font-weight:800;cursor:pointer;width:auto;margin:0;font-size:.85rem}",
+    "#xav-ov .st{text-align:center;font-weight:900;font-size:1.05rem;margin:6px 0}",
+    "#xav-tab{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:min(100%,480px);aspect-ratio:1;margin:0 auto;border-radius:8px;overflow:hidden;box-shadow:0 10px 30px #0008;touch-action:manipulation}",
+    "#xav-tab .c{position:relative;min-height:0;min-width:0;overflow:hidden;display:flex;align-items:center;justify-content:center;user-select:none;cursor:pointer}",
+    "#xav-tab .cl{background:#ebecd0}#xav-tab .ce{background:#779556}",
+    "#xav-tab .sel{box-shadow:inset 0 0 0 4px #ffd23f}#xav-tab .ult{background:#f5f682!important}#xav-tab .ce.ult{background:#b9ca43!important}",
+    "#xav-tab .alvo::after{content:'';position:absolute;width:30%;height:30%;border-radius:50%;background:#0003}",
+    "#xav-tab .alvo.cap::after{width:88%;height:88%;background:transparent;border:5px solid #0003}",
+    "#xav-tab .xq{background:radial-gradient(circle,#ff4d4d 0,#ff4d4d55 60%,transparent 75%)!important}",
+    "#xav-tab img{width:92%;height:92%;pointer-events:none}",
+    "#xav-tab .pc{font-size:min(10vw,48px);line-height:1;pointer-events:none;font-family:'Segoe UI Symbol','DejaVu Sans',serif}",
+    "#xav-tab .pc.b{color:#fff;-webkit-text-stroke:1.4px #222}#xav-tab .pc.p{color:#111}",
+    "#xav-tab .co{position:absolute;font-size:.6rem;font-weight:800;opacity:.7;pointer-events:none}",
+    "#xav-ov .bar{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:10px 0}",
+    "#xav-ov .lances{background:#0006;border:1px solid #3a2f60;border-radius:10px;padding:8px;font-size:.82rem;line-height:1.6;max-height:140px;overflow:auto;font-family:ui-monospace,Consolas,monospace}",
+    "#xav-prom{position:fixed;inset:0;z-index:100003;background:#000a;display:flex;align-items:center;justify-content:center}",
+    "#xav-prom div{background:#1c1638;border:2px solid #ffd23f;border-radius:14px;padding:12px;display:flex;gap:8px}",
+    "#xav-prom button{width:64px;height:64px;padding:4px;display:flex;align-items:center;justify-content:center}#xav-prom img{width:100%;height:100%}"
+  ].join("\n");
+  document.head.appendChild(css);
+
+  var UNI = { 1: "♟", 2: "♞", 3: "♝", 4: "♜", 5: "♛", 6: "♚" };
+  var j = null, sel = -1, alvos = [], ultimo = null, lances = [], virado = false, autoVirar = false, ov = null;
+  function neo() { return !!(window.xadrezEstilo && window.xadrezEstilo() === "neo" && window.xadrezPecaNeo); }
+  function pecaHTML(x) { if (!x) return ""; return neo() ? '<img src="' + window.xadrezPecaNeo(x) + '" alt="">' : '<span class="pc ' + (x & 8 ? "p" : "b") + '">' + UNI[x & 7] + "︎</span>"; }
+  function guardar() { try { localStorage.setItem(CHAVE, JSON.stringify({ fen: j.fen(), lances: lances, virado: virado, autoVirar: autoVirar, ultimo: ultimo })); } catch (e) {} }
+  function carregar() {
+    j = new Motor.Jogo(); lances = []; ultimo = null;
+    try { var s = JSON.parse(localStorage.getItem(CHAVE) || "null"); if (s && s.fen) { j.carregarFEN(s.fen); lances = s.lances || []; virado = !!s.virado; autoVirar = !!s.autoVirar; ultimo = s.ultimo || null; } } catch (e) { j = new Motor.Jogo(); }
+  }
+  function textoEstado() {
+    var e = j.estado(), vez = j.lado ? "Pretas" : "Brancas";
+    if (e === "mate") return "♚ XEQUE-MATE! " + (j.lado ? "As BRANCAS" : "As PRETAS") + " venceram";
+    if (e === "afogado") return "🤝 Empate por afogamento";
+    if (e === "50lances") return "🤝 Empate (50 lances sem captura)";
+    if (e === "repeticao") return "🤝 Empate por repetição";
+    if (e === "material") return "🤝 Empate (material insuficiente)";
+    return (j.lado ? "⚫ Vez das Pretas" : "⚪ Vez das Brancas") + (j.emXeque() ? " • XEQUE!" : "");
+  }
+  function pintar() {
+    var tab = ov.querySelector("#xav-tab"), h = "", vire = autoVirar ? !!j.lado : virado;
+    var rei = j.emXeque() ? j.reis[j.lado ? 1 : 0] : -1;
+    for (var r = 0; r < 8; r++) for (var f = 0; f < 8; f++) {
+      var rank = vire ? r : 7 - r, file = vire ? 7 - f : f, sq = rank * 16 + file, x = j.b[sq], claro = (rank + file) % 2 === 1;
+      var cls = "c " + (claro ? "cl" : "ce");
+      if (sq === sel) cls += " sel";
+      if (ultimo && (sq === ultimo[0] || sq === ultimo[1])) cls += " ult";
+      if (sq === rei) cls += " xq";
+      if (alvos.indexOf(sq) >= 0) cls += " alvo" + (x ? " cap" : "");
+      var co = "";
+      if (f === 0) co += '<span class="co" style="left:3px;top:2px;color:' + (claro ? "#779556" : "#ebecd0") + '">' + (rank + 1) + "</span>";
+      if (r === 7) co += '<span class="co" style="right:3px;bottom:1px;color:' + (claro ? "#779556" : "#ebecd0") + '">' + "abcdefgh"[file] + "</span>";
+      h += '<div class="' + cls + '" data-sq="' + sq + '">' + pecaHTML(x) + co + "</div>";
+    }
+    tab.innerHTML = h;
+    ov.querySelector(".st").textContent = textoEstado();
+    var L = ov.querySelector(".lances"), t = "";
+    for (var i = 0; i < lances.length; i += 2) t += '<span style="opacity:.6">' + (i / 2 + 1) + ".</span> " + lances[i] + " " + (lances[i + 1] || "") + "  ";
+    L.innerHTML = t || '<span style="opacity:.6">Os lances aparecem aqui.</span>'; L.scrollTop = L.scrollHeight;
+    ov.querySelector("#xav-auto").textContent = (autoVirar ? "✅" : "⬜") + " Virar sozinho";
+  }
+  function legaisDe(sq) { return j.legais().filter(function (m) { return (m & 127) === sq; }); }
+  function jogar(m) {
+    var s = Motor.san(j, m);
+    if (!j.fazer(m)) return;
+    ultimo = [m & 127, (m >> 7) & 127];
+    if (!/[+#]$/.test(s)){ var e = j.estado(); if (e === "mate") s += "#"; else if (j.emXeque()) s += "+"; }
+    lances.push(s); sel = -1; alvos = []; guardar(); pintar();
+  }
+  function promover(ms) {
+    var p = document.createElement("div"); p.id = "xav-prom";
+    var cor = j.lado ? 8 : 0;
+    p.innerHTML = "<div>" + [5, 4, 3, 2].map(function (t) { return '<button data-t="' + t + '">' + pecaHTML(cor | t) + "</button>"; }).join("") + "</div>";
+    p.onclick = function (ev) { var b = ev.target.closest("button"); if (!b) { p.remove(); return; } var t = +b.getAttribute("data-t"), m = ms.find(function (x) { return ((x >> 14) & 7) === t; }); p.remove(); if (m) jogar(m); };
+    document.body.appendChild(p);
+  }
+  function clicar(sq) {
+    if (j.estado()) return;
+    if (sel >= 0 && alvos.indexOf(sq) >= 0) {
+      var ms = legaisDe(sel).filter(function (m) { return ((m >> 7) & 127) === sq; });
+      if (ms.length > 1) { promover(ms); return; }
+      jogar(ms[0]); return;
+    }
+    var x = j.b[sq];
+    if (x && (x & 8) === (j.lado ? 8 : 0)) { sel = sq; alvos = legaisDe(sq).map(function (m) { return (m >> 7) & 127; }); }
+    else { sel = -1; alvos = []; }
+    pintar();
+  }
+  window.abrirXadrezSozinho = function () {
+    if (document.getElementById("xav-ov")) return;
+    carregar(); sel = -1; alvos = [];
+    ov = document.createElement("div"); ov.id = "xav-ov";
+    ov.innerHTML = '<div class="w"><div class="top"><button id="xav-sair">← Xadrez</button><b>👤 Xadrez Apenas Você</b><span></span></div>' +
+      '<div style="text-align:center;font-size:.8rem;color:#c9bdf0;margin-bottom:4px">Você mexe as brancas e as pretas. Jogue sozinho, treine aberturas ou passe o celular pra alguém do lado.</div>' +
+      '<div class="st"></div><div id="xav-tab"></div>' +
+      '<div class="bar"><button id="xav-desf">↩️ Voltar lance</button><button id="xav-virar">🔃 Virar tabuleiro</button><button id="xav-auto"></button><button id="xav-novo" style="background:#2b6b2b;border-color:#3fb950">♻️ Nova partida</button></div>' +
+      '<div class="lances"></div></div>';
+    document.body.appendChild(ov);
+    ov.querySelector("#xav-tab").onclick = function (ev) { var c = ev.target.closest("[data-sq]"); if (c) clicar(+c.getAttribute("data-sq")); };
+    ov.querySelector("#xav-sair").onclick = function () { ov.remove(); ov = null; };
+    ov.querySelector("#xav-virar").onclick = function () { if (autoVirar) autoVirar = false; virado = !virado; guardar(); pintar(); };
+    ov.querySelector("#xav-auto").onclick = function () { autoVirar = !autoVirar; guardar(); pintar(); };
+    ov.querySelector("#xav-desf").onclick = function () { if (!lances.length) return; if (!j.pilha || !j.pilha.length) { alert("Daqui pra trás não dá pra voltar (a partida foi retomada depois de fechar)."); return; } try { j.desfazer(); lances.pop(); ultimo = null; sel = -1; alvos = []; guardar(); pintar(); } catch (e) {} };
+    ov.querySelector("#xav-novo").onclick = function () { if (lances.length && !confirm("Começar uma partida nova?")) return; j = new Motor.Jogo(); lances = []; ultimo = null; sel = -1; alvos = []; guardar(); pintar(); };
+    pintar();
+  };
+  // cartão no menu do Xadrez
+  setInterval(function () {
+    var hub = document.getElementById("xh-ov"); if (!hub || document.getElementById("xh-av")) return;
+    var ref = hub.querySelector("#xh-o"); if (!ref) return;
+    var b = document.createElement("button"); b.className = "xh-card"; b.id = "xh-av"; b.setAttribute("style", "--c:#a78bfa;--f:#241a40");
+    b.innerHTML = '<span class="xh-ic">👤</span><span><b>Xadrez Apenas Você</b><span>Você controla as brancas e as pretas: jogue sozinho, treine aberturas ou jogue com alguém do lado no mesmo celular.</span><small>SEM BOT • 1 PESSOA</small></span>';
+    b.onclick = function () { window.abrirXadrezSozinho(); };
+    ref.parentNode.insertBefore(b, ref);
+  }, 600);
 })();
 
 </script>
