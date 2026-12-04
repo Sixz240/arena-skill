@@ -28215,7 +28215,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.172", DATA_V = "03/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.173", DATA_V = "04/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -35671,6 +35671,39 @@ window.CR7_GLB_B64="Z2xURgIAAACoLDQAyJIAAEpTT057ImFjY2Vzc29ycyI6W3siYnVmZmVyVmll
       ref.parentNode.insertBefore(b, ref.nextSibling);
     }catch(e){}
   }, 1500);
+})();
+
+</script>
+<script id="captcha-nws">
+// ===== Captcha do NWS (no lugar do Google quando o site não está cadastrado na chave do reCAPTCHA, ex.: GitHub Pages) =====
+(function(){
+  var hn = String(location.hostname || "").toLowerCase();
+  var LIBERADOS = ["neweasportsfromhtml4.netlify.app"]; // domínios cadastrados no reCAPTCHA do Google
+  if(LIBERADOS.indexOf(hn) >= 0 || !/\./.test(hn)) return;
+  var googleOk = false; // se um dia o domínio for cadastrado no Google, dá pra trocar aqui
+  if(googleOk) return;
+  var ok = false; try{ ok = sessionStorage.getItem("eaCaptchaOk") === "1"; }catch(e){}
+  function fechar(){ var m = document.getElementById("cap-modal"); if(m) m.remove(); }
+  window.pedirCaptcha = function(cb, semCancelar){
+    if(ok){ cb(); return; }
+    fechar();
+    var a = 2 + Math.floor(Math.random() * 8), b = 2 + Math.floor(Math.random() * 8), certo = a + b, ops = [certo];
+    while(ops.length < 4){ var x = certo + Math.floor(Math.random() * 9) - 4; if(x > 0 && ops.indexOf(x) < 0) ops.push(x); }
+    ops.sort(function(){ return Math.random() - .5; });
+    var m = document.createElement("div"); m.id = "cap-modal";
+    m.setAttribute("style", "position:fixed;inset:0;z-index:100010;background:rgba(5,10,20,.88);display:flex;align-items:center;justify-content:center;padding:16px");
+    m.innerHTML = '<div style="background:#161b22;border:1px solid #30363d;border-radius:14px;padding:18px;max-width:350px;width:100%;text-align:center;color:#e6edf3;font-family:system-ui,Arial,sans-serif">' +
+      '<div style="font-size:1.6rem">🤖</div><h3 style="margin:.3rem 0 .4rem;color:#ffd23f">Confirme que você não é um robô</h3>' +
+      '<p id="cap-msg" style="margin:0 0 .7rem;font-size:.95rem">Quanto é <b>' + a + ' + ' + b + '</b>?</p>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + ops.map(function(o){ return '<button type="button" data-v="' + o + '" style="background:#21262d;color:#fff;border:1px solid #30363d;border-radius:10px;padding:12px;font-size:1.1rem;font-weight:800;margin:0;width:auto">' + o + '</button>'; }).join("") + '</div>' +
+      (semCancelar ? '' : '<button type="button" id="cap-cancelar" style="margin-top:.8rem;background:#2a3446;color:#fff;border:0;border-radius:10px;padding:9px 14px;font-weight:800;width:auto">Cancelar</button>') + '</div>';
+    document.body.appendChild(m);
+    var cc = m.querySelector("#cap-cancelar"); if(cc) cc.onclick = function(){ fechar(); try{ nickErro("Confirme o captcha para salvar o nick."); }catch(e){} };
+    m.querySelectorAll("[data-v]").forEach(function(bt){ bt.onclick = function(){
+      if(Number(bt.getAttribute("data-v")) === certo){ ok = true; try{ sessionStorage.setItem("eaCaptchaOk", "1"); }catch(e){} m.querySelector("#cap-msg").innerHTML = '<b style="color:#3fe07a">✅ Verificado!</b>'; setTimeout(function(){ fechar(); cb(); }, 600); }
+      else { fechar(); setTimeout(function(){ window.pedirCaptcha(cb, semCancelar); }, 150); }
+    }; });
+  };
 })();
 
 </script>
