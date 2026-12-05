@@ -21942,7 +21942,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     var lin = nm.filter(function (x) { return x.p !== "GOL"; });
     var fh = '<div class="ff-func"><span>🧤 <b>GOLEIRO BOT</b> #1</span><b style=\"color:#ffd23f\">Goleiro</b></div>';
     CFG.funcs.forEach(function (f, i) {
-      var n = i === 0 ? meuNick().toUpperCase() + " (VOCÊ)" : NOMES_BOT[(i - 1) % NOMES_BOT.length];
+      var n = i === 0 ? meuNick().toUpperCase() + " (VOCÊ)" : (i === 1 ? "BOT ZÉ" : NOMES_BOT[i % NOMES_BOT.length]);
       fh += '<div class="ff-func"><span>👕 <b>' + n + "</b> #" + [10, 9, 7, 8, 5][i] + '</span><span class="ff-seg" data-i="' + i + '">' + ["ZAG", "MEI", "ATA"].map(function (k) { return '<button class="ff-btn' + (f === k ? " on" : "") + '" data-f="' + k + '">' + FUNC[k] + "</button>"; }).join("") + "</span></div>";
     });
     $("#ff-funcs").innerHTML = fh;
@@ -22345,13 +22345,14 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       if (cs[tA] && dA && dA.c[cs[tA]]) e.a = cs[tA];
       if (cs[tB] && dB && dB.c[cs[tB]]) e.b = cs[tB];
       return e; } catch (e) { return null; } })(), n: n, L: L, W: W, GW: GW, GH: GH, kA: kA, kB: kB, jog: [], gols: [0, 0], tempo: 150, pausa: 1.5, fim: false, ctrl: null, escTime: CFG.meu, carga: 0, carregando: false };
-    var nb = 0;
+    var nb = 0, usados = {}, OUTROS = NOMES_BOT.filter(function (x) { return x !== "BOT ZÉ" && x !== "BOT LÉO"; });
+    var nomeBot = function (lado) { var f = lado ? "BOT LÉO" : "BOT ZÉ"; if (!usados[f]) { usados[f] = 1; return f; } return OUTROS[(nb++) % OUTROS.length]; };
     var monta = function (time, kit, lado, funcs, humanos) {
       var s = lado ? -1 : 1;
       J.jog.push(criarJogador(time, kit, lado, "1", "GOLEIRO BOT", true, "GOL", 0, -s * (L / 2 - .9)));
       funcs.forEach(function (f, i) {
         var p = posBase(f, i, funcs, lado), hum = humanos && humanos[i];
-        var P = criarJogador(time, kit, lado, String([10, 9, 7, 8, 5][i]), hum ? hum.nick : NOMES_BOT[(nb++) % NOMES_BOT.length], false, f, p.x, p.z);
+        var P = criarJogador(time, kit, lado, String([10, 9, 7, 8, 5][i]), hum ? hum.nick : nomeBot(lado, i), false, f, p.x, p.z);
         if (hum) { P.humano = hum.uid; P.nick = hum.nick; }
         J.jog.push(P);
       });
@@ -22462,8 +22463,8 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     var b = J.bola.b, tb = P.tronco, s = P.lado ? -1 : 1, L = J.L, W = J.W, golAlvo = v3(0, 0, s * L / 2), golMeu = -s * L / 2;
     var alvo, vmax = P.lado ? 5.6 : 5.9;
     // BOT ZÉ: às vezes liga o turbo (corre mais), vai mais na bola e chuta de mais longe
-    var ze = !P.gk && !P.humano && /ZÉ/.test(P.nome || "");
-    if (ze) { P.zeTurbo = (P.zeTurbo || 0) - dt; P.zeEspera = (P.zeEspera == null ? 2 + rnd() * 4 : P.zeEspera) - dt; if (P.zeEspera <= 0) { P.zeTurbo = 2.5 + rnd() * 2; P.zeEspera = P.zeTurbo + 5 + rnd() * 6; try { if (!(ONLINE && !ONLINE.host)) aviso("⚡ BOT ZÉ ligou o turbo!", 900); } catch (e) {} } }
+    var ze = !P.gk && !P.humano && /ZÉ|LÉO/.test(P.nome || "");
+    if (ze) { P.zeTurbo = (P.zeTurbo || 0) - dt; P.zeEspera = (P.zeEspera == null ? 2 + rnd() * 4 : P.zeEspera) - dt; if (P.zeEspera <= 0) { P.zeTurbo = 2.5 + rnd() * 2; P.zeEspera = P.zeTurbo + 5 + rnd() * 6; try { if (!(ONLINE && !ONLINE.host)) aviso("⚡ " + P.nome + " ligou o turbo!", 900); } catch (e) {} } }
     P.cool -= dt;
     if (P.gk) {
       if (J.gkSeg && J.gkSeg.P === P) { P.vdes.setZero(); return; }
@@ -22640,7 +22641,11 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
   function checarGol() {
     var b = J.bola.b, L = J.L;
     if (J.gkSeg) return;
-    if (Math.abs(b.position.x) < J.GW / 2 && b.position.y < J.GH && Math.abs(b.position.z) > L / 2 + .25) {
+    if (Math.abs(b.position.z) > L / 2 + 1.45) { // passou da linha de fundo por fora ou por cima do gol: tiro de meta
+      var sf = b.position.z > 0 ? 1 : -1; b.position.set(0, .3, sf * (L / 2 - 3)); b.velocity.setZero(); try { b.angularVelocity.setZero(); } catch (e) {}
+      J.pausa = 1.2; J.avisoTxt = "Fora! Tiro de meta"; J.avisoN = (J.avisoN || 0) + 1; aviso(J.avisoTxt, 1300); return;
+    }
+    if (Math.abs(b.position.x) < J.GW / 2 && b.position.y < J.GH && Math.abs(b.position.z) > L / 2 + .25 && Math.abs(b.position.z) < L / 2 + 1.35) {
       var quem = b.position.z > 0 ? 0 : 1; J.gols[quem]++; hud();
       (window.__ffGols = window.__ffGols || []).push({ x: +b.position.x.toFixed(2), y: +b.position.y.toFixed(2), z: +b.position.z.toFixed(2), seg: !!J.gkSeg, def: J.defT || 0, t: performance.now() });
       var tA = ONLINE && ONLINE.roster ? ONLINE.timeA : CFG.meu, tB = ONLINE && ONLINE.roster ? ONLINE.timeB : CFG.adv;
@@ -28174,7 +28179,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.180", DATA_V = "05/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.181", DATA_V = "05/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
