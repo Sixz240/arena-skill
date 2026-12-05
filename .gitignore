@@ -11,3 +11,4 @@ game/Temp/
 game/Logs/
 game/UserSettings/
 game/Build/
+*.sixz
