@@ -28179,7 +28179,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.181", DATA_V = "05/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.182", DATA_V = "05/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -30963,9 +30963,8 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   window.__nwsModsPastaAtualizada = function(){ if(NO_APP) carregarDaPasta(); };
   window.__nwsModNovo = function(nome){ var n = NO_APP ? carregarDaPasta() : []; alert("📁 Mod colocado na pasta mods_nws" + (nome ? ": " + nome : "") + (n.length ? "\n✅ Já está no jogo." : "")); };
   function carregar(){
-    if(NO_APP){ carregarDaPasta(); return Promise.resolve(); }
-    if(typeof db === "undefined" || !db){ setTimeout(carregar, 1500); return Promise.resolve(); }
-    ouvirSite(); return Promise.resolve();
+    if(NO_APP){ carregarDaPasta(); ouvirSite(); return Promise.resolve(); }
+    carregarLocal(); ouvirSite(); return Promise.resolve();
   }
   // a chave do admin fica escutando a nuvem: muda na hora em todo aparelho (site e app)
   var ouvindo = false;
@@ -30977,12 +30976,15 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
       db.ref("config/pastaModsSite").on("value", function(sn){
         var v = !!(sn && sn.val() === true);
         SITE_ATIVO_REMOTO = v;
-        if(!NO_APP){ var antes = SITE_ATIVO; SITE_ATIVO = v; if(v && !antes) carregarLocal(); else if(!v) pintar(); }
-        pintarChave();
+        if(!NO_APP) SITE_ATIVO = v;
+        pintar(); pintarChave();
       });
     }catch(e){ ouvindo = false; setTimeout(ouvirSite, 3000); }
   }
+  var localCarregado = false;
+  function temModAtivo(){ return MODS.some(function(m){ return m.ativo !== false && !m.erro; }); }
   function carregarLocal(){
+    if(localCarregado) return Promise.resolve(); localCarregado = true;
     return listar().then(function(l){ MODS = (l || []).sort(function(a, b){ return (a.t || 0) - (b.t || 0); }); MODS.forEach(function(m){ if(!m.tipo){ try{ m.tipo = tipoDe(ler(m.texto)); }catch(e){ m.tipo = "pacote"; } } }); MODS.forEach(function(m){ if(m.ativo !== false){ try{ var d = ler(m.texto); d._id = m.id; aplicar(d); }catch(e){ console.warn("mod", m.nome, e); } } }); try{ fotoNickCache = {}; atualizarNickMenu(); }catch(e){} pintar(); }).catch(function(e){ console.warn("pasta de mods", e); });
   }
   function instalar(texto, origem){
@@ -31045,15 +31047,18 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     var ov = document.getElementById("mods-ov"); if(!ov) return;
     var bt = function(k, t){ return '<button type="button" data-ma="aba" data-k="' + k + '" style="flex:1;width:auto;margin:0;padding:.5rem;font-size:.82rem;border-radius:8px;' + (aba === k ? 'background:#238636;color:#fff;border:0' : 'background:#21262d;color:#c9d1d9;border:1px solid #30363d') + '">' + t + '</button>'; };
     var h = '<div style="position:sticky;top:0;background:#0d1117;padding:.7rem .8rem;border-bottom:1px solid #30363d;z-index:2"><div style="display:flex;align-items:center;gap:.5rem"><div style="flex:1;font-weight:800;font-size:1.1rem">' + (NO_APP ? "📁 Pasta mods_nws" : "📁 Pasta de Mods") + '</div><button type="button" data-ma="fechar" style="width:auto;margin:0;padding:.45rem .8rem;background:#30363d">✕ Fechar</button></div>' +
-      '<div style="display:flex;gap:.35rem;margin-top:.5rem">' + bt("pasta", "📁 Instalados") + bt("criar", "🛠️ Criar mod") + bt("ajuda", "❓ Como funciona") + '</div></div><div style="padding:.8rem;max-width:760px;margin:0 auto">';
+      '<div style="display:flex;gap:.35rem;margin-top:.5rem">' + bt("pasta", "📁 Instalados") + bt("criar", (SITE_ATIVO_REMOTO ? "" : "🔒 ") + "🛠️ Criar mod") + bt("ajuda", "❓ Como funciona") + '</div></div><div style="padding:.8rem;max-width:760px;margin:0 auto">';
     if(aba === "pasta"){
       if(NO_APP) h += '<div style="padding:.6rem .7rem;border:1px dashed #30363d;border-radius:10px;font-size:.85rem;margin-bottom:.7rem;line-height:1.5">Coloque os arquivos <b>.nwsedit</b> na pasta <b>mods_nws</b> do app:<br><code style="font-size:.75rem;word-break:break-all">' + esc(window.__nwsPastaCaminho || "Android/data/(app NWS 26 EDITION)/files/mods_nws") + '</code><br>Ou toque no arquivo .nwsedit e escolha <b>NWS 26 EDITION</b>: ele vai pra pasta sozinho.</div><button type="button" data-ma="exemplo" class="sec" style="margin:0 0 .7rem">📄 Baixar exemplo</button>';
+      else if(!SITE_ATIVO) h += '<div style="padding:.6rem .7rem;border:1px dashed #30363d;border-radius:10px;font-size:.85rem;margin-bottom:.7rem">🔒 O modo Pasta de Mods está desativado: não dá para adicionar mods novos agora. Os que você já tem continuam funcionando.</div>';
       else h += '<div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:.7rem"><button type="button" data-ma="add" style="flex:1;margin:0;background:#238636">➕ Adicionar .nwsedit</button><button type="button" data-ma="exemplo" class="sec" style="flex:1;margin:0">📄 Baixar exemplo</button></div>';
       if(!MODS.length) h += '<p style="opacity:.75">' + (NO_APP ? "A pasta mods_nws está vazia." : "A pasta está vazia. Adicione um arquivo .nwsedit ou crie o seu na aba 🛠️ Criar mod.") + '</p>';
       ["liga", "time", "icone", "pacote"].forEach(function(tp){
         var l = MODS.filter(function(m){ return (m.tipo || "pacote") === tp; }); if(!l.length) return;
         h += '<div style="font-weight:800;color:#f2c572;margin:.8rem 0 .4rem">' + TIPOS[tp][0] + ' ' + TIPOS[tp][1] + ' <small style="opacity:.6">(' + l.length + ')</small></div>' + l.map(cartaoMod).join("");
       });
+    } else if(aba === "criar" && !SITE_ATIVO_REMOTO){
+      h += '<div style="text-align:center;padding:2rem 1rem;border:1px dashed #30363d;border-radius:12px;margin-top:.5rem"><div style="font-size:3rem">🔒</div><div style="font-weight:800;font-size:1.1rem;margin:.4rem 0">Criar mod está bloqueado</div><p style="opacity:.85;line-height:1.5;margin:0">Não dá para criar mods agora porque o modo <b>Pasta de Mods</b> está <b>desativado</b>. Os mods que você já tem continuam funcionando na aba 📁 Instalados.</p></div>';
     } else if(aba === "criar"){
       var tb = function(k){ return '<button type="button" data-ma="tipo" data-k="' + k + '" style="flex:1;width:auto;margin:0;padding:.55rem .3rem;font-size:.82rem;border-radius:10px;' + (tipoCriar === k ? 'background:#1f6feb;color:#fff;border:0' : 'background:#21262d;color:#c9d1d9;border:1px solid #30363d') + '">' + TIPOS[k][0] + '<br>' + TIPOS[k][1].replace(" de perfil", "") + '</button>'; };
       h += '<p style="font-size:.85rem;opacity:.85;margin-top:0">Escolha o tipo de mod. Ele é salvo como <b>.nwsedit</b> e dá pra abrir e mudar num editor de texto depois.</p><div style="display:flex;gap:.35rem;margin-bottom:.7rem">' + tb("liga") + tb("time") + tb("icone") + '</div>' +
@@ -31127,7 +31132,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   setInterval(function(){
     try{
       var bm = document.getElementById("btn-menu-mods");
-      if(!(NO_APP || SITE_ATIVO)){ if(bm) bm.remove(); return; }
+      if(!(SITE_ATIVO_REMOTO || temModAtivo())){ if(bm) bm.remove(); return; }
       if(bm) return;
       var ref = document.getElementById("btn-menu-camisas") || document.getElementById("btn-menu-raio"); if(!ref) return;
       var b = document.createElement("button"); b.type = "button"; b.className = "menu-btn"; b.id = "btn-menu-mods"; b.style.borderColor = "#a371f7";
@@ -31155,7 +31160,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
         ehAdminDesteCelular(function(ok){
           if(!ok){ alert("SixzOwner99OfcGG só vale no celular que reservou o nick."); return; }
           db.ref("config/pastaModsSite").set(novo).then(function(){
-            SITE_ATIVO_REMOTO = novo; if(!NO_APP){ var antes = SITE_ATIVO; SITE_ATIVO = novo; if(novo && !antes) carregarLocal(); }
+            SITE_ATIVO_REMOTO = novo; if(!NO_APP) SITE_ATIVO = novo; pintar();
             pintarChave(); alert(novo ? "✅ Pasta de Mods para o Site: Ativado.\nO modo Pasta de Mods aparece no site para todo mundo." : "⛔ Pasta de Mods para o Site: Não Ativado.\nO modo Pasta de Mods não aparece no site.");
           }).catch(function(e){ alert("Erro: " + (e && e.message || e)); });
         });
