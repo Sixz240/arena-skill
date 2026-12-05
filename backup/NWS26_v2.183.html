@@ -22860,6 +22860,908 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
   setTimeout(botao, 2000); setTimeout(botao, 4500);
 })();
 </script>
+<script id="nws-city">
+// ===== NWS CITY (NWS 26) • mundo aberto de futebol em 3D, online =====
+// Cidade gigante (Salvador): casas para morar, lojas, mercados, shopping, concessionária,
+// Arena Fonte Nova e Barradão com jogos ao vivo, carros, mochilas, brinquedos e videogames.
+(function () {
+  "use strict";
+  if (window.__ncOk) return; window.__ncOk = true;
+  var T = window.THREE; if (!T) return;
+  var $ = function (s) { return document.querySelector(s); };
+  var KEY = "eaCidade";
+
+  // ---------------- dados salvos ----------------
+  function lerS() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
+  var S = lerS() || {};
+  function normS() {
+    S.look = S.look || null; S.casas = S.casas || []; S.casa = S.casa || null; S.carros = S.carros || []; S.itens = S.itens || {};
+    S.moveis = S.moveis || []; S.mochila = S.mochila || null; S.fome = S.fome == null ? 100 : S.fome; S.ingressos = S.ingressos || 0;
+  }
+  normS();
+  function gravarS() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+  function moedas() { try { return Number(estado.moedas) || 0; } catch (e) { return 0; } }
+  function gastar(v) { if (moedas() < v) return false; try { estado.moedas -= v; if (typeof attMoedas === "function") attMoedas(); } catch (e) { return false; } return true; }
+  function meuNick() { var n = ""; try { n = (typeof getNick === "function" && getNick()) || localStorage.getItem("ea_nick") || ""; } catch (e) {} return String(n || "Jogador").slice(0, 16); }
+  function rngSeed(s) { return function () { s |= 0; s = s + 0x6D2B79F5 | 0; var t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+
+  // ---------------- visual do personagem ----------------
+  var PELES = ["#f6d7c3", "#e8b896", "#c98e62", "#a86b43", "#7a4a2c", "#4b2e1d"];
+  var CAB_CORES = ["#111111", "#4a2c17", "#8b5a2b", "#d9b26a", "#c0392b", "#e5e5e5", "#2e86de", "#e84393"];
+  var CAB_ESTILOS = [["careca", "Careca"], ["curto", "Curto"], ["moicano", "Moicano"], ["black", "Black power"], ["longo", "Longo"], ["rabo", "Rabo de cavalo"], ["trancas", "Tranças"]];
+  function times() { var k = Object.keys(window.P3D_KITS || {}); return k.length ? k : ["Bahia", "Botafogo", "Flamengo", "Palmeiras", "Vitória"]; }
+  function kit(t) { return Object.assign({ cor: "#ffffff", cor2: "", cor3: "", padrao: "", calcao: "#222222", meia: "#ffffff", num: "#111111" }, (window.P3D_KITS || {})[t] || {}); }
+  var cacheTex = {};
+  function canvasTex(w, h, f) { var c = document.createElement("canvas"); c.width = w; c.height = h; f(c.getContext("2d"), w, h); var t = new T.CanvasTexture(c); t.anisotropy = 2; return t; }
+  function texCamisa(t, n) {
+    var ch = t + "|" + (n || ""); if (cacheTex[ch]) return cacheTex[ch];
+    var k = kit(t);
+    return cacheTex[ch] = canvasTex(64, 64, function (x, w, h) {
+      x.fillStyle = k.cor; x.fillRect(0, 0, w, h);
+      if (k.cor2) {
+        x.fillStyle = k.cor2;
+        if (k.padrao === "v") for (var i = 4; i < w; i += 16) x.fillRect(i, 0, 8, h);
+        else if (k.padrao === "h") for (var j = 4; j < h; j += 16) x.fillRect(0, j, w, 8);
+        else if (k.padrao === "h3") { x.fillRect(0, 22, w, 9); if (k.cor3) { x.fillStyle = k.cor3; x.fillRect(0, 33, w, 9); } }
+        else if (k.padrao === "faixa" || k.padrao === "d") { x.beginPath(); x.moveTo(0, 18); x.lineTo(18, 0); x.lineTo(w, h - 18); x.lineTo(w - 18, h); x.closePath(); x.fill(); }
+        else { x.fillRect(0, 0, w, 7); }
+      }
+      if (n) { x.fillStyle = k.num; x.font = "bold 26px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(n), w / 2, h / 2 + 2); }
+    });
+  }
+  function texRosto(p) {
+    var ch = "rosto" + p; if (cacheTex[ch]) return cacheTex[ch];
+    return cacheTex[ch] = canvasTex(32, 32, function (x) { x.fillStyle = p; x.fillRect(0, 0, 32, 32); x.fillStyle = "#fff"; x.fillRect(7, 11, 6, 5); x.fillRect(19, 11, 6, 5); x.fillStyle = "#222"; x.fillRect(9, 12, 3, 4); x.fillRect(21, 12, 3, 4); x.fillStyle = "#7a2e2e"; x.fillRect(11, 22, 10, 2); });
+  }
+  var matCache = {};
+  function lam(c) { return matCache[c] || (matCache[c] = new T.MeshLambertMaterial({ color: c })); }
+  var GEO = {};
+  function box(w, h, d) { var k = w + "," + h + "," + d; return GEO[k] || (GEO[k] = new T.BoxGeometry(w, h, d)); }
+  function lookPadrao() { return { p: PELES[1], cc: CAB_CORES[0], ce: "curto", t: "Bahia" }; }
+  function cabelo(g, look) {
+    var m = lam(look.cc), y0 = 1.75, s = look.ce, add = function (geo, x, y, z) { var me = new T.Mesh(geo, m); me.position.set(x, y0 + y, z); g.add(me); return me; };
+    if (s === "careca") return;
+    if (s === "black") { var b = add(new T.SphereGeometry(.34, 10, 8), 0, .14, -.03); b.scale.set(1, .85, 1); return; }
+    if (s === "moicano") { add(box(.1, .2, .46), 0, .28, 0); return; }
+    add(box(.45, .1, .45), 0, .24, 0); add(box(.45, .26, .07), 0, .1, -.2);
+    if (s === "longo") { add(box(.47, .55, .08), 0, -.12, -.23); add(box(.07, .45, .3), -.23, -.05, -.06); add(box(.07, .45, .3), .23, -.05, -.06); }
+    if (s === "rabo") { add(box(.12, .38, .12), 0, -.05, -.3); }
+    if (s === "trancas") { for (var i = -2; i <= 2; i++) add(box(.06, .5, .06), i * .085, -.1, -.24); }
+  }
+  // boneco completo (jogador e outros jogadores online)
+  function criarBoneco(look, nome) {
+    look = look || lookPadrao();
+    var g = new T.Group(), pele = lam(look.p), k = kit(look.t), cam = new T.MeshLambertMaterial({ map: texCamisa(look.t, 10) }), calc = lam(k.calcao), tenis = lam("#222222");
+    var torso = new T.Mesh(box(.6, .7, .32), cam); torso.position.y = 1.18; g.add(torso);
+    var rosto = new T.MeshLambertMaterial({ map: texRosto(look.p) });
+    var cab = new T.Mesh(box(.42, .42, .42), [pele, pele, pele, pele, rosto, pele]); cab.position.y = 1.75; g.add(cab);
+    var braco = function (lado) { var p = new T.Group(); p.position.set(lado * .4, 1.48, 0); var manga = new T.Mesh(box(.2, .24, .22), cam); manga.position.y = -.1; p.add(manga); var b = new T.Mesh(box(.16, .48, .16), pele); b.position.y = -.42; p.add(b); g.add(p); return p; };
+    var perna = function (lado) { var p = new T.Group(); p.position.set(lado * .15, .83, 0); var c = new T.Mesh(box(.25, .3, .26), calc); c.position.y = -.12; p.add(c); var s = new T.Mesh(box(.19, .48, .19), pele); s.position.y = -.5; p.add(s); var t = new T.Mesh(box(.22, .1, .32), tenis); t.position.set(0, -.78, .04); p.add(t); g.add(p); return p; };
+    var bE = braco(-1), bD = braco(1), pE = perna(-1), pD = perna(1);
+    cabelo(g, look);
+    var moch = new T.Group(); moch.position.set(0, 1.2, -.24); g.add(moch);
+    g.userData = { bE: bE, bD: bD, pE: pE, pD: pD, moch: moch, fase: 0 };
+    if (nome) { var tag = placa(nome, "#ffffff", "rgba(0,0,0,.55)"); tag.position.y = 2.35; tag.scale.set(1.8, .45, 1); g.add(tag); }
+    return g;
+  }
+  function vestirMochila(g, id) {
+    var m = g.userData.moch; while (m.children.length) m.remove(m.children[0]);
+    var it = id && ITENS[id]; if (!it) return;
+    var b = new T.Mesh(box(.46, .52, .2), lam(it.cor || "#c0392b")); m.add(b);
+    var bolso = new T.Mesh(box(.3, .2, .06), lam("#222222")); bolso.position.set(0, -.1, -.12); m.add(bolso);
+  }
+  function animarBoneco(g, vel, dt) {
+    var u = g.userData; if (!u || !u.pE) return;
+    if (vel > .2) { u.fase += dt * (4 + vel * 1.1); var a = Math.sin(u.fase) * Math.min(.9, .25 + vel * .1); u.pE.rotation.x = a; u.pD.rotation.x = -a; u.bE.rotation.x = -a * .8; u.bD.rotation.x = a * .8; }
+    else { u.pE.rotation.x *= .8; u.pD.rotation.x *= .8; u.bE.rotation.x *= .8; u.bD.rotation.x *= .8; }
+  }
+  // boneco simples (pedestres e jogadores dos estádios): poucas peças para ficar leve
+  var simplesCache = {};
+  function bonecoSimples(t, pele, n) {
+    var k = kit(t), ch = t + "|" + (n || "");
+    var mats = simplesCache[ch] || (simplesCache[ch] = { cam: new T.MeshLambertMaterial({ map: texCamisa(t, n) }), calc: lam(k.calcao) });
+    var g = new T.Group();
+    var torso = new T.Mesh(box(.6, .75, .32), mats.cam); torso.position.y = 1.18; g.add(torso);
+    var cab = new T.Mesh(box(.4, .4, .4), lam(pele || "#c98e62")); cab.position.y = 1.75; g.add(cab);
+    var pernas = new T.Mesh(box(.5, .8, .26), mats.calc); pernas.position.y = .42; g.add(pernas);
+    g.userData = { pernas: pernas, fase: Math.random() * 6 };
+    return g;
+  }
+  function placa(txt, cor, fundo, larg) {
+    var tex = canvasTex(larg || 256, 64, function (x, w, h) { if (fundo) { x.fillStyle = fundo; x.fillRect(0, 0, w, h); } x.fillStyle = cor || "#fff"; x.font = "bold 34px system-ui,sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(txt, w / 2, h / 2 + 2); });
+    var sp = new T.Sprite(new T.SpriteMaterial({ map: tex, depthTest: true, transparent: true })); return sp;
+  }
+
+  // ---------------- itens das lojas ----------------
+  var ITENS = {
+    // shopping: games
+    ps5: { nome: "PlayStation 5", preco: 2500, ico: "🎮", loja: "games" },
+    gta6: { nome: "GTA 6 (jogo)", preco: 400, ico: "💿", loja: "games" },
+    sw2: { nome: "Nintendo Switch 2", preco: 2200, ico: "🕹️", loja: "games" },
+    swoled: { nome: "Nintendo Switch OLED", preco: 1600, ico: "🕹️", loja: "games" },
+    sw: { nome: "Nintendo Switch", preco: 1200, ico: "🕹️", loja: "games" },
+    cartucho: { nome: "Cartucho de jogo", preco: 80, ico: "📼", loja: "games" },
+    // shopping: mochilas
+    moch_verm: { nome: "Mochila Vermelha", preco: 120, ico: "🎒", loja: "mochilas", cor: "#c0392b", mochila: true },
+    moch_azul: { nome: "Mochila Azul", preco: 120, ico: "🎒", loja: "mochilas", cor: "#2e6fd6", mochila: true },
+    moch_preta: { nome: "Mochila Preta", preco: 150, ico: "🎒", loja: "mochilas", cor: "#1d1d1d", mochila: true },
+    moch_rosa: { nome: "Mochila Rosa", preco: 150, ico: "🎒", loja: "mochilas", cor: "#e84393", mochila: true },
+    moch_verde: { nome: "Mochila Verde", preco: 150, ico: "🎒", loja: "mochilas", cor: "#2ecc71", mochila: true },
+    moch_ouro: { nome: "Mochila Dourada", preco: 600, ico: "🎒", loja: "mochilas", cor: "#e5b52b", mochila: true },
+    // shopping: brinquedos
+    bola: { nome: "Bola de futebol", preco: 60, ico: "⚽", loja: "brinquedos", bola: true },
+    pipa: { nome: "Pipa", preco: 30, ico: "🪁", loja: "brinquedos" },
+    carrinho: { nome: "Carrinho de controle", preco: 150, ico: "🚙", loja: "brinquedos" },
+    boneco: { nome: "Boneco de ação", preco: 90, ico: "🧸", loja: "brinquedos" },
+    skate: { nome: "Skate", preco: 200, ico: "🛹", loja: "brinquedos" },
+    pelucia: { nome: "Pelúcia", preco: 70, ico: "🧸", loja: "brinquedos" },
+    // móveis
+    sofa: { nome: "Sofá", preco: 300, ico: "🛋️", loja: "moveis", movel: true },
+    cama: { nome: "Cama de casal", preco: 400, ico: "🛏️", loja: "moveis", movel: true },
+    tv: { nome: "TV", preco: 800, ico: "📺", loja: "moveis", movel: true },
+    geladeira: { nome: "Geladeira", preco: 500, ico: "🧊", loja: "moveis", movel: true },
+    mesa: { nome: "Mesa com cadeiras", preco: 150, ico: "🪑", loja: "moveis", movel: true },
+    tapete: { nome: "Tapete", preco: 60, ico: "🟥", loja: "moveis", movel: true },
+    abajur: { nome: "Abajur", preco: 40, ico: "💡", loja: "moveis", movel: true },
+    // comida (come na hora)
+    acaraje: { nome: "Acarajé", preco: 25, ico: "🥙", loja: "comida", fome: 45 },
+    coxinha: { nome: "Coxinha", preco: 10, ico: "🍗", loja: "comida", fome: 20 },
+    pao: { nome: "Pão francês", preco: 5, ico: "🥖", loja: "comida", fome: 10 },
+    pizza: { nome: "Pizza", preco: 40, ico: "🍕", loja: "comida", fome: 60 },
+    refri: { nome: "Refrigerante", preco: 8, ico: "🥤", loja: "comida", fome: 8 },
+    agua: { nome: "Água", preco: 3, ico: "💧", loja: "comida", fome: 5 },
+    banana: { nome: "Banana", preco: 4, ico: "🍌", loja: "comida", fome: 8 }
+  };
+  var CARROS = {
+    popular: { nome: "Carro popular", preco: 2500, cor: "#e74c3c", vmax: 22, ico: "🚗" },
+    picape: { nome: "Picape", preco: 5000, cor: "#7f8c8d", vmax: 24, ico: "🛻" },
+    sedan: { nome: "Sedã", preco: 6000, cor: "#2c3e50", vmax: 27, ico: "🚘" },
+    esportivo: { nome: "Esportivo", preco: 12000, cor: "#f1c40f", vmax: 40, ico: "🏎️" }
+  };
+  var LOJAS = {
+    shopping: { nome: "Shopping Salvador Norte", sub: ["games", "mochilas", "brinquedos", "comida"], ico: "🛍️" },
+    mercado: { nome: "Mercado do Centro", sub: ["comida"], ico: "🛒" },
+    mercado2: { nome: "Mercadinho do Bairro", sub: ["comida"], ico: "🛒" },
+    acaraje: { nome: "Acarajé da Orla", sub: ["comida"], ico: "🥙", so: ["acaraje", "refri", "agua"] },
+    moveis: { nome: "Loja de Móveis", sub: ["moveis"], ico: "🛋️" },
+    brinquedos: { nome: "Loja de Brinquedos", sub: ["brinquedos"], ico: "🧸" },
+    conc: { nome: "Concessionária", sub: ["carros"], ico: "🚗" }
+  };
+  var SUBNOME = { games: "🎮 Games", mochilas: "🎒 Mochilas", brinquedos: "🧸 Brinquedos", comida: "🍽️ Comida", moveis: "🛋️ Móveis", carros: "🚗 Carros" };
+
+  // ---------------- mapa (igual para todo mundo: gerado com semente fixa) ----------------
+  var N = 20, B = 70, R = 14, HALF = N * B / 2;
+  function bc(i) { return (i - N / 2 + .5) * B; }
+  var ESP = {};
+  function marca(i0, j0, w, h, tipo, extra) { var o = Object.assign({ tipo: tipo, i0: i0, j0: j0, w: w, h: h }, extra || {}); for (var i = i0; i < i0 + w; i++) for (var j = j0; j < j0 + h; j++) ESP[i + "," + j] = o; return o; }
+  var ESTADIOS = [
+    marca(6, 12, 3, 3, "estadio", { id: "fontenova", nome: "Arena Fonte Nova", casa: "Bahia", cor: "#1d4fd0", cor2: "#d61f26",
+      jogos: [["Bahia", "Botafogo"], ["Bahia", "Flamengo"], ["Bahia", "Vitória"], ["Bahia", "Palmeiras"], ["Bahia", "Corinthians"], ["Bahia", "São Paulo"], ["Bahia", "Fluminense"], ["Bahia", "Grêmio"], ["Bahia", "Cruzeiro"], ["Bahia", "Santos"]] }),
+    marca(14, 3, 3, 3, "estadio", { id: "barradao", nome: "Barradão", casa: "Vitória", cor: "#d61f26", cor2: "#111111",
+      jogos: [["Vitória", "Santos"], ["Vitória", "Bahia"], ["Vitória", "Cruzeiro"], ["Vitória", "Internacional"], ["Vitória", "Vasco"], ["Vitória", "Atlético-MG"], ["Vitória", "Botafogo"], ["Vitória", "Flamengo"]] })
+  ];
+  var LOJA_POS = [];
+  function loja(i, j, id) { var o = marca(i, j, 1, 1, "loja", { id: id }); LOJA_POS.push(o); return o; }
+  loja(10, 9, "shopping"); loja(11, 9, "mercado"); loja(10, 10, "moveis"); loja(11, 10, "conc"); loja(9, 10, "brinquedos"); loja(4, 5, "mercado2");
+  function tipoBloco(i, j) {
+    var e = ESP[i + "," + j]; if (e) return e.tipo;
+    if (i === 0) return "praia";
+    if (i >= 8 && i <= 13 && j >= 6 && j <= 12) return "centro";
+    if ((i * 7 + j * 3) % 11 === 0) return "praca";
+    return "bairro";
+  }
+  // ruas: segmentos de cada lado do quarteirão (não passa por dentro dos estádios)
+  function mesmoEsp(a, b) { var x = ESP[a], y = ESP[b]; return x && y && x === y; }
+  // colisão: caixas num grid
+  var CEL = 35, grade = {}, caixas = [];
+  function addCaixa(x0, x1, z0, z1, h) { var c = { x0: x0, x1: x1, z0: z0, z1: z1, h: h || 9 }; caixas.push(c); for (var gx = Math.floor(x0 / CEL); gx <= Math.floor(x1 / CEL); gx++) for (var gz = Math.floor(z0 / CEL); gz <= Math.floor(z1 / CEL); gz++) { var k = gx + "," + gz; (grade[k] || (grade[k] = [])).push(c); } return c; }
+  function colide(x, z, r) {
+    var gx = Math.floor(x / CEL), gz = Math.floor(z / CEL), out = { x: x, z: z, bateu: false };
+    for (var a = gx - 1; a <= gx + 1; a++) for (var b = gz - 1; b <= gz + 1; b++) {
+      var l = grade[a + "," + b]; if (!l) continue;
+      for (var i = 0; i < l.length; i++) { var c = l[i];
+        if (out.x + r > c.x0 && out.x - r < c.x1 && out.z + r > c.z0 && out.z - r < c.z1) {
+          var dx1 = out.x + r - c.x0, dx2 = c.x1 - (out.x - r), dz1 = out.z + r - c.z0, dz2 = c.z1 - (out.z - r), m = Math.min(dx1, dx2, dz1, dz2);
+          if (m === dx1) out.x -= dx1; else if (m === dx2) out.x += dx2; else if (m === dz1) out.z -= dz1; else out.z += dz2;
+          out.bateu = true;
+        } }
+    }
+    if (x > 3000) return out;
+    var lim = HALF + 2; if (out.x < -HALF - 60) { out.x = -HALF - 60; out.bateu = true; } if (out.x > lim) { out.x = lim; out.bateu = true; } if (out.z < -lim) { out.z = -lim; out.bateu = true; } if (out.z > lim) { out.z = lim; out.bateu = true; }
+    return out;
+  }
+  var CASAS = [], CASA_POR_ID = {}, PONTOS = [];
+  var renderer, scene, camera, mundoPronto = false, matsJanela = null;
+
+  function montarMundo() {
+    if (mundoPronto) return; mundoPronto = true;
+    var rnd = rngSeed(2026);
+    scene.background = new T.Color("#8fd0ff"); scene.fog = new T.Fog("#8fd0ff", 120, 420);
+    scene.add(new T.HemisphereLight("#ffffff", "#5d7a4a", .95));
+    var sol = new T.DirectionalLight("#fff6e0", .75); sol.position.set(-200, 300, 120); scene.add(sol);
+    // chão (calçada) + mar e areia da orla
+    var chao = new T.Mesh(new T.PlaneGeometry(N * B + 40, N * B + 40), lam("#a9adb3")); chao.rotation.x = -Math.PI / 2; scene.add(chao);
+    var mar = new T.Mesh(new T.PlaneGeometry(900, N * B + 900), new T.MeshLambertMaterial({ color: "#1f8fc7" })); mar.rotation.x = -Math.PI / 2; mar.position.set(-HALF - 20 - 450, -.3, 0); scene.add(mar);
+    var areia = new T.Mesh(new T.PlaneGeometry(60, N * B + 40), lam("#ecd9a0")); areia.rotation.x = -Math.PI / 2; areia.position.set(-HALF - 30 + 20, .01, 0); scene.add(areia);
+    // ruas
+    var segs = [];
+    for (var k = 0; k <= N; k++) for (var i = 0; i < N; i++) {
+      // rua horizontal (no eixo x) entre os quarteirões (i,k-1) e (i,k)
+      if (!mesmoEsp(i + "," + (k - 1), i + "," + k)) segs.push([bc(i), (k - N / 2) * B, B + R, R]);
+      if (!mesmoEsp((k - 1) + "," + i, k + "," + i)) segs.push([(k - N / 2) * B, bc(i), R, B + R]);
+    }
+    var ruaMesh = new T.InstancedMesh(new T.PlaneGeometry(1, 1), lam("#3b3e44"), segs.length), linhaMesh = new T.InstancedMesh(new T.PlaneGeometry(1, 1), lam("#f2c94c"), segs.length), mtx = new T.Matrix4(), q = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2);
+    segs.forEach(function (s, n) { mtx.compose(new T.Vector3(s[0], .03, s[1]), q, new T.Vector3(s[2], s[3], 1)); ruaMesh.setMatrixAt(n, mtx); var hz = s[2] > s[3]; mtx.compose(new T.Vector3(s[0], .05, s[1]), q, new T.Vector3(hz ? s[2] - R : .3, hz ? .3 : s[3] - R, 1)); linhaMesh.setMatrixAt(n, mtx); });
+    scene.add(ruaMesh); scene.add(linhaMesh);
+    window.__ncSegs = segs.length;
+    // lotes (grama, areia, praças)
+    var lotes = new T.InstancedMesh(new T.PlaneGeometry(1, 1), new T.MeshLambertMaterial({ color: "#ffffff" }), N * N), nl = 0, cor = new T.Color();
+    // prédios, casas e árvores (instanciados)
+    var predios = [], casas = [], arvores = [];
+    for (var bi = 0; bi < N; bi++) for (var bj = 0; bj < N; bj++) {
+      var tp = tipoBloco(bi, bj), cx = bc(bi), cz = bc(bj), L = B - R - 6;
+      if (tp === "estadio" || tp === "loja") { mtx.compose(new T.Vector3(cx, .04, cz), q, new T.Vector3(B - R, B - R, 1)); cor.set(tp === "estadio" ? "#7d8a6a" : "#8f949a"); lotes.setMatrixAt(nl, mtx); lotes.setColorAt(nl++, cor); continue; }
+      mtx.compose(new T.Vector3(cx, .04, cz), q, new T.Vector3(L, L, 1)); cor.set(tp === "praia" ? "#e6d39a" : tp === "centro" ? "#9aa0a6" : "#5f9e4a"); lotes.setMatrixAt(nl, mtx); lotes.setColorAt(nl++, cor);
+      if (tp === "centro") {
+        for (var a = -1; a <= 1; a += 2) for (var b = -1; b <= 1; b += 2) { var h = 18 + Math.floor(rnd() * 55), w = 20 + rnd() * 4; predios.push([cx + a * 13.5, cz + b * 13.5, w, h, w, ["#d6d0c4", "#a7b6c2", "#c9b79c", "#8fa3b0", "#e2e2e2", "#b08b6e"][Math.floor(rnd() * 6)]]); addCaixa(cx + a * 13.5 - w / 2, cx + a * 13.5 + w / 2, cz + b * 13.5 - w / 2, cz + b * 13.5 + w / 2, h); }
+      } else if (tp === "bairro") {
+        var qd = 0;
+        for (var a2 = -1; a2 <= 1; a2 += 2) for (var b2 = -1; b2 <= 1; b2 += 2) {
+          var hx = cx + a2 * 13, hz = cz + b2 * 12, id = "c" + bi + "_" + bj + "_" + (qd++);
+          var corC = ["#f5e6c8", "#f7c6a3", "#cfe8f3", "#e8f5c8", "#f3d1e6", "#fff3b0", "#d9d9d9"][Math.floor(rnd() * 7)], corT = ["#b5543c", "#8e3b2f", "#5a6b7d", "#6e4b3a"][Math.floor(rnd() * 4)];
+          var porta = { x: hx, z: hz + b2 * 5.6 }, fora = { x: hx, z: hz + b2 * 7.2 };
+          var preco = Math.round((1500 + rnd() * 4500 + (bi <= 2 ? 6000 : 0) + (Math.abs(bi - 10) < 4 && Math.abs(bj - 9) < 4 ? 2500 : 0)) / 100) * 100;
+          var c = { id: id, x: hx, z: hz, lado: b2, cor: corC, telhado: corT, porta: porta, fora: fora, preco: preco, bairro: bi <= 2 ? "Orla da Barra" : (bj < 6 ? "Liberdade" : bj > 14 ? "Itapuã" : "Rio Vermelho") };
+          casas.push(c); CASAS.push(c); CASA_POR_ID[id] = c; addCaixa(hx - 6, hx + 6, hz - 5, hz + 5, 5);
+          if (rnd() < .6) arvores.push([hx + a2 * 9.5, hz - b2 * 4]);
+        }
+      } else if (tp === "praca") {
+        for (var t = 0; t < 9; t++) arvores.push([cx + (rnd() - .5) * 44, cz + (rnd() - .5) * 44]);
+      } else if (tp === "praia") {
+        for (var t2 = 0; t2 < 5; t2++) arvores.push([cx + (rnd() - .5) * 40, cz + (rnd() - .5) * 44, 1]);
+      }
+    }
+    lotes.count = nl; lotes.instanceMatrix.needsUpdate = true; if (lotes.instanceColor) lotes.instanceColor.needsUpdate = true; scene.add(lotes);
+    // coqueiros da orla (areia)
+    for (var zz = -HALF; zz < HALF; zz += 22) arvores.push([-HALF - 20 + rnd() * 18, zz + rnd() * 8, 1]);
+    // prédios com janelas
+    var jan = canvasTex(64, 64, function (x) { x.fillStyle = "#ffffff"; x.fillRect(0, 0, 64, 64); x.fillStyle = "#5b7487"; for (var a = 0; a < 4; a++) for (var b = 0; b < 4; b++) x.fillRect(4 + a * 16, 4 + b * 16, 9, 10); });
+    jan.wrapS = jan.wrapT = T.RepeatWrapping; jan.repeat.set(3, 6);
+    var pm = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshLambertMaterial({ map: jan }), predios.length);
+    predios.forEach(function (p, n) { mtx.compose(new T.Vector3(p[0], p[3] / 2, p[1]), new T.Quaternion(), new T.Vector3(p[2], p[3], p[4])); pm.setMatrixAt(n, mtx); pm.setColorAt(n, cor.set(p[5])); });
+    scene.add(pm);
+    // casas
+    var cm = new T.InstancedMesh(new T.BoxGeometry(12, 5, 10), new T.MeshLambertMaterial({ color: "#ffffff" }), casas.length);
+    var tm = new T.InstancedMesh(new T.ConeGeometry(8.6, 3.2, 4), new T.MeshLambertMaterial({ color: "#ffffff" }), casas.length);
+    var dm = new T.InstancedMesh(new T.BoxGeometry(1.6, 2.6, .2), lam("#6b4423"), casas.length);
+    var wm = new T.InstancedMesh(new T.BoxGeometry(2.2, 1.4, .15), lam("#bfe3f5"), casas.length * 2);
+    var qr = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI / 4);
+    casas.forEach(function (c, n) {
+      mtx.compose(new T.Vector3(c.x, 2.5, c.z), new T.Quaternion(), new T.Vector3(1, 1, 1)); cm.setMatrixAt(n, mtx); cm.setColorAt(n, cor.set(c.cor));
+      mtx.compose(new T.Vector3(c.x, 6.6, c.z), qr, new T.Vector3(1, 1, .85)); tm.setMatrixAt(n, mtx); tm.setColorAt(n, cor.set(c.telhado));
+      mtx.compose(new T.Vector3(c.porta.x, 1.3, c.z + c.lado * 5.05), new T.Quaternion(), new T.Vector3(1, 1, 1)); dm.setMatrixAt(n, mtx);
+      [-3.6, 3.6].forEach(function (ox, w) { mtx.compose(new T.Vector3(c.x + ox, 2.8, c.z + c.lado * 5.05), new T.Quaternion(), new T.Vector3(1, 1, 1)); wm.setMatrixAt(n * 2 + w, mtx); });
+    });
+    scene.add(cm); scene.add(tm); scene.add(dm); scene.add(wm);
+    // árvores e coqueiros
+    var tr = new T.InstancedMesh(new T.CylinderGeometry(.35, .45, 4, 6), lam("#7a5232"), arvores.length), co = new T.InstancedMesh(new T.IcosahedronGeometry(2.6, 0), lam("#2f8f3a"), arvores.length);
+    arvores.forEach(function (a, n) { var s = a[2] ? 1.5 : 1; mtx.compose(new T.Vector3(a[0], 2 * s, a[1]), new T.Quaternion(), new T.Vector3(1, s, 1)); tr.setMatrixAt(n, mtx); mtx.compose(new T.Vector3(a[0], 4.6 * s, a[1]), new T.Quaternion(), a[2] ? new T.Vector3(1.4, .45, 1.4) : new T.Vector3(1, 1, 1)); co.setMatrixAt(n, mtx); });
+    scene.add(tr); scene.add(co);
+    // lojas
+    LOJA_POS.forEach(function (o) {
+      var cx = bc(o.i0), cz = bc(o.j0), L = LOJAS[o.id], grande = o.id === "shopping", w = grande ? 50 : 34, d = grande ? 46 : 26, h = grande ? 16 : 8;
+      var corP = { shopping: "#e9eef2", mercado: "#f4d35e", mercado2: "#f4a259", moveis: "#9c6644", conc: "#dfe6e9", brinquedos: "#ff7eb6" }[o.id] || "#ddd";
+      var m = new T.Mesh(box(w, h, d), lam(corP)); m.position.set(cx, h / 2, cz); scene.add(m);
+      var vidro = new T.Mesh(box(w - 6, h * .45, .3), new T.MeshLambertMaterial({ color: "#9fd3ee" })); vidro.position.set(cx, h * .3, cz - d / 2 - .1); scene.add(vidro);
+      var porta = new T.Mesh(box(4, 3.2, .4), lam("#2d3436")); porta.position.set(cx, 1.6, cz - d / 2 - .2); scene.add(porta);
+      var sp = placa(L.ico + " " + L.nome, "#ffffff", "rgba(20,20,30,.85)", 512); sp.position.set(cx, h + 3, cz - d / 2); sp.scale.set(grande ? 26 : 18, grande ? 3.3 : 2.3, 1); scene.add(sp);
+      addCaixa(cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2, h);
+      PONTOS.push({ tipo: "loja", id: o.id, nome: L.nome, ico: L.ico, x: cx, z: cz - d / 2 - 2.5, chegada: { x: cx, z: cz - d / 2 - 6 } });
+      if (o.id === "conc") { // carros na vitrine
+        Object.keys(CARROS).forEach(function (mk, n) { var cr = criarCarro(mk); cr.position.set(cx - 15 + n * 10, 0, cz - d / 2 - 9); cr.rotation.y = Math.PI / 2; scene.add(cr); addCaixa(cx - 15 + n * 10 - 1.2, cx - 15 + n * 10 + 1.2, cz - d / 2 - 11.2, cz - d / 2 - 6.8, 2); });
+      }
+    });
+    // quiosque do acarajé na orla
+    var qx = -HALF - 14, qz = bc(10);
+    var qk = new T.Mesh(box(5, 3, 4), lam("#ffffff")); qk.position.set(qx, 1.5, qz); scene.add(qk);
+    var tl = new T.Mesh(new T.ConeGeometry(4.2, 1.6, 4), lam("#e67e22")); tl.position.set(qx, 3.8, qz); tl.rotation.y = Math.PI / 4; scene.add(tl);
+    var sq = placa("🥙 Acarajé da Orla", "#fff", "rgba(150,60,0,.85)", 512); sq.position.set(qx, 5.4, qz); sq.scale.set(10, 1.3, 1); scene.add(sq);
+    addCaixa(qx - 2.5, qx + 2.5, qz - 2, qz + 2, 3);
+    PONTOS.push({ tipo: "loja", id: "acaraje", nome: "Acarajé da Orla", ico: "🥙", x: qx + 4, z: qz, chegada: { x: qx + 7, z: qz } });
+    // Farol da Barra (canto da orla)
+    var fx = -HALF - 24, fz = HALF - 30;
+    var base = new T.Mesh(box(14, 3, 14), lam("#e8e1d0")); base.position.set(fx, 1.5, fz); scene.add(base);
+    for (var f = 0; f < 6; f++) { var anel = new T.Mesh(new T.CylinderGeometry(2.2 - f * .12, 2.3 - f * .12, 3, 12), lam(f % 2 ? "#222222" : "#ffffff")); anel.position.set(fx, 4.5 + f * 3, fz); scene.add(anel); }
+    var luz = new T.Mesh(new T.CylinderGeometry(1.2, 1.4, 2.2, 10), new T.MeshBasicMaterial({ color: "#fff7a8" })); luz.position.set(fx, 22, fz); scene.add(luz);
+    addCaixa(fx - 7, fx + 7, fz - 7, fz + 7, 3);
+    PONTOS.push({ tipo: "lugar", id: "farol", nome: "Farol da Barra", ico: "🗼", x: fx + 12, z: fz, chegada: { x: fx + 12, z: fz } });
+    // estádios
+    ESTADIOS.forEach(montarEstadio);
+  }
+  function montarEstadio(E) {
+    var cx = bc(E.i0 + 1), cz = bc(E.j0 + 1); E.cx = cx; E.cz = cz;
+    var campo = canvasTex(256, 384, function (x, w, h) {
+      for (var i = 0; i < 12; i++) { x.fillStyle = i % 2 ? "#2f9e44" : "#37b24d"; x.fillRect(0, i * h / 12, w, h / 12); }
+      x.strokeStyle = "#ffffff"; x.lineWidth = 3; x.strokeRect(8, 8, w - 16, h - 16); x.beginPath(); x.moveTo(8, h / 2); x.lineTo(w - 8, h / 2); x.stroke();
+      x.beginPath(); x.arc(w / 2, h / 2, 30, 0, Math.PI * 2); x.stroke(); x.strokeRect(w / 2 - 60, 8, 120, 50); x.strokeRect(w / 2 - 60, h - 58, 120, 50);
+    });
+    var gr = new T.Mesh(new T.PlaneGeometry(68, 105), new T.MeshLambertMaterial({ map: campo })); gr.rotation.x = -Math.PI / 2; gr.position.set(cx, .06, cz); scene.add(gr);
+    var pista = new T.Mesh(new T.PlaneGeometry(92, 130), lam("#5c7c4a")); pista.rotation.x = -Math.PI / 2; pista.position.set(cx, .05, cz); scene.add(pista);
+    // gols
+    [-1, 1].forEach(function (s) { var z = cz + s * 52.5; [-3.66, 3.66].forEach(function (ox) { var p = new T.Mesh(box(.15, 2.44, .15), lam("#ffffff")); p.position.set(cx + ox, 1.22, z); scene.add(p); }); var tv = new T.Mesh(box(7.5, .15, .15), lam("#ffffff")); tv.position.set(cx, 2.44, z); scene.add(tv); var rede = new T.Mesh(box(7.3, 2.4, 2), new T.MeshBasicMaterial({ color: "#ffffff", wireframe: true, transparent: true, opacity: .35 })); rede.position.set(cx, 1.2, z + s * 1); scene.add(rede); });
+    // alambrado em volta do campo (não dá para invadir)
+    var fx = 40, fz = 58;
+    [[-fx, -fx + .3, -fz, fz], [fx - .3, fx, -fz, fz], [-fx, fx, -fz, -fz + .3], [-fx, fx, fz - .3, fz]].forEach(function (c) { addCaixa(cx + c[0], cx + c[1], cz + c[2], cz + c[3], 1.2); var m = new T.Mesh(box(c[1] - c[0] || .3, 1.2, c[3] - c[2] || .3), new T.MeshLambertMaterial({ color: "#dddddd", transparent: true, opacity: .55 })); m.position.set(cx + (c[0] + c[1]) / 2, .6, cz + (c[2] + c[3]) / 2); scene.add(m); });
+    // arquibancadas: 3 degraus; entrada (túnel) no lado sul
+    var c1 = lam(E.cor), c2 = lam(E.cor2), cinza = lam("#9aa0a6");
+    for (var t = 0; t < 3; t++) {
+      var d = 7, h = 3 + t * 3.2, ix = 47 + t * d, iz = 65 + t * d, mt = t === 1 ? c2 : c1;
+      [-1, 1].forEach(function (s) { var m = new T.Mesh(box(d, h, iz * 2 + d), mt); m.position.set(cx + s * (ix + d / 2), h / 2, cz); scene.add(m); addCaixa(cx + s * (ix + d / 2) - d / 2, cx + s * (ix + d / 2) + d / 2, cz - iz - d / 2, cz + iz + d / 2, h); });
+      var mn = new T.Mesh(box(ix * 2 + d * 2, h, d), mt); mn.position.set(cx, h / 2, cz + iz + d / 2); scene.add(mn); addCaixa(cx - ix - d, cx + ix + d, cz + iz, cz + iz + d, h);
+      [-1, 1].forEach(function (s) { var lw = ix + d - 6; var m = new T.Mesh(box(lw, h, d), mt); m.position.set(cx + s * (6 + lw / 2), h / 2, cz - iz - d / 2); scene.add(m); addCaixa(cx + s * (6 + lw / 2) - lw / 2, cx + s * (6 + lw / 2) + lw / 2, cz - iz - d, cz - iz, h); });
+    }
+    // cobertura
+    var tetoM = new T.MeshLambertMaterial({ color: "#f1f2f6", side: T.DoubleSide });
+    [-1, 1].forEach(function (s) { var m = new T.Mesh(box(22, .6, 170), tetoM); m.position.set(cx + s * 62, 15.5, cz); scene.add(m); var n = new T.Mesh(box(146, .6, 22), tetoM); n.position.set(cx, 15.5, cz + s * 79); scene.add(n); });
+    for (var p = 0; p < 8; p++) { var px = (p % 4 - 1.5) * 40, pz = p < 4 ? -86 : 86; var pil = new T.Mesh(box(1, 15.5, 1), cinza); pil.position.set(cx + px, 7.75, cz + pz); scene.add(pil); }
+    var nome = placa("🏟️ " + E.nome.toUpperCase(), "#ffffff", "rgba(10,20,40,.88)", 512); nome.position.set(cx, 20, cz - 88); nome.scale.set(30, 3.6, 1); scene.add(nome);
+    // placar
+    E.placarCv = document.createElement("canvas"); E.placarCv.width = 512; E.placarCv.height = 128; E.placarTex = new T.CanvasTexture(E.placarCv);
+    var pl = new T.Mesh(new T.PlaneGeometry(24, 6), new T.MeshBasicMaterial({ map: E.placarTex })); pl.position.set(cx, 11, cz + 76); pl.rotation.y = Math.PI; scene.add(pl);
+    var pl2 = new T.Mesh(new T.PlaneGeometry(24, 6), new T.MeshBasicMaterial({ map: E.placarTex })); pl2.position.set(cx, 24, cz - 88.4); pl2.rotation.y = Math.PI; scene.add(pl2);
+    E.entrada = { x: cx, z: cz - 65 - 21 - 3 };
+    PONTOS.push({ tipo: "estadio", id: E.id, nome: E.nome, ico: "🏟️", x: cx, z: E.entrada.z, chegada: { x: cx, z: E.entrada.z - 6 }, E: E });
+    E.jog = null;
+  }
+
+  // ---------------- jogos ao vivo nos estádios (todo mundo vê o mesmo: tempo do relógio) ----------------
+  var CICLO = 7 * 60 * 1000, AOVIVO = 5 * 60 * 1000;
+  function forcaT(t) { var f = { Flamengo: 86, Palmeiras: 85, Botafogo: 82, "São Paulo": 80, Fluminense: 80, Corinthians: 79, Cruzeiro: 80, "Atlético-MG": 79, Grêmio: 78, Internacional: 78, Bahia: 79, Santos: 76, Vasco: 76, Vitória: 74 }; return f[t] || 75; }
+  function partida(E, agora) {
+    agora = agora || Date.now();
+    var k = Math.floor(agora / CICLO), t0 = k * CICLO, dt = agora - t0, j = E.jogos[k % E.jogos.length], r = rngSeed(k * 13 + (E.id === "barradao" ? 7 : 3));
+    var gols = [], pois = function (l) { var L = Math.exp(-l), n = 0, p = 1; do { n++; p *= r(); } while (p > L && n < 9); return n - 1; };
+    var d = (forcaT(j[0]) + 4 - forcaT(j[1])) / 10, ga = pois(Math.max(.4, 1.35 + d * .35)), gb = pois(Math.max(.3, 1.1 - d * .35));
+    for (var a = 0; a < ga; a++) gols.push({ min: 1 + Math.floor(r() * 90), lado: 0 }); for (var b = 0; b < gb; b++) gols.push({ min: 1 + Math.floor(r() * 90), lado: 1 });
+    gols.sort(function (x, y) { return x.min - y.min; });
+    var vivo = dt < AOVIVO, min = vivo ? Math.min(90, 1 + Math.floor(dt / AOVIVO * 90)) : 90, pl = [0, 0];
+    gols.forEach(function (g) { if (g.min <= min) pl[g.lado]++; });
+    return { casa: j[0], fora: j[1], vivo: vivo, min: min, placar: pl, gols: gols, prox: t0 + CICLO, proxJogo: E.jogos[(k + 1) % E.jogos.length], ini: t0 };
+  }
+  function hora(ms) { var d = new Date(ms); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
+  function pintarPlacar(E, P) {
+    var x = E.placarCv.getContext("2d"); x.fillStyle = "#0b0f19"; x.fillRect(0, 0, 512, 128); x.fillStyle = "#ffd23f"; x.font = "bold 22px system-ui,sans-serif"; x.textAlign = "center";
+    x.fillText(P.vivo ? "AO VIVO • " + P.min + "'" : "ENCERRADO • próximo " + hora(P.prox), 256, 30);
+    x.fillStyle = "#ffffff"; x.font = "bold 40px system-ui,sans-serif"; x.fillText(P.casa + "  " + P.placar[0] + " x " + P.placar[1] + "  " + P.fora, 256, 88);
+    E.placarTex.needsUpdate = true;
+  }
+  function montarJogadores(E) {
+    if (E.jog) return; var P = partida(E), lista = [];
+    var pos = [[0, -48], [-20, -32], [-7, -34], [7, -34], [20, -32], [-14, -16], [0, -18], [14, -16], [-18, -3], [0, -5], [18, -3]];
+    [0, 1].forEach(function (lado) { var t = lado ? P.fora : P.casa, s = lado ? -1 : 1; pos.forEach(function (p, n) { var g = bonecoSimples(t, PELES[(n * 3 + lado) % PELES.length], n === 0 ? 1 : [0, 2, 3, 4, 6, 5, 8, 10, 7, 9, 11][n]); g.position.set(E.cx + p[0] * s, 0, E.cz + p[1] * s); scene.add(g); lista.push({ g: g, bx: p[0] * s, bz: p[1] * s, lado: lado, gk: n === 0 }); }); });
+    var bola = new T.Mesh(new T.SphereGeometry(.3, 10, 8), lam("#ffffff")); bola.position.set(E.cx, .3, E.cz); scene.add(bola);
+    E.jog = { lista: lista, bola: bola, bx: 0, bz: 0, alvo: { x: 0, z: 0 }, troca: 0, times: P.casa + "|" + P.fora, golVisto: 0 };
+  }
+  function tirarJogadores(E) { if (!E.jog) return; E.jog.lista.forEach(function (j) { scene.remove(j.g); }); scene.remove(E.jog.bola); E.jog = null; }
+  function atualizarEstadio(E, dt, perto) {
+    var P = partida(E);
+    E._t = (E._t || 0) - dt; if (E._t <= 0) { E._t = 1; pintarPlacar(E, P); }
+    if (!perto) { if (E.jog) tirarJogadores(E); return; }
+    if (E.jog && E.jog.times !== P.casa + "|" + P.fora) tirarJogadores(E);
+    if (!P.vivo) { if (E.jog) tirarJogadores(E); return; }
+    montarJogadores(E); var J = E.jog;
+    var gn = P.placar[0] + P.placar[1];
+    if (gn > J.golVisto) { J.golVisto = gn; var ult = P.gols.filter(function (g) { return g.min <= P.min; }).pop(); J.gol = 2.5; J.alvo = { x: (Math.random() - .5) * 5, z: ult && ult.lado ? -54 : 54 }; if (perto === 2) aviso("⚽ GOOOL no " + E.nome + "! " + P.casa + " " + P.placar[0] + " x " + P.placar[1] + " " + P.fora, 2600); }
+    if (J.gol > 0) { J.gol -= dt; if (J.gol <= 0) J.alvo = { x: 0, z: 0 }; }
+    else { J.troca -= dt; if (J.troca <= 0) { J.troca = 1.2 + Math.random() * 2; J.alvo = { x: (Math.random() - .5) * 56, z: (Math.random() - .5) * 90 }; } }
+    var vb = J.gol > 0 ? 22 : 9; var dx = J.alvo.x - J.bx, dz = J.alvo.z - J.bz, dd = Math.hypot(dx, dz); if (dd > .3) { J.bx += dx / dd * Math.min(dd, vb * dt); J.bz += dz / dd * Math.min(dd, vb * dt); }
+    J.bola.position.set(E.cx + J.bx, .3, E.cz + J.bz);
+    J.lista.forEach(function (j) {
+      var s = j.lado ? -1 : 1, tx, tz;
+      if (j.gk) { tx = Math.max(-3, Math.min(3, J.bx * .1)); tz = j.bz; }
+      else { tx = j.bx * .8 + J.bx * .35; tz = j.bz * .7 + J.bz * .45 + s * 4; var db = Math.hypot(J.bx - j.g.position.x + E.cx, J.bz - j.g.position.z + E.cz); if (db < 9) { tx = J.bx; tz = J.bz; } }
+      var gx = E.cx + tx - j.g.position.x, gz = E.cz + tz - j.g.position.z, d = Math.hypot(gx, gz), v = Math.min(d, 6.5 * dt);
+      if (d > .2) { j.g.position.x += gx / d * v; j.g.position.z += gz / d * v; j.g.rotation.y = Math.atan2(gx, gz); }
+      else j.g.rotation.y = Math.atan2(J.bx + E.cx - j.g.position.x, J.bz + E.cz - j.g.position.z);
+      var u = j.g.userData; u.fase += dt * (d > .2 ? 12 : 2); u.pernas.scale.y = 1 + Math.sin(u.fase) * (d > .2 ? .08 : 0);
+    });
+  }
+
+  // ---------------- carros ----------------
+  function criarCarro(modelo, corOver) {
+    var c = CARROS[modelo] || CARROS.popular, g = new T.Group(), corp = lam(corOver || c.cor), vid = lam("#9fd3ee"), pneu = lam("#151515");
+    var comp = modelo === "esportivo" ? 4.4 : modelo === "picape" ? 5 : 4.2, alt = modelo === "esportivo" ? .55 : .7;
+    var base = new T.Mesh(box(1.9, alt, comp), corp); base.position.y = .45 + alt / 2; g.add(base);
+    var cab = new T.Mesh(box(1.7, modelo === "esportivo" ? .5 : .75, modelo === "picape" ? 1.8 : 2.2), vid); cab.position.set(0, .45 + alt + (modelo === "esportivo" ? .25 : .37), modelo === "picape" ? .6 : -.1); g.add(cab);
+    var teto = new T.Mesh(box(1.72, .08, modelo === "picape" ? 1.8 : 2.2), corp); teto.position.set(0, cab.position.y + (modelo === "esportivo" ? .27 : .4), cab.position.z); g.add(teto);
+    var rodaG = GEO.roda || (GEO.roda = new T.CylinderGeometry(.42, .42, .3, 12));
+    [[-.95, comp / 2 - .8], [.95, comp / 2 - .8], [-.95, -comp / 2 + .8], [.95, -comp / 2 + .8]].forEach(function (p) { var r = new T.Mesh(rodaG, pneu); r.rotation.z = Math.PI / 2; r.position.set(p[0], .42, p[1]); g.add(r); });
+    var farol = lam("#fff7c2"); [-.6, .6].forEach(function (x) { var f = new T.Mesh(box(.35, .18, .05), farol); f.position.set(x, .45 + alt * .7, comp / 2 + .01); g.add(f); });
+    return g;
+  }
+
+  // ---------------- pedestres e trânsito ----------------
+  var NPC = [], TRANSITO = [];
+  function criarNPCs() {
+    var rnd = rngSeed(77), tl = times();
+    for (var n = 0; n < 28; n++) {
+      var t = tl[Math.floor(rnd() * tl.length)], g = bonecoSimples(t, PELES[Math.floor(rnd() * PELES.length)]);
+      var o = { g: g, eixo: rnd() < .5 ? "x" : "z", k: 1 + Math.floor(rnd() * (N - 1)), s: (rnd() - .5) * HALF * 1.6, dir: rnd() < .5 ? 1 : -1, lado: rnd() < .5 ? 1 : -1, v: 1.2 + rnd() * .8 };
+      scene.add(g); NPC.push(o);
+    }
+    var cores = ["#e74c3c", "#3498db", "#2ecc71", "#ecf0f1", "#34495e", "#9b59b6", "#e67e22", "#16a085"];
+    for (var c = 0; c < 14; c++) {
+      var m = Object.keys(CARROS)[c % 3], g2 = criarCarro(m, cores[c % cores.length]);
+      var o2 = { g: g2, eixo: c % 2 ? "x" : "z", k: 1 + Math.floor(rnd() * (N - 1)), s: (rnd() - .5) * HALF * 1.6, dir: rnd() < .5 ? 1 : -1, v: 9 + rnd() * 5 };
+      scene.add(g2); TRANSITO.push(o2);
+    }
+  }
+  function linhaLivre(eixo, k, s) { // existe rua neste trecho?
+    var i = Math.floor((s + HALF) / B); if (i < 0 || i >= N) return false;
+    if (eixo === "x") return !mesmoEsp(i + "," + (k - 1), i + "," + k); return !mesmoEsp((k - 1) + "," + i, k + "," + i);
+  }
+  function andarLinha(o, dt, off) {
+    var ant = o.s; o.s += o.dir * o.v * dt;
+    if (o.s > HALF - 4 || o.s < -HALF + 4 || !linhaLivre(o.eixo, o.k, o.s + o.dir * 6)) { o.s = ant; o.dir *= -1; }
+    // cruzamento: às vezes vira
+    var rel = (o.s + HALF) / B, perto = Math.abs(rel - Math.round(rel)) * B;
+    if (perto < .4 && !o.virou && Math.random() < .35) { var nk = Math.round(rel), ns = (o.k - N / 2) * B; if (nk > 0 && nk < N) { o.eixo = o.eixo === "x" ? "z" : "x"; o.k = nk; o.s = ns; o.dir = Math.random() < .5 ? 1 : -1; } o.virou = true; }
+    if (perto > 2) o.virou = false;
+    var linha = (o.k - N / 2) * B, lat = off * (o.lado || o.dir);
+    if (o.eixo === "x") { o.g.position.set(o.s, 0, linha + lat); o.g.rotation.y = o.dir > 0 ? Math.PI / 2 : -Math.PI / 2; }
+    else { o.g.position.set(linha + lat, 0, o.s); o.g.rotation.y = o.dir > 0 ? 0 : Math.PI; }
+  }
+
+  // ---------------- estado do jogo ----------------
+  var ov = null, eu = null, P = { x: 0, z: 0, y: 0, vy: 0, a: 0, vel: 0 }, camYaw = 0, camPitch = .32, raf = 0, ult = 0, ativo = false;
+  var carro = null, meusCarros = [], tecla = {}, joy = { x: 0, y: 0 }, correr = false, interior = false, arquibancada = null, bolaB = null, pertoDe = null;
+  var IX = 4000, IZ = 4000, interiorMontado = false, movObjs = {};
+
+  function css() {
+    if ($("#nc-css")) return;
+    var s = document.createElement("style"); s.id = "nc-css";
+    s.textContent = [
+      "#nc{position:fixed;inset:0;z-index:100000;background:#000;color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;overflow:hidden}",
+      "#nc canvas.nc-cv{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}",
+      "#nc .nc-top{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;pointer-events:none}",
+      "#nc .nc-top>*{pointer-events:auto}",
+      "#nc .nc-pill{background:#000a;border:1px solid #fff3;border-radius:999px;padding:5px 10px;font-weight:800;font-size:13px}",
+      "#nc button{font-family:inherit}",
+      "#nc .nc-bts{position:absolute;left:8px;top:44px;display:flex;gap:5px}",
+      "#nc .nc-b{background:#000b;color:#fff;border:1px solid #fff4;border-radius:10px;padding:3px 0;font-weight:700;font-size:9.5px;width:46px;margin:0;cursor:pointer;line-height:1.1}",
+      "#nc .nc-b span{display:block;font-size:17px}",
+      "#nc .nc-fome{width:70px;height:8px;background:#fff3;border-radius:6px;overflow:hidden;display:inline-block;vertical-align:middle;margin-left:4px}",
+      "#nc .nc-fome i{display:block;height:100%;background:#2ecc71}",
+      "#nc-joy{position:absolute;left:18px;bottom:22px;width:130px;height:130px;border-radius:50%;background:#ffffff1c;border:2px solid #fff5;touch-action:none}",
+      "#nc-joyb{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px;border-radius:50%;background:#fff7;border:2px solid #fffb}",
+      "#nc .nc-acoes{position:absolute;right:14px;bottom:22px;display:flex;flex-direction:column;gap:10px;align-items:flex-end}",
+      "#nc .nc-rd{width:68px;height:68px;border-radius:50%;background:#000a;border:2px solid #fff6;color:#fff;font-weight:900;font-size:12px;margin:0;padding:0;line-height:1.1}",
+      "#nc .nc-rd span{display:block;font-size:22px}",
+      "#nc .nc-rd.on{background:#2ecc71aa}",
+      "#nc-acao{position:absolute;left:50%;bottom:170px;transform:translateX(-50%);background:#ffd23f;color:#111;border:0;border-radius:14px;padding:12px 18px;font-weight:900;font-size:15px;box-shadow:0 4px 18px #0008;display:none;width:auto;max-width:86vw}",
+      "#nc-aviso{position:absolute;left:50%;top:22%;transform:translateX(-50%);background:#000c;border:1px solid #ffd23f;color:#fff;padding:10px 14px;border-radius:12px;font-weight:800;text-align:center;display:none;max-width:88vw;font-size:14px}",
+      "#nc-mini{position:absolute;right:8px;top:96px;width:120px;height:120px;border-radius:10px;border:2px solid #fff5;background:#0008}",
+      "#nc-vivo{position:absolute;left:8px;top:96px;background:#000a;border-radius:10px;padding:5px 8px;font-size:12px;font-weight:700;max-width:56vw;display:none}",
+      "#nc-pn{position:absolute;inset:0;background:#000b;display:none;align-items:center;justify-content:center;padding:12px;z-index:5}",
+      "#nc-pn .nc-cx{background:#11161f;border:1px solid #30363d;border-radius:16px;max-width:520px;width:100%;max-height:88vh;overflow:auto;padding:14px}",
+      "#nc-pn h2{margin:0 0 8px;font-size:19px;color:#ffd23f}",
+      "#nc .nc-it{display:flex;align-items:center;gap:10px;padding:8px;border:1px solid #30363d;border-radius:10px;margin:6px 0;background:#161b22}",
+      "#nc .nc-it .ic{font-size:26px;width:34px;text-align:center}",
+      "#nc .nc-it .nm{flex:1;font-weight:700;font-size:14px}",
+      "#nc .nc-it button{width:auto;margin:0;padding:6px 10px;border-radius:9px;border:0;background:#238636;color:#fff;font-weight:800;font-size:13px}",
+      "#nc .nc-it button[disabled]{background:#444;color:#aaa}",
+      "#nc .nc-abas{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}",
+      "#nc .nc-abas button{width:auto;margin:0;padding:6px 10px;border-radius:9px;border:1px solid #30363d;background:#21262d;color:#ddd;font-weight:700;font-size:13px}",
+      "#nc .nc-abas button.on{background:#1f6feb;color:#fff;border-color:#1f6feb}",
+      "#nc .nc-fechar{width:100%;margin-top:10px;padding:10px;border-radius:10px;border:0;background:#30363d;color:#fff;font-weight:800}",
+      "#nc-criar{position:absolute;inset:0;z-index:6;display:none;flex-direction:column;background:linear-gradient(180deg,#0b1a2e,#04070c)}",
+      "#nc-criar .nc-prev{flex:1;min-height:180px;position:relative}",
+      "#nc-criar .nc-op{background:#0d1117ee;border-top:1px solid #30363d;padding:10px 12px;max-height:56vh;overflow:auto}",
+      "#nc-criar .nc-sw{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px}",
+      "#nc-criar .nc-sw button{width:38px;height:38px;border-radius:50%;margin:0;padding:0;border:3px solid #0000}",
+      "#nc-criar .nc-sw button.on{border-color:#ffd23f}",
+      "#nc-criar .nc-st button{width:auto;height:auto;border-radius:9px;padding:6px 10px;background:#21262d;color:#fff;border:2px solid #30363d;font-weight:700}",
+      "#nc-criar .nc-st button.on{border-color:#ffd23f;background:#1f6feb}",
+      "#nc-criar select{width:100%;padding:9px;border-radius:9px;background:#161b22;color:#fff;border:1px solid #30363d;font-size:16px;margin:4px 0 10px}",
+      "#nc-criar .nc-ok{width:100%;padding:13px;border-radius:12px;border:0;background:#ffd23f;color:#111;font-weight:900;font-size:16px;margin:4px 0 0}",
+      "#nc .nc-lbl{font-weight:800;font-size:13px;opacity:.9}"
+    ].join("\n");
+    document.head.appendChild(s);
+  }
+  function anexar() {
+    if (ov) return; css();
+    ov = document.createElement("div"); ov.id = "nc";
+    ov.innerHTML = '<div class="nc-top"><span class="nc-pill">💰 <b id="nc-moedas">0</b></span><span class="nc-pill">🍗<span class="nc-fome"><i id="nc-fome"></i></span></span><span class="nc-pill" id="nc-on">🌐 1 online</span>' +
+      '</div><div class="nc-bts"><button class="nc-b" data-nc="inv"><span>🎒</span>Itens</button><button class="nc-b" data-nc="mapa"><span>🗺️</span>Mapa</button><button class="nc-b" data-nc="jogos"><span>📅</span>Jogos</button><button class="nc-b" data-nc="carros"><span>🚗</span>Garagem</button><button class="nc-b" data-nc="visual"><span>👕</span>Visual</button><button class="nc-b" data-nc="sair" style="background:#8e1d1dcc"><span>✕</span>Sair</button></div>' +
+      '<canvas id="nc-mini" width="240" height="240"></canvas><div id="nc-vivo"></div>' +
+      '<div id="nc-joy"><div id="nc-joyb"></div></div><div class="nc-acoes"><button class="nc-rd" id="nc-pular"><span>⤴</span>PULAR</button><button class="nc-rd" id="nc-correr"><span>🏃</span>CORRER</button></div>' +
+      '<button id="nc-acao"></button><div id="nc-aviso"></div><div id="nc-pn"><div class="nc-cx" id="nc-cx"></div></div>' +
+      '<div id="nc-criar"><div class="nc-prev" id="nc-prev"></div><div class="nc-op" id="nc-op"></div></div>';
+    document.body.appendChild(ov);
+    renderer = new T.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1)); renderer.domElement.className = "nc-cv";
+    ov.insertBefore(renderer.domElement, ov.firstChild);
+    scene = new T.Scene(); camera = new T.PerspectiveCamera(60, 1, .1, 600);
+    window.addEventListener("resize", ajustar);
+    controles();
+    ov.addEventListener("click", function (ev) { var b = ev.target.closest("[data-nc]"); if (!b) return; ev.preventDefault(); botaoTopo(b.getAttribute("data-nc")); });
+  }
+  function ajustar() { if (!renderer || !ov) return; var w = ov.clientWidth || innerWidth, h = ov.clientHeight || innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  var avT = 0;
+  function aviso(t, ms) { var a = $("#nc-aviso"); if (!a) return; a.innerHTML = t; a.style.display = "block"; clearTimeout(avT); avT = setTimeout(function () { a.style.display = "none"; }, ms || 1800); }
+
+  // ---------------- controles ----------------
+  function controles() {
+    window.addEventListener("keydown", function (e) { if (!ativo) return; tecla[e.key.toLowerCase()] = true; if (e.key === " ") { e.preventDefault(); pular(); } if (e.key.toLowerCase() === "e") acao(); });
+    window.addEventListener("keyup", function (e) { tecla[e.key.toLowerCase()] = false; });
+    var cv = renderer.domElement, arr = null;
+    cv.addEventListener("pointerdown", function (e) { arr = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { cv.setPointerCapture(e.pointerId); } catch (_) {} });
+    cv.addEventListener("pointermove", function (e) { if (!arr || arr.id !== e.pointerId) return; camYaw -= (e.clientX - arr.x) * .006; camPitch = Math.max(.05, Math.min(1.1, camPitch + (e.clientY - arr.y) * .004)); arr.x = e.clientX; arr.y = e.clientY; });
+    var fim = function (e) { if (arr && arr.id === e.pointerId) arr = null; }; cv.addEventListener("pointerup", fim); cv.addEventListener("pointercancel", fim);
+    var jz = $("#nc-joy"), jb = $("#nc-joyb"), id = null, c0 = null;
+    var mover = function (e) { if (e.pointerId !== id) return; var dx = e.clientX - c0.x, dy = e.clientY - c0.y, d = Math.hypot(dx, dy), m = 50; if (d > m) { dx = dx / d * m; dy = dy / d * m; } jb.style.transform = "translate(" + dx + "px," + dy + "px)"; joy.x = dx / m; joy.y = dy / m; };
+    jz.addEventListener("pointerdown", function (e) { e.preventDefault(); id = e.pointerId; try { jz.setPointerCapture(id); } catch (_) {} var r = jz.getBoundingClientRect(); c0 = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; mover(e); });
+    jz.addEventListener("pointermove", mover);
+    var solta = function (e) { if (e.pointerId !== id) return; id = null; joy.x = joy.y = 0; jb.style.transform = ""; }; jz.addEventListener("pointerup", solta); jz.addEventListener("pointercancel", solta);
+    $("#nc-pular").addEventListener("pointerdown", function (e) { e.preventDefault(); pular(); });
+    $("#nc-correr").addEventListener("pointerdown", function (e) { e.preventDefault(); correr = !correr; this.classList.toggle("on", correr); });
+    $("#nc-acao").addEventListener("click", function (e) { e.preventDefault(); acao(); });
+  }
+  function pular() { if (carro || arquibancada) return; if (P.y <= .01) P.vy = 6.2; }
+
+  // ---------------- criação do personagem ----------------
+  var prevR = null, prevS = null, prevC = null, prevB = null, lookTmp = null;
+  function telaCriar(primeira) {
+    lookTmp = Object.assign(lookPadrao(), S.look || {});
+    var cr = $("#nc-criar"); cr.style.display = "flex";
+    if (!prevR) { prevR = new T.WebGLRenderer({ antialias: true, alpha: true }); prevR.setPixelRatio(Math.min(2, devicePixelRatio || 1)); prevR.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%"; $("#nc-prev").appendChild(prevR.domElement); prevS = new T.Scene(); prevS.add(new T.HemisphereLight("#fff", "#445", 1.1)); var dl = new T.DirectionalLight("#fff", .6); dl.position.set(2, 3, 4); prevS.add(dl); prevC = new T.PerspectiveCamera(35, 1, .1, 50); prevC.position.set(0, 1.35, 4.6); prevC.lookAt(0, 1.05, 0); }
+    var tl = times().slice().sort(function (a, b) { return a.localeCompare(b); });
+    var sw = function (lista, chave) { return '<div class="nc-sw">' + lista.map(function (c) { return '<button type="button" data-k="' + chave + '" data-v="' + c + '" style="background:' + c + '" class="' + (lookTmp[chave] === c ? "on" : "") + '"></button>'; }).join("") + "</div>"; };
+    $("#nc-op").innerHTML = '<div style="font-weight:900;font-size:20px;color:#ffd23f;margin-bottom:6px">' + (primeira ? "Crie seu personagem" : "Mudar visual") + '</div>' +
+      '<div class="nc-lbl">🎨 Cor da pele</div>' + sw(PELES, "p") + '<div class="nc-lbl">💇 Cor do cabelo</div>' + sw(CAB_CORES, "cc") +
+      '<div class="nc-lbl">✂️ Estilo do cabelo</div><div class="nc-sw nc-st">' + CAB_ESTILOS.map(function (e) { return '<button type="button" data-k="ce" data-v="' + e[0] + '" class="' + (lookTmp.ce === e[0] ? "on" : "") + '">' + e[1] + "</button>"; }).join("") + "</div>" +
+      '<div class="nc-lbl">👕 Camisa do time</div><select id="nc-time">' + tl.map(function (t) { return '<option' + (t === lookTmp.t ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select>" +
+      '<button type="button" class="nc-ok" id="nc-ok">' + (primeira ? "▶ Entrar na cidade" : "✅ Salvar visual") + "</button>";
+    var op = $("#nc-op");
+    op.onclick = function (ev) { var b = ev.target.closest("[data-k]"); if (b) { lookTmp[b.getAttribute("data-k")] = b.getAttribute("data-v"); op.querySelectorAll('[data-k="' + b.getAttribute("data-k") + '"]').forEach(function (x) { x.classList.toggle("on", x === b); }); prevAtualizar(); } };
+    $("#nc-time").onchange = function () { lookTmp.t = this.value; prevAtualizar(); };
+    $("#nc-ok").onclick = function () { S.look = lookTmp; gravarS(); cr.style.display = "none"; if (eu) { scene.remove(eu); } eu = criarBoneco(S.look); vestirMochila(eu, S.mochila); scene.add(eu); if (primeira) comecarMundo(); };
+    prevAtualizar(); prevLoop();
+  }
+  function prevAtualizar() { if (prevB) prevS.remove(prevB); prevB = criarBoneco(lookTmp); vestirMochila(prevB, S.mochila); prevS.add(prevB); }
+  function prevLoop() {
+    if ($("#nc-criar").style.display === "none" || !ativo) return;
+    var el = $("#nc-prev"), w = el.clientWidth, h = el.clientHeight; if (w && h) { prevR.setSize(w, h, false); prevC.aspect = w / h; prevC.updateProjectionMatrix(); }
+    if (prevB) prevB.rotation.y += .015; prevR.render(prevS, prevC); requestAnimationFrame(prevLoop);
+  }
+
+  // ---------------- entrar / sair ----------------
+  function abrir() {
+    anexar(); ov.style.display = "block"; ativo = true; ajustar();
+    try { montarMundo(); } catch (e) { console.error("NWS CITY mundo", e); }
+    if (!NPC.length) criarNPCs();
+    meusCarrosMontar();
+    if (!S.look) telaCriar(true);
+    else { if (!eu) { eu = criarBoneco(S.look); vestirMochila(eu, S.mochila); scene.add(eu); } comecarMundo(); }
+  }
+  function comecarMundo() {
+    var sp = spawn(); P.x = sp.x; P.z = sp.z; P.y = 0; P.a = sp.a != null ? sp.a : Math.PI; camYaw = sp.yaw || 0;
+    if (!raf) { ult = performance.now(); raf = requestAnimationFrame(loop); }
+    onlineIniciar();
+    aviso("🏙️ Bem-vindo à <b>NWS CITY</b>, Salvador!<br><small>Ande com o joystick, arraste a tela para girar a câmera.</small>", 3200);
+  }
+  function spawn() { var c = S.casa && CASA_POR_ID[S.casa]; if (c) return { x: c.fora.x, z: c.fora.z + c.lado * 1.5, a: c.lado > 0 ? 0 : Math.PI, yaw: c.lado > 0 ? Math.PI : 0 }; var sh = PONTOS.find(function (p) { return p.id === "shopping"; }); return sh ? sh.chegada : { x: 0, z: 0 }; }
+  function sair() {
+    ativo = false; if (raf) cancelAnimationFrame(raf); raf = 0; onlineSair(); S.pos = { x: P.x, z: P.z }; gravarS();
+    if (carro) sairCarro(); if (interior) sairCasa(); arquibancada = null;
+    ov.style.display = "none"; fecharPainel();
+    try { if (typeof mostrar === "function") mostrar("menu"); } catch (e) {}
+  }
+  window.abrirNWSCity = abrir;
+
+  // ---------------- casa (interior) ----------------
+  function montarInterior() {
+    if (interiorMontado) return; interiorMontado = true;
+    var g = new T.Group(); g.position.set(IX, 0, IZ); scene.add(g);
+    var piso = new T.Mesh(new T.PlaneGeometry(16, 12), lam("#c8a27a")); piso.rotation.x = -Math.PI / 2; piso.position.y = .02; g.add(piso);
+    var pm = new T.MeshLambertMaterial({ color: "#f3efe6", side: T.DoubleSide });
+    [[0, -6, 16, .2], [0, 6, 16, .2], [-8, 0, .2, 12], [8, 0, .2, 12]].forEach(function (w) { var m = new T.Mesh(box(w[2], 4, w[3]), pm); m.position.set(w[0], 2, w[1]); g.add(m); addCaixa(IX + w[0] - w[2] / 2 - .1, IX + w[0] + w[2] / 2 + .1, IZ + w[1] - w[3] / 2 - .1, IZ + w[1] + w[3] / 2 + .1, 4); });
+    var teto = new T.Mesh(new T.PlaneGeometry(16, 12), pm); teto.rotation.x = Math.PI / 2; teto.position.y = 4; g.add(teto);
+    var luz = new T.PointLight("#fff2d6", .8, 30); luz.position.set(0, 3.6, 0); g.add(luz);
+    var porta = new T.Mesh(box(1.6, 2.6, .25), lam("#6b4423")); porta.position.set(0, 1.3, 5.9); g.add(porta);
+    var obj = function (id, mk) { var o = mk(); o.visible = false; g.add(o); movObjs[id] = o; };
+    var grupo = function () { return new T.Group(); };
+    obj("cama", function () { var o = grupo(); var b = new T.Mesh(box(2.2, .5, 3), lam("#8e5b3a")); b.position.y = .35; o.add(b); var c = new T.Mesh(box(2.1, .25, 2.6), lam("#e9f1ff")); c.position.set(0, .72, .15); o.add(c); var tr = new T.Mesh(box(.8, .2, .5), lam("#ffffff")); tr.position.set(-.5, .9, -1.1); o.add(tr); var tr2 = tr.clone(); tr2.position.x = .5; o.add(tr2); o.position.set(-5.8, 0, -3.8); return o; });
+    obj("sofa", function () { var o = grupo(); var a = new T.Mesh(box(3, .5, 1.1), lam("#2d6a4f")); a.position.y = .45; o.add(a); var c = new T.Mesh(box(3, .9, .3), lam("#2d6a4f")); c.position.set(0, .9, -.45); o.add(c); o.position.set(1.5, 0, 2.8); o.rotation.y = Math.PI; return o; });
+    obj("tv", function () { var o = grupo(); var r = new T.Mesh(box(2.6, .6, .6), lam("#3d3d3d")); r.position.y = .3; o.add(r); var t = new T.Mesh(box(2.4, 1.35, .1), lam("#111111")); t.position.y = 1.35; o.add(t); var tela = new T.Mesh(new T.PlaneGeometry(2.25, 1.2), new T.MeshBasicMaterial({ color: "#2e86de" })); tela.position.set(0, 1.35, .06); o.add(tela); o.position.set(1.5, 0, -5.4); return o; });
+    obj("geladeira", function () { var o = grupo(); var b = new T.Mesh(box(.9, 2, .8), lam("#ecf0f1")); b.position.y = 1; o.add(b); o.position.set(7.2, 0, -5.2); return o; });
+    obj("mesa", function () { var o = grupo(); var t = new T.Mesh(box(1.8, .1, 1.1), lam("#a0522d")); t.position.y = .8; o.add(t); [[-.8, -.45], [.8, -.45], [-.8, .45], [.8, .45]].forEach(function (p) { var l = new T.Mesh(box(.08, .8, .08), lam("#6b3a1f")); l.position.set(p[0], .4, p[1]); o.add(l); }); [-1.2, 1.2].forEach(function (x) { var c = new T.Mesh(box(.5, .5, .5), lam("#8b5a2b")); c.position.set(x, .25, 0); o.add(c); }); o.position.set(5, 0, 1.5); return o; });
+    obj("tapete", function () { var o = new T.Mesh(new T.PlaneGeometry(4, 2.6), lam("#c0392b")); o.rotation.x = -Math.PI / 2; o.position.set(1.5, .03, -1.5); return o; });
+    obj("abajur", function () { var o = grupo(); var p = new T.Mesh(box(.08, 1.4, .08), lam("#555")); p.position.y = .7; o.add(p); var c = new T.Mesh(new T.ConeGeometry(.35, .4, 10, 1, true), new T.MeshBasicMaterial({ color: "#ffe9a8", side: T.DoubleSide })); c.position.y = 1.5; o.add(c); o.position.set(-3.6, 0, -5.2); return o; });
+    obj("ps5", function () { var o = new T.Mesh(box(.2, .45, .4), lam("#f5f6fa")); o.position.set(.2, .82, -5.3); return o; });
+    obj("sw2", function () { var o = new T.Mesh(box(.5, .2, .1), lam("#222")); o.position.set(2.6, .7, -5.3); return o; });
+    obj("swoled", function () { var o = new T.Mesh(box(.45, .18, .1), lam("#fafafa")); o.position.set(2.0, .7, -5.3); return o; });
+    obj("sw", function () { var o = new T.Mesh(box(.45, .18, .1), lam("#e84118")); o.position.set(.9, .7, -5.3); return o; });
+    obj("bola", function () { var o = new T.Mesh(new T.SphereGeometry(.22, 10, 8), lam("#ffffff")); o.position.set(-2, .22, 3); return o; });
+    obj("skate", function () { var o = new T.Mesh(box(.25, .08, .9), lam("#e67e22")); o.position.set(-6.5, .1, 3.5); return o; });
+    obj("pelucia", function () { var o = new T.Mesh(new T.SphereGeometry(.3, 8, 6), lam("#c9a27e")); o.position.set(-5.2, .95, -4.9); return o; });
+  }
+  function atualizarInterior() { Object.keys(movObjs).forEach(function (k) { var it = ITENS[k]; var tem = it && it.movel ? S.moveis.indexOf(k) >= 0 : (S.itens[k] || 0) > 0; movObjs[k].visible = tem; }); }
+  function entrarCasa(c) { montarInterior(); atualizarInterior(); interior = c.id; P.x = IX; P.z = IZ + 2.2; P.a = Math.PI; camYaw = 0; aviso("🏠 Sua casa em " + c.bairro + (S.moveis.length ? "" : "<br><small>Compre móveis na 🛋️ Loja de Móveis!</small>"), 2200); }
+  function sairCasa() { var c = CASA_POR_ID[interior]; interior = false; if (c) { P.x = c.fora.x; P.z = c.fora.z + c.lado * 1.2; P.a = c.lado > 0 ? 0 : Math.PI; camYaw = c.lado > 0 ? Math.PI : 0; } }
+  // bandeirinha verde nas casas compradas
+  var bandeiras = {};
+  function marcarCasas() { S.casas.forEach(function (id) { if (bandeiras[id]) return; var c = CASA_POR_ID[id]; if (!c) return; var g = new T.Group(); var m = new T.Mesh(box(.12, 4, .12), lam("#dddddd")); m.position.y = 2; g.add(m); var f = new T.Mesh(box(1.4, .8, .05), lam("#2ecc71")); f.position.set(.7, 3.6, 0); g.add(f); g.position.set(c.x + 5, 5, c.z); scene.add(g); bandeiras[id] = g; }); }
+
+  // ---------------- carros do jogador ----------------
+  function meusCarrosMontar() {
+    meusCarros.forEach(function (m) { scene.remove(m.g); }); meusCarros = [];
+    S.carros.forEach(function (c) { var g = criarCarro(c.modelo); g.position.set(c.x, 0, c.z); g.rotation.y = c.a || 0; scene.add(g); meusCarros.push({ d: c, g: g, vel: 0 }); });
+  }
+  function entrarCarro(m) { carro = m; eu.visible = false; aviso("🚗 " + CARROS[m.d.modelo].nome + ": joystick acelera e vira", 1600); }
+  function sairCarro() { if (!carro) return; var a = carro.d.a || 0; P.x = carro.d.x + Math.cos(a) * 2.2; P.z = carro.d.z - Math.sin(a) * 2.2; var r = colide(P.x, P.z, .45); P.x = r.x; P.z = r.z; P.y = 0; carro.vel = 0; eu.visible = true; carro = null; gravarS(); }
+  function chamarCarro(m) {
+    var a = camYaw + Math.PI, x = P.x + Math.sin(a + 1.2) * 4, z = P.z + Math.cos(a + 1.2) * 4, r = colide(x, z, 1.4);
+    m.d.x = r.x; m.d.z = r.z; m.d.a = a; m.g.position.set(r.x, 0, r.z); m.g.rotation.y = a; gravarS(); aviso("🚗 Seu " + CARROS[m.d.modelo].nome + " chegou!", 1500);
+  }
+
+  // ---------------- ação de contexto (botão amarelo) ----------------
+  function procurarAcao() {
+    if (arquibancada) return { txt: "↩ Sair da arquibancada", f: function () { var E = arquibancada; arquibancada = null; P.x = E.entrada.x; P.z = E.entrada.z - 4; } };
+    if (carro) return { txt: "🚪 Sair do carro", f: sairCarro };
+    if (interior) {
+      if (Math.hypot(P.x - IX, P.z - (IZ + 5.6)) < 3.6) return { txt: "🚪 Sair de casa", f: sairCasa };
+      if (S.moveis.indexOf("cama") >= 0 && Math.hypot(P.x - (IX - 5.8), P.z - (IZ - 3.8)) < 2.4) return { txt: "🛏️ Dormir", f: function () { S.fome = Math.max(S.fome, 60); gravarS(); aviso("😴 Você dormiu e acordou descansado!", 2000); } };
+      if ((S.itens.ps5 || S.itens.sw2 || S.itens.swoled || S.itens.sw) && S.moveis.indexOf("tv") >= 0 && Math.hypot(P.x - (IX + 1.5), P.z - (IZ - 4.4)) < 2.2) return { txt: "🎮 Jogar videogame", f: jogarVideogame };
+      return null;
+    }
+    var i, best = null, bd = 99;
+    for (i = 0; i < meusCarros.length; i++) { var d = Math.hypot(P.x - meusCarros[i].d.x, P.z - meusCarros[i].d.z); if (d < 3.2 && d < bd) { bd = d; best = { txt: "🚗 Entrar no " + CARROS[meusCarros[i].d.modelo].nome, f: entrarCarro.bind(null, meusCarros[i]) }; } }
+    if (best) return best;
+    for (i = 0; i < PONTOS.length; i++) {
+      var p = PONTOS[i], dp = Math.hypot(P.x - p.x, P.z - p.z);
+      if (p.tipo === "loja" && dp < 4.5) return { txt: LOJAS[p.id].ico + " Entrar: " + LOJAS[p.id].nome, f: abrirLoja.bind(null, p.id) };
+      if (p.tipo === "estadio" && dp < 7) { var pa = partida(p.E); return pa.vivo ? { txt: "🎟️ Ver " + pa.casa + " x " + pa.fora + " (20 💰)", f: verJogo.bind(null, p.E) } : { txt: "🏟️ " + p.E.nome + " • próximo jogo " + hora(pa.prox), f: function () { aviso("Próximo jogo às " + hora(pa.prox) + ": " + pa.proxJogo[0] + " x " + pa.proxJogo[1], 2400); } }; }
+    }
+    // casas: perto da porta (bairros)
+    var gx = Math.round(P.x / B), gz = Math.round(P.z / B);
+    for (i = 0; i < CASAS.length; i++) {
+      var c = CASAS[i]; if (Math.abs(c.x - P.x) > 8 || Math.abs(c.z - P.z) > 9) continue;
+      if (Math.hypot(P.x - c.fora.x, P.z - c.fora.z) < 2.4) {
+        if (S.casas.indexOf(c.id) >= 0) return { txt: "🏠 Entrar em casa", f: entrarCasa.bind(null, c) };
+        return { txt: "🏠 Comprar casa • " + c.preco + " 💰", f: comprarCasa.bind(null, c) };
+      }
+    }
+    return null;
+  }
+  function acao() { if (pertoDe && pertoDe.f) pertoDe.f(); }
+  function comprarCasa(c) {
+    if (!confirm("🏠 Comprar esta casa em " + c.bairro + " por " + c.preco + " moedas?\nVocê passa a morar nela e começa aqui quando entrar na cidade.")) return;
+    if (!gastar(c.preco)) { aviso("❌ Moedas insuficientes (" + moedas() + "/" + c.preco + ")", 2200); return; }
+    S.casas.push(c.id); S.casa = c.id; gravarS(); marcarCasas(); aviso("🎉 Casa comprada! Agora você mora em " + c.bairro + ".", 2600);
+  }
+  function verJogo(E) {
+    if (!gastar(20)) { aviso("❌ O ingresso custa 20 moedas", 2000); return; }
+    S.ingressos++; gravarS(); arquibancada = E; aviso("🎟️ Bom jogo! Torcendo no " + E.nome, 1800);
+  }
+  function jogarVideogame() {
+    var cons = ["ps5", "sw2", "swoled", "sw"].filter(function (k) { return S.itens[k]; }).map(function (k) { return ITENS[k].nome; });
+    var jogo = S.itens.gta6 && S.itens.ps5 ? "GTA 6 no PlayStation 5" : (S.itens.cartucho ? "um cartucho no " + cons[0] : "no " + cons[0]);
+    aviso("🎮 Você jogou " + jogo + "! Que partida!", 2600);
+  }
+
+  // ---------------- painéis ----------------
+  function painel(html) { var pn = $("#nc-pn"); $("#nc-cx").innerHTML = html + '<button type="button" class="nc-fechar" data-pn="fechar">Fechar</button>'; pn.style.display = "flex"; pn.onclick = function (ev) { var b = ev.target.closest("[data-pn]"); if (ev.target === pn) { fecharPainel(); return; } if (!b) return; ev.preventDefault(); var a = b.getAttribute("data-pn"); if (a === "fechar") fecharPainel(); else if (pn._acao) pn._acao(a, b); }; return pn; }
+  function fecharPainel() { var pn = $("#nc-pn"); if (pn) { pn.style.display = "none"; pn._acao = null; } }
+  var abaLoja = {};
+  function abrirLoja(id) {
+    var L = LOJAS[id], sub = abaLoja[id] && L.sub.indexOf(abaLoja[id]) >= 0 ? abaLoja[id] : L.sub[0];
+    var lista;
+    if (sub === "carros") lista = Object.keys(CARROS).map(function (k) { var c = CARROS[k], tem = S.carros.some(function (x) { return x.modelo === k; }); return '<div class="nc-it"><div class="ic">' + c.ico + '</div><div class="nm">' + c.nome + '<br><small style="opacity:.7">velocidade máx. ' + Math.round(c.vmax * 3.6) + " km/h</small></div>" + (tem ? '<button disabled>✅ Seu</button>' : '<button data-pn="carro" data-id="' + k + '">' + c.preco + " 💰</button>") + "</div>"; }).join("");
+    else lista = Object.keys(ITENS).filter(function (k) { return ITENS[k].loja === sub && (!L.so || L.so.indexOf(k) >= 0); }).map(function (k) {
+      var it = ITENS[k], preco = id === "mercado2" || id === "mercado" ? it.preco : (sub === "comida" ? Math.round(it.preco * 1.3) : it.preco), q = S.itens[k] || 0, temMovel = it.movel && S.moveis.indexOf(k) >= 0;
+      var info = it.fome ? "mata " + it.fome + "% da fome" : (it.movel ? (temMovel ? "já está na sua casa" : "vai para a sua casa") : (q ? "você tem " + q : ""));
+      return '<div class="nc-it"><div class="ic">' + it.ico + '</div><div class="nm">' + it.nome + '<br><small style="opacity:.7">' + info + "</small></div>" + (temMovel ? "<button disabled>✅ Tem</button>" : '<button data-pn="comprar" data-id="' + k + '" data-p="' + preco + '">' + (it.fome ? "Comer • " : "") + preco + " 💰</button>") + "</div>";
+    }).join("");
+    var pn = painel("<h2>" + L.ico + " " + L.nome + '</h2><div style="font-size:13px;opacity:.85;margin-bottom:6px">Você tem <b>' + moedas() + " 💰</b></div>" + (L.sub.length > 1 ? '<div class="nc-abas">' + L.sub.map(function (s) { return '<button data-pn="aba" data-k="' + s + '" class="' + (s === sub ? "on" : "") + '">' + SUBNOME[s] + "</button>"; }).join("") + "</div>" : "") + lista);
+    pn._acao = function (a, b) {
+      if (a === "aba") { abaLoja[id] = b.getAttribute("data-k"); abrirLoja(id); return; }
+      if (a === "comprar") { var k = b.getAttribute("data-id"), it = ITENS[k], pr = Number(b.getAttribute("data-p")); if (!gastar(pr)) { aviso("❌ Moedas insuficientes", 1600); return; }
+        if (it.fome) { S.fome = Math.min(100, S.fome + it.fome); aviso(it.ico + " Hmm! " + it.nome + " delicioso.", 1500); }
+        else if (it.movel) { S.moveis.push(k); aviso(it.ico + " " + it.nome + " entregue na sua casa!" + (S.casa ? "" : "<br><small>Compre uma casa para usar.</small>"), 2200); }
+        else { S.itens[k] = (S.itens[k] || 0) + 1; if (it.mochila && !S.mochila) { S.mochila = k; vestirMochila(eu, k); } aviso(it.ico + " Você comprou: " + it.nome, 1600); }
+        gravarS(); abrirLoja(id); return; }
+      if (a === "carro") { var mk = b.getAttribute("data-id"), c = CARROS[mk]; if (!confirm("🚗 Comprar " + c.nome + " por " + c.preco + " moedas?")) return; if (!gastar(c.preco)) { aviso("❌ Moedas insuficientes (" + moedas() + "/" + c.preco + ")", 2200); return; }
+        var p = PONTOS.find(function (x) { return x.id === "conc"; }); S.carros.push({ id: "car" + Date.now(), modelo: mk, x: p.chegada.x + 6, z: p.chegada.z - 4, a: Math.PI }); gravarS(); meusCarrosMontar(); aviso("🎉 " + c.nome + " é seu! Ele está na frente da concessionária.", 2600); abrirLoja(id); }
+    };
+  }
+  function painelInventario() {
+    var ks = Object.keys(S.itens).filter(function (k) { return S.itens[k] > 0 && ITENS[k]; });
+    var h = "<h2>🎒 Seus itens</h2>" + (ks.length ? "" : '<p style="opacity:.75">Nada ainda. Visite o 🛍️ Shopping!</p>') + ks.map(function (k) {
+      var it = ITENS[k], bt = it.mochila ? (S.mochila === k ? '<button data-pn="tirar">Tirar</button>' : '<button data-pn="usar" data-id="' + k + '">Usar</button>') : it.bola ? '<button data-pn="bola">Jogar bola</button>' : "";
+      return '<div class="nc-it"><div class="ic">' + it.ico + '</div><div class="nm">' + it.nome + " <small>x" + S.itens[k] + "</small></div>" + bt + "</div>"; }).join("");
+    if (S.moveis.length) h += '<div style="font-weight:800;margin-top:10px">🛋️ Móveis na sua casa</div>' + S.moveis.map(function (k) { return '<div class="nc-it"><div class="ic">' + ITENS[k].ico + '</div><div class="nm">' + ITENS[k].nome + "</div></div>"; }).join("");
+    h += '<div style="font-weight:800;margin-top:10px">🏠 Casas</div>' + (S.casas.length ? S.casas.map(function (id) { var c = CASA_POR_ID[id]; return c ? '<div class="nc-it"><div class="ic">🏠</div><div class="nm">Casa em ' + c.bairro + (S.casa === id ? " <small>(você mora aqui)</small>" : "") + "</div>" + (S.casa === id ? "" : '<button data-pn="morar" data-id="' + id + '">Morar</button>') + "</div>" : ""; }).join("") : '<p style="opacity:.75">Você ainda não tem casa. Procure as casas nos bairros e toque em 🏠 Comprar.</p>');
+    var pn = painel(h);
+    pn._acao = function (a, b) {
+      if (a === "usar") { S.mochila = b.getAttribute("data-id"); vestirMochila(eu, S.mochila); }
+      if (a === "tirar") { S.mochila = null; vestirMochila(eu, null); }
+      if (a === "morar") { S.casa = b.getAttribute("data-id"); }
+      if (a === "bola") { soltarBola(); fecharPainel(); gravarS(); return; }
+      gravarS(); painelInventario();
+    };
+  }
+  function soltarBola() {
+    if (!bolaB) { bolaB = { m: new T.Mesh(new T.SphereGeometry(.22, 12, 10), lam("#ffffff")), vx: 0, vz: 0, vy: 0, y: .22 }; scene.add(bolaB.m); }
+    bolaB.x = P.x + Math.sin(P.a) * 1.2; bolaB.z = P.z + Math.cos(P.a) * 1.2; bolaB.vx = bolaB.vz = bolaB.vy = 0; bolaB.y = .22; aviso("⚽ Encoste na bola para chutar!", 1600);
+  }
+  function painelMapa() {
+    var h = '<h2>🗺️ Mapa de Salvador</h2><canvas id="nc-mapa" width="600" height="600" style="width:100%;border-radius:10px;background:#1f8fc7"></canvas><div style="font-weight:800;margin:8px 0 2px">🚕 Táxi (15 💰) para:</div>';
+    var lugares = PONTOS.slice(); if (S.casa && CASA_POR_ID[S.casa]) { var c = CASA_POR_ID[S.casa]; lugares.unshift({ id: "casa", nome: "Minha casa (" + c.bairro + ")", ico: "🏠", chegada: { x: c.fora.x, z: c.fora.z + c.lado * 1.5 } }); }
+    h += lugares.map(function (p, n) { return '<div class="nc-it"><div class="ic">' + p.ico + '</div><div class="nm">' + esc(p.nome) + '</div><button data-pn="taxi" data-n="' + n + '">Ir</button></div>'; }).join("");
+    var pn = painel(h); desenharMapa($("#nc-mapa"), 600, true);
+    pn._acao = function (a, b) { if (a !== "taxi") return; if (!gastar(15)) { aviso("❌ O táxi custa 15 moedas", 1600); return; } var p = lugares[Number(b.getAttribute("data-n"))]; if (carro) sairCarro(); if (interior) sairCasa(); arquibancada = null; P.x = p.chegada.x; P.z = p.chegada.z; P.y = 0; fecharPainel(); aviso("🚕 Chegamos: " + p.nome, 1600); };
+  }
+  function painelJogos() {
+    var h = "<h2>📅 Jogos nos estádios</h2>" + ESTADIOS.map(function (E) { var p = partida(E); return '<div class="nc-it" style="display:block"><div style="font-weight:900">🏟️ ' + E.nome + '</div><div style="margin:4px 0;font-size:15px">' + (p.vivo ? "🔴 AO VIVO " + p.min + "' • <b>" + p.casa + " " + p.placar[0] + " x " + p.placar[1] + " " + p.fora + "</b>" : "Encerrado: " + p.casa + " " + p.placar[0] + " x " + p.placar[1] + " " + p.fora) + '</div><div style="font-size:12px;opacity:.75">Próximo: ' + p.proxJogo[0] + " x " + p.proxJogo[1] + " às " + hora(p.prox) + "</div></div>"; }).join("") +
+      '<p style="font-size:12px;opacity:.75">Os jogos acontecem o tempo todo: 5 minutos de jogo e 2 de intervalo. Vá até a entrada do estádio para ver da arquibancada (ingresso 20 💰). Use o 🗺️ Mapa para ir de táxi.</p>';
+    painel(h);
+  }
+  function painelCarros() {
+    if (!S.carros.length) { painel('<h2>🚗 Garagem</h2><p style="opacity:.8">Você ainda não tem carro. Compre na 🚗 Concessionária do centro.</p>'); return; }
+    var pn = painel("<h2>🚗 Garagem</h2>" + meusCarros.map(function (m, n) { var c = CARROS[m.d.modelo]; return '<div class="nc-it"><div class="ic">' + c.ico + '</div><div class="nm">' + c.nome + '</div><button data-pn="chamar" data-n="' + n + '">📲 Chamar aqui</button></div>'; }).join(""));
+    pn._acao = function (a, b) { if (a !== "chamar") return; if (interior) { aviso("Saia de casa primeiro", 1500); return; } chamarCarro(meusCarros[Number(b.getAttribute("data-n"))]); fecharPainel(); };
+  }
+  function botaoTopo(a) {
+    if (a === "sair") { sair(); return; }
+    if (a === "inv") painelInventario(); if (a === "mapa") painelMapa(); if (a === "jogos") painelJogos(); if (a === "carros") painelCarros(); if (a === "visual") telaCriar(false);
+  }
+  function desenharMapa(cv, tam, grande) {
+    if (!cv) return; var x = cv.getContext("2d"), k = tam / (N * B + 140), o = function (v) { return (v + HALF + 100) * k; };
+    x.fillStyle = "#1f8fc7"; x.fillRect(0, 0, tam, tam); x.fillStyle = "#e6d39a"; x.fillRect(o(-HALF - 50), 0, 50 * k, tam);
+    x.fillStyle = "#a9adb3"; x.fillRect(o(-HALF), o(-HALF), N * B * k, N * B * k);
+    x.fillStyle = "#3b3e44";
+    for (var kk = 0; kk <= N; kk++) { x.fillRect(o(-HALF), o((kk - N / 2) * B) - R * k / 2, N * B * k, R * k); x.fillRect(o((kk - N / 2) * B) - R * k / 2, o(-HALF), R * k, N * B * k); }
+    ESTADIOS.forEach(function (E) { x.fillStyle = "#2f9e44"; x.fillRect(o(E.cx - 70), o(E.cz - 90), 140 * k, 180 * k); });
+    if (grande) { x.font = "bold 13px system-ui"; x.textAlign = "center"; PONTOS.forEach(function (p) { x.fillStyle = "#fff"; x.fillText(p.ico + " " + p.nome, o(p.x), o(p.z) - 6); }); }
+    else PONTOS.forEach(function (p) { x.fillStyle = p.tipo === "estadio" ? "#ffd23f" : "#ff7eb6"; x.fillRect(o(p.x) - 3, o(p.z) - 3, 6, 6); });
+    if (S.casa && CASA_POR_ID[S.casa]) { x.fillStyle = "#2ecc71"; var c = CASA_POR_ID[S.casa]; x.fillRect(o(c.x) - 4, o(c.z) - 4, 8, 8); }
+    Object.keys(OUTROS).forEach(function (u) { var q = OUTROS[u]; if (!q.g.visible) return; x.fillStyle = "#4dabf7"; x.beginPath(); x.arc(o(q.g.position.x), o(q.g.position.z), grande ? 5 : 4, 0, 7); x.fill(); });
+    var px = interior ? CASA_POR_ID[interior].x : (carro ? carro.d.x : P.x), pz = interior ? CASA_POR_ID[interior].z : (carro ? carro.d.z : P.z);
+    x.fillStyle = "#ff3b30"; x.beginPath(); x.arc(o(px), o(pz), grande ? 7 : 6, 0, 7); x.fill(); x.strokeStyle = "#fff"; x.lineWidth = 2; x.stroke();
+  }
+
+  // ---------------- online (Firebase) ----------------
+  var OUTROS = {}, refBase = null, refEu = null, enviarT = 0, UID = (function () { var u = null; try { u = localStorage.getItem("eaCidadeUid"); if (!u) { u = "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); localStorage.setItem("eaCidadeUid", u); } } catch (e) { u = "u" + Math.random().toString(36).slice(2, 9); } return u; })();
+  function getDB() { try { if (typeof db !== "undefined" && db && db.ref) return db; } catch (e) {} try { return firebase.database(); } catch (e) { return null; } }
+  var ouvinte = null;
+  function onlineIniciar() {
+    var d = getDB(); if (!d || refBase) return;
+    try {
+      refBase = d.ref("cidadeNWS/v1/jogadores"); refEu = refBase.child(UID);
+      try { refEu.onDisconnect().remove(); } catch (e) {}
+      ouvinte = refBase.on("value", function (sn) {
+        var v = (sn && sn.val()) || {}, agora = performance.now();
+        Object.keys(v).forEach(function (u) {
+          if (u === UID) return; var o = v[u]; if (!o || typeof o.x !== "number") return;
+          var q = OUTROS[u];
+          if (!q || q.lk !== JSON.stringify(o.l || {}) || q.nome !== o.n) { if (q) scene.remove(q.g); var look = o.l && o.l.t ? { p: String(o.l.p || PELES[1]).slice(0, 9), cc: String(o.l.cc || "#111").slice(0, 9), ce: String(o.l.ce || "curto").slice(0, 12), t: String(o.l.t).slice(0, 40) } : lookPadrao(); q = OUTROS[u] = { g: criarBoneco(look, String(o.n || "Jogador").slice(0, 16)), lk: JSON.stringify(o.l || {}), nome: o.n, carroG: null }; q.g.position.set(o.x, 0, o.z); scene.add(q.g); vestirMochila(q.g, ITENS[o.m] ? o.m : null); }
+          if (q.chg !== o.t) { q.chg = o.t; q.visto = agora; }
+          q.alvo = { x: o.x, z: o.z, y: o.y || 0, a: o.a || 0 }; q.carro = CARROS[o.c] ? o.c : null; q.dentro = !!o.i;
+          if (q.m !== o.m) { q.m = o.m; vestirMochila(q.g, ITENS[o.m] ? o.m : null); }
+        });
+        Object.keys(OUTROS).forEach(function (u) { if (!v[u]) { removerOutro(u); } });
+      });
+    } catch (e) { console.warn("NWS CITY online", e); refBase = null; }
+  }
+  function removerOutro(u) { var q = OUTROS[u]; if (!q) return; scene.remove(q.g); if (q.carroG) scene.remove(q.carroG); delete OUTROS[u]; }
+  function onlineEnviar(dt) {
+    if (!refEu) return; enviarT -= dt; if (enviarT > 0) return; enviarT = .25;
+    var x = carro ? carro.d.x : P.x, z = carro ? carro.d.z : P.z, a = carro ? carro.d.a : P.a;
+    try { refEu.set({ n: meuNick(), x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, y: Math.round(P.y * 10) / 10, a: Math.round(a * 100) / 100, c: carro ? carro.d.modelo : 0, i: interior ? 1 : 0, m: S.mochila || 0, l: S.look, t: Date.now() }); } catch (e) {}
+  }
+  function onlineSair() { try { if (refEu) refEu.remove(); if (refBase) refBase.off("value", ouvinte); } catch (e) {} refBase = refEu = null; Object.keys(OUTROS).forEach(removerOutro); }
+  function atualizarOutros(dt) {
+    var agora = performance.now(), n = 1;
+    Object.keys(OUTROS).forEach(function (u) {
+      var q = OUTROS[u], vivo = agora - (q.visto || 0) < 15000 && !q.dentro; q.g.visible = vivo && !q.carro;
+      if (q.carro && vivo) { if (!q.carroG || q.carroG.userData.m !== q.carro) { if (q.carroG) scene.remove(q.carroG); q.carroG = criarCarro(q.carro); q.carroG.userData.m = q.carro; scene.add(q.carroG); } q.carroG.visible = true; } else if (q.carroG) q.carroG.visible = false;
+      if (!vivo || !q.alvo) return; n++;
+      var g = q.carro ? q.carroG : q.g, dx = q.alvo.x - g.position.x, dz = q.alvo.z - g.position.z, d = Math.hypot(dx, dz);
+      if (d > 30) { g.position.set(q.alvo.x, 0, q.alvo.z); } else { g.position.x += dx * Math.min(1, dt * 8); g.position.z += dz * Math.min(1, dt * 8); }
+      g.position.y = q.carro ? 0 : q.alvo.y; g.rotation.y = q.alvo.a;
+      if (!q.carro) animarBoneco(q.g, d / Math.max(dt, .016) * .12, dt);
+      if (q.carro) { q.g.position.copy(g.position); }
+    });
+    var el = $("#nc-on"); if (el) el.textContent = "🌐 " + n + " online";
+  }
+
+  // ---------------- loop ----------------
+  var miniT = 0, salvaT = 0, fomeT = 0;
+  function loop(t) {
+    raf = requestAnimationFrame(loop);
+    var dt = Math.min(.05, (t - ult) / 1000 || .016); ult = t; if (!ativo) return;
+    var pn = $("#nc-pn").style.display === "flex" || $("#nc-criar").style.display === "flex";
+    // entrada
+    var jx = joy.x, jy = joy.y;
+    if (tecla.a || tecla.arrowleft) jx = -1; if (tecla.d || tecla.arrowright) jx = 1; if (tecla.w || tecla.arrowup) jy = -1; if (tecla.s || tecla.arrowdown) jy = 1;
+    if (pn) { jx = jy = 0; }
+    var rodando = correr || tecla.shift;
+    if (carro) {
+      var c = carro, info = CARROS[c.d.modelo], acc = -jy;
+      c.vel += acc * (acc * c.vel < 0 ? 18 : 9) * dt; c.vel *= Math.pow(.6, dt); if (!acc) c.vel *= Math.pow(.35, dt);
+      c.vel = Math.max(-8, Math.min(info.vmax, c.vel));
+      c.d.a -= jx * dt * Math.min(1, Math.abs(c.vel) / 6) * 1.9 * Math.sign(c.vel || 1);
+      var nx = c.d.x + Math.sin(c.d.a) * c.vel * dt, nz = c.d.z + Math.cos(c.d.a) * c.vel * dt, r = colide(nx, nz, 1.3);
+      if (r.bateu && Math.abs(c.vel) > 6) aviso("💥 Bateu!", 700);
+      if (r.bateu) c.vel *= -.25; c.d.x = r.x; c.d.z = r.z;
+      c.g.position.set(c.d.x, 0, c.d.z); c.g.rotation.y = c.d.a; P.x = c.d.x; P.z = c.d.z;
+      var alvoYaw = c.d.a + Math.PI, dy = Math.atan2(Math.sin(alvoYaw - camYaw), Math.cos(alvoYaw - camYaw)); camYaw += dy * Math.min(1, dt * 2.5);
+    } else if (!arquibancada) {
+      var fw = { x: -Math.sin(camYaw), z: -Math.cos(camYaw) }, rt = { x: Math.cos(camYaw), z: -Math.sin(camYaw) };
+      var mx = fw.x * -jy + rt.x * jx, mz = fw.z * -jy + rt.z * jx, ml = Math.hypot(mx, mz);
+      var vmax = S.fome <= 0 ? 2.5 : (rodando ? 8.5 : 4.5);
+      if (ml > .05) { if (ml > 1) { mx /= ml; mz /= ml; ml = 1; } var nx2 = P.x + mx * vmax * dt, nz2 = P.z + mz * vmax * dt, r2 = colide(nx2, nz2, .45); P.x = r2.x; P.z = r2.z; var alvoA = Math.atan2(mx, mz), da = Math.atan2(Math.sin(alvoA - P.a), Math.cos(alvoA - P.a)); P.a += da * Math.min(1, dt * 12); P.vel = vmax * ml; } else P.vel = 0;
+      P.vy -= 18 * dt; P.y += P.vy * dt; if (P.y < 0) { P.y = 0; P.vy = 0; }
+      eu.position.set(P.x, P.y, P.z); eu.rotation.y = P.a; animarBoneco(eu, P.vel, dt);
+      // trânsito empurra
+      if (!interior) for (var ti = 0; ti < TRANSITO.length; ti++) { var tg = TRANSITO[ti].g.position, tdx = P.x - tg.x, tdz = P.z - tg.z, td = Math.hypot(tdx, tdz); if (td < 1.9 && td > .01) { P.x = tg.x + tdx / td * 1.9; P.z = tg.z + tdz / td * 1.9; } }
+    }
+    // bola de brinquedo
+    if (bolaB) {
+      var bdx = bolaB.x - P.x, bdz = bolaB.z - P.z, bd = Math.hypot(bdx, bdz);
+      if (bd < .75 && !carro && bolaB.y < 1) { var f = 4 + P.vel * 1.4; bolaB.vx = bdx / (bd || 1) * f; bolaB.vz = bdz / (bd || 1) * f; bolaB.vy = P.vel > 6 ? 4 : 1.5; }
+      bolaB.vy -= 18 * dt; bolaB.y += bolaB.vy * dt; if (bolaB.y < .22) { bolaB.y = .22; bolaB.vy = -bolaB.vy * .45; if (Math.abs(bolaB.vy) < .8) bolaB.vy = 0; }
+      bolaB.vx *= Math.pow(.45, dt); bolaB.vz *= Math.pow(.45, dt);
+      var br = colide(bolaB.x + bolaB.vx * dt, bolaB.z + bolaB.vz * dt, .22); if (br.bateu) { bolaB.vx *= -.6; bolaB.vz *= -.6; } bolaB.x = br.x; bolaB.z = br.z;
+      bolaB.m.position.set(bolaB.x, bolaB.y, bolaB.z); bolaB.m.rotation.x += bolaB.vz * dt * 3; bolaB.m.rotation.z -= bolaB.vx * dt * 3;
+    }
+    // NPCs e trânsito (só os perto andam de verdade)
+    if (!interior) {
+      NPC.forEach(function (o) { andarLinha(o, dt, 9.5); var u = o.g.userData; u.fase += dt * 8; u.pernas.scale.y = 1 + Math.sin(u.fase) * .07; });
+      TRANSITO.forEach(function (o) { andarLinha(o, dt, 3.5); });
+    }
+    // estádios
+    ESTADIOS.forEach(function (E) { var d = Math.hypot(P.x - E.cx, P.z - E.cz); atualizarEstadio(E, dt, arquibancada === E ? 2 : (d < 260 && !interior ? (d < 130 ? 2 : 1) : 0)); });
+    // fome
+    fomeT += dt; if (fomeT > 6) { fomeT = 0; S.fome = Math.max(0, S.fome - 1); if (S.fome === 15) aviso("🍗 Você está com fome! Vá a um mercado ou ao acarajé.", 2400); }
+    // câmera
+    if (arquibancada) { var E = arquibancada; camera.position.set(E.cx - 45, 8.5, E.cz + 6); camera.lookAt(E.cx, 0, E.cz); }
+    else {
+      var dist = carro ? 9 : interior ? 3.4 : 5.5, alt = carro ? 3.2 : interior ? 1.3 : 1.6, cx = P.x + Math.sin(camYaw) * Math.cos(camPitch) * dist, cz = P.z + Math.cos(camYaw) * Math.cos(camPitch) * dist, cy = P.y + alt + Math.sin(camPitch) * dist;
+      if (interior) { cx = Math.max(IX - 7.6, Math.min(IX + 7.6, cx)); cz = Math.max(IZ - 5.6, Math.min(IZ + 5.6, cz)); cy = Math.min(3.7, cy); }
+      camera.position.set(cx, cy, cz); camera.lookAt(P.x, P.y + (carro ? 1 : 1.4), P.z);
+    }
+    // botão de ação
+    var ac = pn ? null : procurarAcao(); pertoDe = ac; var ab = $("#nc-acao"); if (ac) { if (ab.textContent !== ac.txt) ab.textContent = ac.txt; ab.style.display = "block"; } else ab.style.display = "none";
+    // HUD
+    miniT -= dt; if (miniT <= 0) {
+      miniT = .25; var me = $("#nc-moedas"); if (me) me.textContent = moedas(); var fo = $("#nc-fome"); if (fo) { fo.style.width = S.fome + "%"; fo.style.background = S.fome < 20 ? "#e74c3c" : S.fome < 50 ? "#f1c40f" : "#2ecc71"; }
+      desenharMapa($("#nc-mini"), 240, false);
+      var vivo = $("#nc-vivo"), perto = ESTADIOS.map(function (E) { return { E: E, p: partida(E), d: Math.hypot(P.x - E.cx, P.z - E.cz) }; }).filter(function (o) { return o.p.vivo; }).sort(function (a, b) { return a.d - b.d; })[0];
+      if (perto) { vivo.style.display = "block"; vivo.innerHTML = "🔴 " + perto.E.nome + " " + perto.p.min + "'<br><b>" + perto.p.casa + " " + perto.p.placar[0] + " x " + perto.p.placar[1] + " " + perto.p.fora + "</b>"; } else vivo.style.display = "none";
+    }
+    onlineEnviar(dt); atualizarOutros(dt);
+    salvaT += dt; if (salvaT > 8) { salvaT = 0; S.pos = { x: P.x, z: P.z }; gravarS(); }
+    renderer.render(scene, camera);
+  }
+  window.__ncDbg = function () { return { P: P, S: S, ESTADIOS: ESTADIOS, PONTOS: PONTOS, CASAS: CASAS, partida: partida, OUTROS: OUTROS, acao: function () { return pertoDe && pertoDe.txt; }, colide: colide, carro: function () { return carro; }, scene: scene }; };
+
+  // ---------------- botão no menu (no lugar do "em breve") ----------------
+  function botao() {
+    var velho = document.getElementById("btn-gta-football");
+    if (velho && velho.__nc) return;
+    if (!velho) { var ref = document.getElementById("btn-xadrez"); if (!ref || !ref.parentNode) return; velho = document.createElement("button"); velho.id = "btn-gta-football"; ref.insertAdjacentElement("afterend", velho); }
+    var b = velho.cloneNode(false); b.type = "button"; b.className = "menu-btn"; b.removeAttribute("style"); b.style.borderColor = "#ffd23f"; b.__nc = true;
+    b.innerHTML = '<h3>🏙️ NWS CITY</h3><p>Mundo aberto de futebol em 3D e online • Salvador, casas, lojas, carros e jogos na Arena Fonte Nova</p>';
+    b.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); abrir(); });
+    velho.parentNode.replaceChild(b, velho);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", botao); else botao();
+  setTimeout(botao, 1500); setTimeout(botao, 3000); setTimeout(botao, 6000);
+})();
+
+</script>
 <script id="p3d-modo">/* ===== Pênaltis 3D (modo separado) • Premier League, La Liga e Brasileirão ===== */
 (function(){
 "use strict";
@@ -28179,7 +29081,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.182", DATA_V = "05/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.183", DATA_V = "05/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
