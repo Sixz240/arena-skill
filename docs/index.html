@@ -22861,7 +22861,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
 })();
 </script>
 <script id="nws-city">
-// ===== NWS CITY (NWS 26) • mundo aberto de futebol em 3D, online =====
+// ===== GRAND NEW SPORTS CITY (NWS 26) • mundo aberto de futebol em 3D, online =====
 // Cidade gigante (Salvador): casas para morar, lojas, mercados, shopping, concessionária,
 // Arena Fonte Nova e Barradão com jogos ao vivo, carros, mochilas, brinquedos e videogames.
 (function () {
@@ -23438,7 +23438,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
   // ---------------- entrar / sair ----------------
   function abrir() {
     anexar(); ov.style.display = "block"; ativo = true; ajustar();
-    try { montarMundo(); } catch (e) { console.error("NWS CITY mundo", e); }
+    try { montarMundo(); } catch (e) { console.error("GRAND NEW SPORTS CITY mundo", e); }
     if (!NPC.length) criarNPCs();
     meusCarrosMontar();
     if (!S.look) telaCriar(true);
@@ -23448,7 +23448,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     var sp = spawn(); P.x = sp.x; P.z = sp.z; P.y = 0; P.a = sp.a != null ? sp.a : Math.PI; camYaw = sp.yaw || 0;
     if (!raf) { ult = performance.now(); raf = requestAnimationFrame(loop); }
     onlineIniciar();
-    aviso("🏙️ Bem-vindo à <b>NWS CITY</b>, Salvador!<br><small>Ande com o joystick, arraste a tela para girar a câmera.</small>", 3200);
+    aviso("🏙️ Bem-vindo à <b>GRAND NEW SPORTS CITY</b>, Salvador!<br><small>Ande com o joystick, arraste a tela para girar a câmera.</small>", 3200);
   }
   function spawn() { var c = S.casa && CASA_POR_ID[S.casa]; if (c) return { x: c.fora.x, z: c.fora.z + c.lado * 1.5, a: c.lado > 0 ? 0 : Math.PI, yaw: c.lado > 0 ? Math.PI : 0 }; var sh = PONTOS.find(function (p) { return p.id === "shopping"; }); return sh ? sh.chegada : { x: 0, z: 0 }; }
   function sair() {
@@ -23652,7 +23652,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
         });
         Object.keys(OUTROS).forEach(function (u) { if (!v[u]) { removerOutro(u); } });
       });
-    } catch (e) { console.warn("NWS CITY online", e); refBase = null; }
+    } catch (e) { console.warn("GRAND NEW SPORTS CITY online", e); refBase = null; }
   }
   function removerOutro(u) { var q = OUTROS[u]; if (!q) return; scene.remove(q.g); if (q.carroG) scene.remove(q.carroG); delete OUTROS[u]; }
   function onlineEnviar(dt) {
@@ -23753,7 +23753,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     if (velho && velho.__nc) return;
     if (!velho) { var ref = document.getElementById("btn-xadrez"); if (!ref || !ref.parentNode) return; velho = document.createElement("button"); velho.id = "btn-gta-football"; ref.insertAdjacentElement("afterend", velho); }
     var b = velho.cloneNode(false); b.type = "button"; b.className = "menu-btn"; b.removeAttribute("style"); b.style.borderColor = "#ffd23f"; b.__nc = true;
-    b.innerHTML = '<h3>🏙️ NWS CITY</h3><p>Mundo aberto de futebol em 3D e online • Salvador, casas, lojas, carros e jogos na Arena Fonte Nova</p>';
+    b.innerHTML = '<h3>🏙️ GRAND NEW SPORTS CITY</h3><p>Mundo aberto de futebol em 3D e online • Salvador, casas, lojas, carros e jogos na Arena Fonte Nova</p>';
     b.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); abrir(); });
     velho.parentNode.replaceChild(b, velho);
   }
@@ -29081,7 +29081,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.183", DATA_V = "05/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.184", DATA_V = "05/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
