@@ -23479,6 +23479,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       "#nc .nc-rd{width:68px;height:68px;border-radius:50%;background:#000a;border:2px solid #fff6;color:#fff;font-weight:900;font-size:12px;margin:0;padding:0;line-height:1.1}",
       "#nc .nc-rd span{display:block;font-size:22px}",
       "#nc .nc-rd.on{background:#2ecc71aa}",
+      "#nc-chutar{position:absolute;left:50%;bottom:226px;transform:translateX(-50%);display:none;background:#fff;color:#111;border:0;border-radius:14px;padding:10px 16px;font-weight:900;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.35);z-index:5}" +
       "#nc-acao{position:absolute;left:50%;bottom:170px;transform:translateX(-50%);background:#ffd23f;color:#111;border:0;border-radius:14px;padding:12px 18px;font-weight:900;font-size:15px;box-shadow:0 4px 18px #0008;display:none;width:auto;max-width:86vw}",
       "#nc-aviso{position:absolute;left:50%;top:22%;transform:translateX(-50%);background:#000c;border:1px solid #ffd23f;color:#fff;padding:10px 14px;border-radius:12px;font-weight:800;text-align:center;display:none;max-width:88vw;font-size:14px}",
       "#nc-mini{position:absolute;right:8px;top:96px;width:120px;height:120px;border-radius:10px;border:2px solid #fff5;background:#0008}",
@@ -23518,7 +23519,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       '</div><div class="nc-bts"><button class="nc-b" data-nc="inv"><span>🎒</span>Itens</button><button class="nc-b" data-nc="mapa"><span>🗺️</span>Mapa</button><button class="nc-b" data-nc="jogos"><span>📅</span>Jogos</button><button class="nc-b" data-nc="carros"><span>🚗</span>Garagem</button><button class="nc-b" data-nc="visual"><span>👕</span>Visual</button><button class="nc-b" data-nc="sair" style="background:#8e1d1dcc"><span>✕</span>Sair</button></div>' +
       '<canvas id="nc-mini" width="240" height="240"></canvas><div id="nc-vivo"></div><div id="nc-job"></div>' +
       '<div id="nc-joy"><div id="nc-joyb"></div></div><div class="nc-acoes"><button class="nc-rd" id="nc-pular"><span>⤴</span>PULAR</button><button class="nc-rd" id="nc-correr"><span>🏃</span>CORRER</button></div>' +
-      '<button id="nc-acao"></button><div id="nc-aviso"></div><div id="nc-pn"><div class="nc-cx" id="nc-cx"></div></div>' +
+      '<button id="nc-acao"></button><button id="nc-chutar">🦶 Chutar</button><div id="nc-aviso"></div><div id="nc-pn"><div class="nc-cx" id="nc-cx"></div></div>' +
       '<div id="nc-criar"><div class="nc-prev" id="nc-prev"></div><div class="nc-op" id="nc-op"></div></div>';
     document.body.appendChild(ov);
     renderer = new T.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1)); renderer.domElement.className = "nc-cv";
@@ -23548,6 +23549,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     $("#nc-pular").addEventListener("pointerdown", function (e) { e.preventDefault(); pular(); });
     $("#nc-correr").addEventListener("pointerdown", function (e) { e.preventDefault(); correr = !correr; this.classList.toggle("on", correr); });
     $("#nc-acao").addEventListener("click", function (e) { e.preventDefault(); acao(); });
+    $("#nc-chutar").addEventListener("click", function (e) { e.preventDefault(); chutarMao(); });
   }
   function pular() { if (carro || arquibancada) return; if (P.y <= .01) P.vy = 6.2; }
 
@@ -23595,7 +23597,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
   function spawn() { var c = S.casa && CASA_POR_ID[S.casa]; if (c) return { x: c.fora.x, z: c.fora.z + c.lado * 1.5, a: c.lado > 0 ? 0 : Math.PI, yaw: c.lado > 0 ? Math.PI : 0 }; var sh = PONTOS.find(function (p) { return p.id === "shopping"; }); return sh ? sh.chegada : { x: 0, z: 0 }; }
   function sair() {
     ativo = false; if (raf) cancelAnimationFrame(raf); raf = 0; onlineSair(); S.pos = { x: P.x, z: P.z }; gravarS();
-    if (carro) sairCarro(); if (interior) sairCasa(); arquibancada = null;
+    if (carro) sairCarro(); if (interior) sairInterior(); arquibancada = null;
     ov.style.display = "none"; fecharPainel();
     try { if (typeof mostrar === "function") mostrar("menu"); } catch (e) {}
   }
@@ -23634,6 +23636,225 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
   function atualizarInterior() { Object.keys(movObjs).forEach(function (k) { var it = ITENS[k]; var tem = it && it.movel ? S.moveis.indexOf(k) >= 0 : (S.itens[k] || 0) > 0; movObjs[k].visible = tem; }); }
   function entrarCasa(c) { montarInterior(); atualizarInterior(); interior = c.id; P.x = IX; P.z = IZ + 2.2; P.a = Math.PI; camYaw = 0; aviso("🏠 Sua casa em " + c.bairro + (S.moveis.length ? "" : "<br><small>Compre móveis na 🛋️ Loja de Móveis!</small>"), 2200); }
   function sairCasa() { var c = CASA_POR_ID[interior]; interior = false; if (c) { P.x = c.fora.x; P.z = c.fora.z + c.lado * 1.2; P.a = c.lado > 0 ? 0 : Math.PI; camYaw = c.lado > 0 ? Math.PI : 0; } }
+  // ---------------- interiores: shopping (com lojas dentro) e lojas da rua ----------------
+  var LOJA_INT = {}, lojaAtual = null, GIRAR = [];
+  var INT_POS = { shopping: [5000, 4000], mercado: [5200, 4000], mercado2: [5400, 4000], moveis: [5600, 4000], brinquedos: [5800, 4000], conc: [6000, 4000] };
+  var LOJAS_SHOP = {
+    esportes: { nome: "Gol de Placa Esportes", ico: "⚽", sub: ["bolas"], cor: "#1b7a3d" },
+    games: { nome: "Mundo Gamer", ico: "🎮", sub: ["games"], cor: "#5b2a86" },
+    mochilas: { nome: "Mochila & Cia", ico: "🎒", sub: ["mochilas"], cor: "#c0392b" },
+    brinq: { nome: "Planeta Brinquedo", ico: "🧸", sub: ["brinquedos"], cor: "#e84393" },
+    acaraje: { nome: "Acarajé da Praça", ico: "🥙", sub: ["comida"], cor: "#e67e22" },
+    pizza: { nome: "Pizzaria Pelourinho", ico: "🍕", sub: ["comida"], cor: "#c0392b" },
+    lanche: { nome: "Lanches Barra", ico: "🍔", sub: ["comida"], cor: "#f1c40f" }
+  };
+  function parede(I, x0, x1, z0, z1, h, mat) { var m = new T.Mesh(box(x1 - x0, h, z1 - z0), mat); m.position.set((x0 + x1) / 2, h / 2, (z0 + z1) / 2); I.g.add(m); addCaixa(I.ox + x0, I.ox + x1, I.oz + z0, I.oz + z1, h); }
+  // parede reta com vãos (portas): eixo "x" = parede ao longo de x (z fixo); eixo "z" = ao longo de z (x fixo)
+  function paredeVaos(I, eixo, fixo, a0, a1, vaos, h, mat) {
+    vaos = (vaos || []).slice().sort(function (p, q) { return p[0] - q[0]; }); var pts = [a0]; vaos.forEach(function (v) { pts.push(v[0], v[1]); }); pts.push(a1);
+    for (var i = 0; i < pts.length; i += 2) { if (pts[i + 1] - pts[i] < .05) continue; if (eixo === "x") parede(I, pts[i], pts[i + 1], fixo - .15, fixo + .15, h, mat); else parede(I, fixo - .15, fixo + .15, pts[i], pts[i + 1], h, mat); }
+    (vaos || []).forEach(function (v) { if (h <= 3.4) return; var m = new T.Mesh(box(eixo === "x" ? v[1] - v[0] : .3, h - 3.4, eixo === "x" ? .3 : v[1] - v[0]), mat); m.position.set(eixo === "x" ? (v[0] + v[1]) / 2 : fixo, 3.4 + (h - 3.4) / 2, eixo === "x" ? fixo : (v[0] + v[1]) / 2); I.g.add(m); });
+  }
+  function salaBase(id, nome, w, d, h, corPiso, corParede) {
+    var o = INT_POS[id], I = { id: id, nome: nome, ox: o[0], oz: o[1], w: w, d: d, h: h, balcoes: [], g: new T.Group() };
+    I.g.position.set(I.ox, 0, I.oz); scene.add(I.g);
+    var piso = new T.Mesh(new T.PlaneGeometry(w, d), lam(corPiso)); piso.rotation.x = -Math.PI / 2; piso.position.y = .02; I.g.add(piso);
+    var pm = new T.MeshLambertMaterial({ color: corParede, side: T.DoubleSide }); I.pm = pm;
+    var hw = w / 2, hd = d / 2;
+    parede(I, -hw - .3, hw + .3, -hd - .3, -hd, h, pm); parede(I, -hw - .3, -hw, -hd, hd, h, pm); parede(I, hw, hw + .3, -hd, hd, h, pm);
+    paredeVaos(I, "x", hd + .15, -hw - .3, hw + .3, [[-2.5, 2.5]], h, pm);
+    var vid = new T.Mesh(box(5, 3.4, .1), new T.MeshLambertMaterial({ color: "#9fd3ee", transparent: true, opacity: .4 })); vid.position.set(0, 1.7, hd + .3); I.g.add(vid);
+    addCaixa(I.ox - 2.5, I.ox + 2.5, I.oz + hd + .2, I.oz + hd + .6, 3.4);
+    var teto = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshBasicMaterial({ color: "#e4e2da", side: T.DoubleSide })); teto.rotation.x = Math.PI / 2; teto.position.y = h; I.g.add(teto);
+    for (var lx = -hw + 4; lx < hw; lx += 8) for (var lz = -hd + 4; lz < hd; lz += 8) { var lp = new T.Mesh(box(2.4, .08, .5), new T.MeshBasicMaterial({ color: "#fffbe8" })); lp.position.set(lx, h - .05, lz); I.g.add(lp); }
+    I.porta = { x: I.ox, z: I.oz + hd - .8 };
+    var sp = placa("🚪 SAÍDA", "#fff", "rgba(30,140,60,.9)", 256); sp.position.set(0, 3.9, hd - .2); sp.scale.set(2.6, .65, 1); I.g.add(sp);
+    LOJA_INT[id] = I; return I;
+  }
+  function vendedor(I, x, z, rot, cor) {
+    var k = "Vend" + cor; if (!KITS_CIDADE[k]) KITS_CIDADE[k] = { cor: cor, cor2: "#ffffff", padrao: "", calcao: "#222222", num: "#ffffff" };
+    var v = bonecoSimples(k, PELES[(Math.abs(Math.round(x * 7 + z)) % PELES.length)], ""); v.position.set(x, 0, z); v.rotation.y = rot; I.g.add(v); return v;
+  }
+  // balcão: rot 0 = comprido em x; rot 1 = comprido em z
+  function balcao(I, x, z, rot, cor, txt, f, vend) {
+    var w = rot ? 1.2 : 4, d = rot ? 4 : 1.2;
+    var m = new T.Mesh(box(w, 1.05, d), lam(cor)); m.position.set(x, .53, z); I.g.add(m);
+    var tp = new T.Mesh(box(w + .2, .08, d + .2), lam("#fafafa")); tp.position.set(x, 1.09, z); I.g.add(tp);
+    var cx = new T.Mesh(box(.5, .35, .4), lam("#2d3436")); cx.position.set(x, 1.3, z); I.g.add(cx);
+    addCaixa(I.ox + x - w / 2, I.ox + x + w / 2, I.oz + z - d / 2, I.oz + z + d / 2, 1.1);
+    if (vend) vendedor(I, vend[0], vend[1], vend[2], cor);
+    I.balcoes.push({ x: I.ox + x, z: I.oz + z, txt: txt, f: f });
+  }
+  function letreiro(I, txt, x, y, z, larg, fundo) { var sp = placa(txt, "#fff", fundo || "rgba(20,20,30,.88)", 512); sp.position.set(x, y, z); sp.scale.set(larg || 8, (larg || 8) / 8, 1); I.g.add(sp); return sp; }
+  function etiqueta(I, txt, x, y, z) { var sp = placa(txt, "#111", "rgba(255,255,255,.92)", 384); sp.position.set(x, y, z); sp.scale.set(2.6, .43, 1); I.g.add(sp); }
+  var PROD_CORES = ["#e74c3c", "#3498db", "#f1c40f", "#2ecc71", "#9b59b6", "#e67e22", "#1abc9c", "#ecf0f1", "#ff7eb6"];
+  // estante com produtos coloridos; rot 0 = comprida em x
+  function estante(I, x, z, comp, rot, cores, alt) {
+    alt = alt || 2.2; var w = rot ? .8 : comp, d = rot ? comp : .8, g = new T.Group(); g.position.set(x, 0, z); I.g.add(g);
+    var mad = lam("#8d6e63"); var fundo = new T.Mesh(box(rot ? .1 : comp, alt, rot ? comp : .1), mad); fundo.position.y = alt / 2; g.add(fundo);
+    for (var n = 0; n < 4; n++) { var y = .25 + n * (alt - .3) / 3.2; var pr = new T.Mesh(box(w, .06, d), mad); pr.position.y = y; g.add(pr);
+      for (var a = -comp / 2 + .35; a < comp / 2 - .2; a += .5) { var c = (cores || PROD_CORES)[Math.floor(Math.abs(Math.sin(a * 13 + n * 7 + x)) * 1000) % (cores || PROD_CORES).length]; var hb = .3 + Math.abs(Math.sin(a * 5 + n)) * .15;
+        [-1, 1].forEach(function (s) { var b = new T.Mesh(box(.32, hb, .28), lam(c)); if (rot) b.position.set(s * .22, y + hb / 2 + .03, a); else b.position.set(a, y + hb / 2 + .03, s * .22); g.add(b); }); } }
+    addCaixa(I.ox + x - w / 2, I.ox + x + w / 2, I.oz + z - d / 2, I.oz + z + d / 2, alt);
+  }
+  function pedestal(I, x, z, obj, txt, girar) {
+    var p = new T.Mesh(new T.CylinderGeometry(.55, .65, 1, 16), lam("#ecf0f1")); p.position.set(x, .5, z); I.g.add(p);
+    obj.position.set(x, 1.45, z); I.g.add(obj); if (girar !== false) GIRAR.push(obj);
+    addCaixa(I.ox + x - .6, I.ox + x + .6, I.oz + z - .6, I.oz + z + .6, 1);
+    if (txt) etiqueta(I, txt, x, 2.45, z);
+  }
+  function precoTxt(k) { var it = ITENS[k]; return it.nome + " • " + it.preco + " 💰"; }
+  function bolaVitrine(tipo) { var g = new T.Group(); g.add(bolaMesh(tipo, .35)); return g; }
+  function mochilaMesh(cor) { var g = new T.Group(); var b = new T.Mesh(box(.6, .75, .3), lam(cor)); b.position.y = 0; g.add(b); var bo = new T.Mesh(box(.45, .3, .1), lam("#222")); bo.position.set(0, -.12, .18); g.add(bo); return g; }
+  function brinquedoMesh(k) {
+    var g = new T.Group();
+    if (k === "skate") { var t = new T.Mesh(box(.3, .05, 1), lam("#e74c3c")); g.add(t); [-.35, .35].forEach(function (z) { [-.12, .12].forEach(function (x) { var r = new T.Mesh(new T.CylinderGeometry(.06, .06, .05, 8), lam("#f1c40f")); r.rotation.z = Math.PI / 2; r.position.set(x, -.07, z); g.add(r); }); }); g.rotation.x = -.4; }
+    else if (k === "carrinho") { var c = criarCarro("esportivo", "#e74c3c"); c.scale.set(.18, .18, .18); c.position.y = -.25; g.add(c); }
+    else if (k === "pelucia") { var u = lam("#a0522d"); var cp = new T.Mesh(new T.SphereGeometry(.3, 12, 10), u); g.add(cp); var cb = new T.Mesh(new T.SphereGeometry(.22, 12, 10), u); cb.position.y = .4; g.add(cb); [-.15, .15].forEach(function (x) { var o = new T.Mesh(new T.SphereGeometry(.08, 8, 8), u); o.position.set(x, .6, 0); g.add(o); }); }
+    else if (k === "pipa") { var pp = new T.Mesh(new T.PlaneGeometry(.7, .7), new T.MeshLambertMaterial({ color: "#3498db", side: T.DoubleSide })); pp.rotation.z = Math.PI / 4; g.add(pp); }
+    else if (k === "boneco") { var b = bonecoSimples("Bahia", "#c98e62", ""); b.scale.set(.35, .35, .35); b.position.y = -.35; g.add(b); }
+    return g;
+  }
+  function consoleMesh(k) {
+    var g = new T.Group();
+    if (k === "ps5") { var a = new T.Mesh(box(.25, .9, .6), lam("#f5f6fa")); g.add(a); var n = new T.Mesh(box(.12, .92, .62), lam("#111")); g.add(n); }
+    else if (k === "sw2" || k === "sw" || k === "swoled") { var t = new T.Mesh(box(.9, .4, .06), lam("#222")); g.add(t); var e = new T.Mesh(box(.15, .4, .07), lam(k === "sw2" ? "#2f3542" : "#00a8ff")); e.position.x = -.52; g.add(e); var d = new T.Mesh(box(.15, .4, .07), lam(k === "sw2" ? "#2f3542" : "#e84118")); d.position.x = .52; g.add(d); }
+    else { var c = new T.Mesh(box(.5, .65, .08), lam(k === "gta6" ? "#ff4d8d" : "#2d3436")); g.add(c); }
+    return g;
+  }
+  function tela(I, x, y, z, w, h, rotY) {
+    var tex = canvasTex(256, 144, function (c, W, H) { c.fillStyle = "#2f9e44"; c.fillRect(0, 0, W, H); c.strokeStyle = "#fff"; c.lineWidth = 3; c.strokeRect(10, 10, W - 20, H - 20); c.beginPath(); c.moveTo(W / 2, 10); c.lineTo(W / 2, H - 10); c.stroke(); c.beginPath(); c.arc(W / 2, H / 2, 22, 0, 7); c.stroke(); c.fillStyle = "rgba(0,0,0,.6)"; c.fillRect(0, 0, 110, 26); c.fillStyle = "#fff"; c.font = "bold 16px sans-serif"; c.fillText("NWS 26", 8, 19); });
+    var m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex })); m.position.set(x, y, z); m.rotation.y = rotY || 0; I.g.add(m);
+    var b = new T.Mesh(box(w + .15, h + .15, .08), lam("#111")); b.position.copy(m.position); b.rotation.y = rotY || 0; b.translateZ(-.06); I.g.add(b);
+  }
+  function mesaCadeiras(I, x, z, cor) {
+    var t = new T.Mesh(new T.CylinderGeometry(.7, .7, .06, 14), lam("#fafafa")); t.position.set(x, .75, z); I.g.add(t);
+    var p = new T.Mesh(new T.CylinderGeometry(.07, .07, .75, 8), lam("#555")); p.position.set(x, .37, z); I.g.add(p);
+    [[1.05, 0], [-1.05, 0], [0, 1.05], [0, -1.05]].forEach(function (c) { var s = new T.Mesh(box(.45, .45, .45), lam(cor)); s.position.set(x + c[0], .23, z + c[1]); I.g.add(s); });
+    addCaixa(I.ox + x - .75, I.ox + x + .75, I.oz + z - .75, I.oz + z + .75, .8);
+  }
+  function vasoPlanta(I, x, z) { var v = new T.Mesh(new T.CylinderGeometry(.45, .35, .7, 10), lam("#795548")); v.position.set(x, .35, z); I.g.add(v); var f = new T.Mesh(new T.ConeGeometry(.7, 1.8, 8), lam("#2e7d32")); f.position.set(x, 1.6, z); I.g.add(f); addCaixa(I.ox + x - .45, I.ox + x + .45, I.oz + z - .45, I.oz + z + .45, 1); }
+  function abrirShop(k) { var L = LOJAS_SHOP[k]; return function () { abrirLoja("shopping", { nome: L.nome, ico: L.ico, sub: L.sub }); }; }
+
+  function montarShopping() {
+    var I = salaBase("shopping", "Shopping Salvador Norte", 64, 60, 8, "#dcd6cc", "#f4f1ea"), pm = I.pm;
+    var mL = new T.MeshLambertMaterial({ color: "#e6e1d6", side: T.DoubleSide });
+    // paredes das lojas (esquerda x -32..-8, direita 8..32; frente z 8..30, fundo -12..8)
+    paredeVaos(I, "z", -8, -12, 30, [[15, 21], [-5, 1]], 8, mL); paredeVaos(I, "z", 8, -12, 30, [[15, 21], [-5, 1]], 8, mL);
+    parede(I, -32, -8.15, 7.85, 8.15, 8, mL); parede(I, 8.15, 32, 7.85, 8.15, 8, mL);
+    parede(I, -32, -8.15, -12.15, -11.85, 8, mL); parede(I, 8.15, 32, -12.15, -11.85, 8, mL);
+    var pisoL = function (x0, x1, z0, z1, c) { var p = new T.Mesh(new T.PlaneGeometry(x1 - x0, z1 - z0), lam(c)); p.rotation.x = -Math.PI / 2; p.position.set((x0 + x1) / 2, .03, (z0 + z1) / 2); I.g.add(p); };
+    pisoL(-32, -8, 8, 30, "#cfe8d5"); pisoL(-32, -8, -12, 8, "#d9cff0"); pisoL(8, 32, 8, 30, "#f3d3cf"); pisoL(8, 32, -12, 8, "#f8d7ea"); pisoL(-32, 32, -30, -12, "#efe3cf");
+    // letreiros das lojas (no corredor)
+    var lt = [["esportes", -8.6, 18], ["games", -8.6, -2], ["mochilas", 8.6, 18], ["brinq", 8.6, -2]];
+    lt.forEach(function (l) { var L = LOJAS_SHOP[l[0]]; letreiro(I, L.ico + " " + L.nome, l[1] + (l[1] < 0 ? .4 : -.4), 6.1, l[2], 7.5, L.cor); });
+    letreiro(I, "🛍️ SHOPPING SALVADOR NORTE", 0, 6.2, 26, 12, "rgba(20,20,30,.9)");
+    // ⚽ Gol de Placa Esportes (bolas) — esquerda frente
+    balcao(I, -29, 19, 1, LOJAS_SHOP.esportes.cor, "⚽ Comprar: Gol de Placa Esportes", abrirShop("esportes"), [-31, 19, Math.PI / 2]);
+    pedestal(I, -18, 13, bolaVitrine("trionda"), precoTxt("bola_trionda")); pedestal(I, -18, 19, bolaVitrine("bahia1"), precoTxt("bola_bahia1")); pedestal(I, -18, 25, bolaVitrine("bahia2"), precoTxt("bola_bahia2"));
+    estante(I, -20, 29.2, 20, 0, ["#ffffff", "#1d4fd0", "#d61f26", "#111111", "#2ecc71"]);
+    var gol = new T.Group(); [-1.6, 1.6].forEach(function (x) { var t = new T.Mesh(box(.1, 2, .1), lam("#fff")); t.position.set(x, 1, 0); gol.add(t); }); var tr = new T.Mesh(box(3.3, .1, .1), lam("#fff")); tr.position.y = 2; gol.add(tr); gol.position.set(-26, 0, 9.2); I.g.add(gol);
+    // 🎮 Mundo Gamer — esquerda fundo
+    balcao(I, -29, -2, 1, LOJAS_SHOP.games.cor, "🎮 Comprar: Mundo Gamer", abrirShop("games"), [-31, -2, Math.PI / 2]);
+    pedestal(I, -20, -8, consoleMesh("ps5"), precoTxt("ps5"), false); pedestal(I, -20, -3, consoleMesh("sw2"), precoTxt("sw2"), false); pedestal(I, -20, 2, consoleMesh("swoled"), precoTxt("swoled"), false);
+    pedestal(I, -14, -8, consoleMesh("gta6"), precoTxt("gta6"), false); pedestal(I, -14, -3, consoleMesh("sw"), precoTxt("sw"), false); pedestal(I, -14, 2, consoleMesh("cartucho"), precoTxt("cartucho"), false);
+    tela(I, -20, 3, -11.75, 7, 3.6, 0);
+    // 🎒 Mochila & Cia — direita frente
+    balcao(I, 29, 19, 1, LOJAS_SHOP.mochilas.cor, "🎒 Comprar: Mochila & Cia", abrirShop("mochilas"), [31, 19, -Math.PI / 2]);
+    var mks = Object.keys(ITENS).filter(function (k) { return ITENS[k].mochila; });
+    mks.forEach(function (k, n) { pedestal(I, 14 + (n % 3) * 5, 13 + Math.floor(n / 3) * 8, mochilaMesh(ITENS[k].cor), precoTxt(k)); });
+    // 🧸 Planeta Brinquedo — direita fundo
+    balcao(I, 29, -2, 1, LOJAS_SHOP.brinq.cor, "🧸 Comprar: Planeta Brinquedo", abrirShop("brinq"), [31, -2, -Math.PI / 2]);
+    ["skate", "carrinho", "pelucia", "pipa", "boneco"].forEach(function (k, n) { pedestal(I, 14 + (n % 3) * 5, -8 + Math.floor(n / 3) * 8, brinquedoMesh(k), precoTxt(k)); });
+    estante(I, 20, -11.2, 20, 0, ["#ff7eb6", "#f1c40f", "#3498db", "#2ecc71", "#e67e22"]);
+    // 🍔 Praça de alimentação (fundo)
+    [["acaraje", -18], ["pizza", 0], ["lanche", 18]].forEach(function (q) { var L = LOJAS_SHOP[q[0]]; balcao(I, q[1], -27, 0, L.cor, L.ico + " Comer: " + L.nome, abrirShop(q[0]), [q[1], -28.8, 0]); letreiro(I, L.ico + " " + L.nome, q[1], 4.2, -29.2, 7, L.cor); });
+    for (var mx = -24; mx <= 24; mx += 8) for (var mz = -21; mz <= -15; mz += 6) mesaCadeiras(I, mx, mz, PROD_CORES[(mx + mz + 60) % PROD_CORES.length]);
+    letreiro(I, "🍔 PRAÇA DE ALIMENTAÇÃO", 0, 6.4, -12.5, 10, "rgba(230,126,34,.92)");
+    // corredor: chafariz, plantas, bancos
+    var ch = new T.Mesh(new T.CylinderGeometry(2.4, 2.6, .7, 20), lam("#bdc3c7")); ch.position.set(0, .35, 5); I.g.add(ch);
+    var ag = new T.Mesh(new T.CylinderGeometry(2.1, 2.1, .05, 20), new T.MeshBasicMaterial({ color: "#4fc3f7" })); ag.position.set(0, .72, 5); I.g.add(ag);
+    var jt = new T.Mesh(new T.CylinderGeometry(.15, .3, 2, 8), new T.MeshBasicMaterial({ color: "#b3e5fc", transparent: true, opacity: .7 })); jt.position.set(0, 1.7, 5); I.g.add(jt);
+    addCaixa(I.ox - 2.6, I.ox + 2.6, I.oz + 2.4, I.oz + 7.6, .7);
+    [[-6.2, 24], [6.2, 24], [-6.2, -10], [6.2, -10]].forEach(function (p) { vasoPlanta(I, p[0], p[1]); });
+    [[-6.4, 12], [6.4, 12]].forEach(function (p) { var b = new T.Mesh(box(.7, .45, 2.6), lam("#6d4c41")); b.position.set(p[0], .3, p[1]); I.g.add(b); addCaixa(I.ox + p[0] - .35, I.ox + p[0] + .35, I.oz + p[1] - 1.3, I.oz + p[1] + 1.3, .5); });
+    // gente passeando
+    I.gente = []; for (var n = 0; n < 6; n++) { var t = times()[n * 3 % times().length]; var gp = bonecoSimples(t, PELES[n % PELES.length], ""); gp.position.set(n % 2 ? 4 : -4, 0, -8 + n * 5); I.g.add(gp); I.gente.push({ g: gp, z: -8 + n * 5, v: (n % 2 ? 1 : -1) * (1.2 + n * .1) }); }
+  }
+  function montarLojaRua(id) {
+    var L = LOJAS[id];
+    if (id === "mercado" || id === "mercado2") {
+      var I = salaBase(id, L.nome, 30, 24, 5, "#e9e9e9", "#fff8e1");
+      [-9, -3, 3, 9].forEach(function (x) { estante(I, x, -3, 11, 1); });
+      var gel = new T.Mesh(box(14, 2.4, 1), lam("#dfe6e9")); gel.position.set(-5, 1.2, -11.3); I.g.add(gel); var vg = new T.Mesh(box(13.4, 1.9, .05), new T.MeshLambertMaterial({ color: "#81ecec", transparent: true, opacity: .6 })); vg.position.set(-5, 1.25, -10.78); I.g.add(vg); addCaixa(I.ox - 12, I.ox + 2, I.oz - 12, I.oz - 10.8, 2.4);
+      for (var f = 0; f < 4; f++) { var cx = new T.Mesh(box(1.2, .9, 1), lam(["#27ae60", "#e67e22", "#f1c40f", "#c0392b"][f])); cx.position.set(6 + f * 1.6, .45, -11); I.g.add(cx); }
+      addCaixa(I.ox + 5.3, I.ox + 11.5, I.oz - 11.6, I.oz - 10.4, .9);
+      balcao(I, 9, 7, 0, "#2980b9", "🛒 Pagar no caixa: " + L.nome, function () { abrirLoja(id); }, [9, 8.4, Math.PI]);
+      letreiro(I, "🛒 " + L.nome, 0, 4.2, -11.7, 9, "rgba(192,57,43,.9)");
+      return I;
+    }
+    if (id === "moveis") {
+      var I2 = salaBase(id, L.nome, 34, 26, 5.5, "#c8a27a", "#faf3e0");
+      var sofa = new T.Group(); var a = new T.Mesh(box(3, .5, 1.1), lam("#2d6a4f")); a.position.y = .45; sofa.add(a); var c = new T.Mesh(box(3, .9, .3), lam("#2d6a4f")); c.position.set(0, .9, -.45); sofa.add(c); sofa.position.set(-10, 0, -6); I2.g.add(sofa); addCaixa(I2.ox - 11.5, I2.ox - 8.5, I2.oz - 6.6, I2.oz - 5.4, 1); etiqueta(I2, precoTxt("sofa"), -10, 2, -6);
+      var cama = new T.Group(); var cb = new T.Mesh(box(2.2, .5, 3), lam("#8e5b3a")); cb.position.y = .35; cama.add(cb); var cc = new T.Mesh(box(2.1, .25, 2.6), lam("#e9f1ff")); cc.position.set(0, .72, .15); cama.add(cc); cama.position.set(-3, 0, -7); I2.g.add(cama); addCaixa(I2.ox - 4.1, I2.ox - 1.9, I2.oz - 8.5, I2.oz - 5.5, 1); etiqueta(I2, precoTxt("cama"), -3, 2, -7);
+      var rack = new T.Mesh(box(2.6, .6, .6), lam("#4e342e")); rack.position.set(4, .3, -10.5); I2.g.add(rack); tela(I2, 4, 1.5, -10.4, 2.4, 1.3, 0); addCaixa(I2.ox + 2.7, I2.ox + 5.3, I2.oz - 10.8, I2.oz - 10.2, 1); etiqueta(I2, precoTxt("tv"), 4, 2.7, -10);
+      var gl = new T.Mesh(box(1.1, 2.2, .9), lam("#ecf0f1")); gl.position.set(10, 1.1, -10); I2.g.add(gl); addCaixa(I2.ox + 9.4, I2.ox + 10.6, I2.oz - 10.5, I2.oz - 9.5, 2.2); etiqueta(I2, precoTxt("geladeira"), 10, 2.7, -9.3);
+      mesaCadeiras(I2, 9, -2, "#a1887f"); etiqueta(I2, precoTxt("mesa"), 9, 1.8, -2);
+      var tap = new T.Mesh(new T.PlaneGeometry(3, 2), lam("#c0392b")); tap.rotation.x = -Math.PI / 2; tap.position.set(-6, .04, 2); I2.g.add(tap); etiqueta(I2, precoTxt("tapete"), -6, 1.2, 2);
+      var ab = new T.Group(); var pe = new T.Mesh(new T.CylinderGeometry(.05, .12, 1.3, 8), lam("#333")); pe.position.y = .65; ab.add(pe); var cu = new T.Mesh(new T.ConeGeometry(.35, .4, 12, 1, true), new T.MeshBasicMaterial({ color: "#ffe9a8", side: T.DoubleSide })); cu.position.y = 1.45; ab.add(cu); ab.position.set(-12, 0, 3); I2.g.add(ab); etiqueta(I2, precoTxt("abajur"), -12, 2.2, 3);
+      balcao(I2, 11, 8, 0, "#8d6e63", "🛋️ Comprar: " + L.nome, function () { abrirLoja(id); }, [11, 9.4, Math.PI]);
+      letreiro(I2, "🛋️ " + L.nome, 0, 4.6, -12.7, 9, "rgba(121,85,72,.92)");
+      return I2;
+    }
+    if (id === "brinquedos") {
+      var I3 = salaBase(id, L.nome, 28, 22, 5, "#fde2f0", "#fff0f8");
+      ["skate", "carrinho", "pelucia", "pipa", "boneco"].forEach(function (k, n) { pedestal(I3, -8 + n * 4, -2, brinquedoMesh(k), precoTxt(k)); });
+      estante(I3, -6, -10.2, 14, 0, ["#ff7eb6", "#f1c40f", "#3498db", "#2ecc71", "#e67e22"]); estante(I3, 9, -10.2, 8, 0, ["#9b59b6", "#e74c3c", "#1abc9c"]);
+      balcao(I3, 9, 6, 0, "#e84393", "🧸 Comprar: " + L.nome, function () { abrirLoja(id); }, [9, 7.4, Math.PI]);
+      letreiro(I3, "🧸 " + L.nome, 0, 4.2, -10.7, 9, "rgba(232,67,147,.92)");
+      return I3;
+    }
+    if (id === "conc") {
+      var I4 = salaBase(id, L.nome, 44, 30, 7, "#bfc6cc", "#f5f6fa");
+      Object.keys(CARROS).forEach(function (mk, n) {
+        var x = -15 + n * 10, pl = new T.Mesh(new T.CylinderGeometry(3.2, 3.2, .25, 24), lam("#7f8c8d")); pl.position.set(x, .12, -4); I4.g.add(pl);
+        var cr = criarCarro(mk); cr.position.set(x, .25, -4); cr.rotation.y = .6; I4.g.add(cr); GIRAR.push(cr);
+        addCaixa(I4.ox + x - 2.6, I4.ox + x + 2.6, I4.oz - 6.6, I4.oz - 1.4, 2);
+        etiqueta(I4, CARROS[mk].ico + " " + CARROS[mk].nome + " • " + CARROS[mk].preco + " 💰", x, 3.2, -4);
+      });
+      balcao(I4, 14, 9, 0, "#34495e", "🚗 Falar com o vendedor", function () { abrirLoja(id); }, [14, 10.4, Math.PI]);
+      letreiro(I4, "🚗 " + L.nome, 0, 5.8, -14.7, 10, "rgba(44,62,80,.92)");
+      return I4;
+    }
+    return null;
+  }
+  function entrarLoja(id) {
+    if (!LOJA_INT[id]) { if (id === "shopping") montarShopping(); else montarLojaRua(id); }
+    var I = LOJA_INT[id]; if (!I) { abrirLoja(id); return; }
+    lojaAtual = I; interior = "L:" + id; P.x = I.porta.x; P.z = I.porta.z - 5; P.y = 0; P.a = Math.PI; camYaw = 0;
+    aviso(LOJAS[id].ico + " Bem-vindo à <b>" + I.nome + "</b>!<br><small>" + (id === "shopping" ? "Entre nas lojas e vá até o balcão para comprar." : "Vá até o balcão para comprar.") + "</small>", 2400);
+  }
+  function sairLoja() {
+    var I = lojaAtual, p = I && PONTOS.find(function (x) { return x.tipo === "loja" && x.id === I.id; }); lojaAtual = null; interior = false;
+    if (p) { P.x = p.x; P.z = p.z - 1.5; P.y = 0; P.a = Math.PI; camYaw = 0; }
+  }
+  function sairInterior() { if (lojaAtual) sairLoja(); else if (interior) sairCasa(); }
+  function acaoLoja() {
+    var I = lojaAtual;
+    if (Math.hypot(P.x - I.porta.x, P.z - I.porta.z) < 2.6) return { txt: "🚪 Sair: " + I.nome, f: sairLoja };
+    var b = null, bd = 2.7; I.balcoes.forEach(function (q) { var d = Math.hypot(P.x - q.x, P.z - q.z); if (d < bd) { bd = d; b = q; } });
+    return b ? { txt: b.txt, f: b.f } : null;
+  }
+  function atualizarLoja(dt) {
+    GIRAR.forEach(function (o) { o.rotation.y += dt * .7; });
+    if (lojaAtual && lojaAtual.gente) lojaAtual.gente.forEach(function (q) { q.z += q.v * dt; if (q.z > 26 || q.z < -10) q.v = -q.v; q.g.position.z = q.z; q.g.rotation.y = q.v > 0 ? 0 : Math.PI; q.g.userData.fase += dt * 8; q.g.userData.pernas.scale.y = 1 + Math.sin(q.g.userData.fase) * .07; });
+  }
+
+  // ---------------- bola na mão ----------------
+  function itemDaBola(tipo) { return Object.keys(ITENS).find(function (k) { return ITENS[k].bola === tipo; }); }
+  function pegarBola() { if (!bolaB) return; bolaB.mao = true; bolaB.vx = bolaB.vz = bolaB.vy = 0; aviso("✋ Bola na mão!<br><small>🎒 guarda no inventário • 🦶 chuta</small>", 1800); }
+  function guardarBola() { if (!bolaB) return; var k = itemDaBola(bolaB.tipo); if (k && !(S.itens[k] > 0)) { S.itens[k] = 1; gravarS(); } scene.remove(bolaB.m); bolaB = null; aviso("🎒 " + (k ? ITENS[k].nome : "Bola") + " guardada no inventário!", 1600); }
+  function chutarMao() { if (!bolaB || !bolaB.mao) return; bolaB.mao = false; bolaB.x = P.x + Math.sin(P.a) * .9; bolaB.z = P.z + Math.cos(P.a) * .9; bolaB.y = .9; bolaB.vx = Math.sin(P.a) * 12; bolaB.vz = Math.cos(P.a) * 12; bolaB.vy = 4.5; }
   // bandeirinha verde nas casas compradas
   var bandeiras = {};
   function marcarCasas() { S.casas.forEach(function (id) { if (bandeiras[id]) return; var c = CASA_POR_ID[id]; if (!c) return; var g = new T.Group(); var m = new T.Mesh(box(.12, 4, .12), lam("#dddddd")); m.position.y = 2; g.add(m); var f = new T.Mesh(box(1.4, .8, .05), lam("#2ecc71")); f.position.set(.7, 3.6, 0); g.add(f); g.position.set(c.x + 5, 5, c.z); scene.add(g); bandeiras[id] = g; }); }
@@ -23654,6 +23875,9 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
   function procurarAcao() {
     if (arquibancada) return { txt: "↩ Sair da arquibancada", f: function () { var E = arquibancada; arquibancada = null; P.x = E.entrada.x; P.z = E.entrada.z - 4; } };
     if (carro) return { txt: "🚪 Sair do carro", f: sairCarro };
+    if (bolaB && bolaB.mao) return { txt: "🎒 Guardar a bola no inventário", f: guardarBola };
+    if (bolaB && Math.hypot(bolaB.x - P.x, bolaB.z - P.z) < 1.9 && bolaB.y < 1.3) return { txt: "✋ Pegar a bola", f: pegarBola };
+    if (lojaAtual) return acaoLoja();
     if (interior) {
       if (Math.hypot(P.x - IX, P.z - (IZ + 5.6)) < 3.6) return { txt: "🚪 Sair de casa", f: sairCasa };
       if (S.moveis.indexOf("cama") >= 0 && Math.hypot(P.x - (IX - 5.8), P.z - (IZ - 3.8)) < 2.4) return { txt: "🛏️ Dormir", f: function () { S.fome = Math.max(S.fome, 60); gravarS(); aviso("😴 Você dormiu e acordou descansado!", 2000); } };
@@ -23666,7 +23890,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     for (i = 0; i < NPC.length; i++) { var gp = NPC[i].g.position; if (Math.abs(gp.x - P.x) < 2.2 && Math.abs(gp.z - P.z) < 2.2) return { txt: "💬 Falar com " + NPC[i].nome, f: conversar.bind(null, NPC[i]) }; }
     for (i = 0; i < PONTOS.length; i++) {
       var p = PONTOS[i], dp = Math.hypot(P.x - p.x, P.z - p.z);
-      if (p.tipo === "loja" && dp < 4.5) return { txt: LOJAS[p.id].ico + " Entrar: " + LOJAS[p.id].nome, f: abrirLoja.bind(null, p.id) };
+      if (p.tipo === "loja" && dp < 4.5) return { txt: LOJAS[p.id].ico + " Entrar: " + LOJAS[p.id].nome, f: INT_POS[p.id] ? entrarLoja.bind(null, p.id) : abrirLoja.bind(null, p.id) };
       if (p.tipo === "estadio" && dp < 7) { var pa = partida(p.E); return pa.vivo ? (temIngresso(p.E) ? { txt: "🪑 Sentar na arquibancada", f: verJogo.bind(null, p.E) } : { txt: "🎟️ Ingresso " + pa.casa + " x " + pa.fora + " (20 💰)", f: comprarIngresso.bind(null, p.E) }) : { txt: "🏟️ " + p.E.nome + " • próximo jogo " + hora(pa.prox), f: function () { aviso("Próximo jogo às " + hora(pa.prox) + ": " + pa.proxJogo[0] + " x " + pa.proxJogo[1], 2400); } }; }
     }
     // casas: perto da porta (bairros)
@@ -23701,8 +23925,8 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
   function painel(html) { var pn = $("#nc-pn"); $("#nc-cx").innerHTML = html + '<button type="button" class="nc-fechar" data-pn="fechar">Fechar</button>'; pn.style.display = "flex"; pn.onclick = function (ev) { var b = ev.target.closest("[data-pn]"); if (ev.target === pn) { fecharPainel(); return; } if (!b) return; ev.preventDefault(); var a = b.getAttribute("data-pn"); if (a === "fechar") fecharPainel(); else if (pn._acao) pn._acao(a, b); }; return pn; }
   function fecharPainel() { var pn = $("#nc-pn"); if (pn) { pn.style.display = "none"; pn._acao = null; } }
   var abaLoja = {};
-  function abrirLoja(id) {
-    var L = LOJAS[id], sub = abaLoja[id] && L.sub.indexOf(abaLoja[id]) >= 0 ? abaLoja[id] : L.sub[0];
+  function abrirLoja(id, ov) {
+    var L = ov ? Object.assign({}, LOJAS[id], ov) : LOJAS[id], ka = ov ? ov.nome : id, sub = abaLoja[ka] && L.sub.indexOf(abaLoja[ka]) >= 0 ? abaLoja[ka] : L.sub[0];
     var lista;
     if (sub === "carros") lista = Object.keys(CARROS).map(function (k) { var c = CARROS[k], tem = S.carros.some(function (x) { return x.modelo === k; }); return '<div class="nc-it"><div class="ic">' + c.ico + '</div><div class="nm">' + c.nome + '<br><small style="opacity:.7">velocidade máx. ' + Math.round(c.vmax * 3.6) + " km/h</small></div>" + (tem ? '<button disabled>✅ Seu</button>' : '<button data-pn="carro" data-id="' + k + '">' + c.preco + " 💰</button>") + "</div>"; }).join("");
     else lista = Object.keys(ITENS).filter(function (k) { return ITENS[k].loja === sub && (!L.so || L.so.indexOf(k) >= 0); }).map(function (k) {
@@ -23713,13 +23937,13 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     var trab = (id === "mercado" || id === "mercado2") ? '<button data-pn="entrega" style="width:100%;margin:0 0 8px;padding:10px;border-radius:10px;border:0;background:#e67e22;color:#fff;font-weight:900">🛵 Trabalhar de entregador (ganhe moedas)</button>' : "";
     var pn = painel("<h2>" + L.ico + " " + L.nome + '</h2><div style="font-size:13px;opacity:.85;margin-bottom:6px">Você tem <b>' + moedas() + " 💰</b></div>" + trab + (L.sub.length > 1 ? '<div class="nc-abas">' + L.sub.map(function (s) { return '<button data-pn="aba" data-k="' + s + '" class="' + (s === sub ? "on" : "") + '">' + SUBNOME[s] + "</button>"; }).join("") + "</div>" : "") + lista);
     pn._acao = function (a, b) {
-      if (a === "aba") { abaLoja[id] = b.getAttribute("data-k"); abrirLoja(id); return; }
+      if (a === "aba") { abaLoja[ka] = b.getAttribute("data-k"); abrirLoja(id, ov); return; }
       if (a === "entrega") { iniciarEntrega(id); return; }
       if (a === "comprar") { var k = b.getAttribute("data-id"), it = ITENS[k], pr = Number(b.getAttribute("data-p")); if (!gastar(pr)) { aviso("❌ Moedas insuficientes", 1600); return; }
         if (it.fome) { S.fome = Math.min(100, S.fome + it.fome); aviso(it.ico + " Hmm! " + it.nome + " delicioso.", 1500); }
         else if (it.movel) { S.moveis.push(k); aviso(it.ico + " " + it.nome + " entregue na sua casa!" + (S.casa ? "" : "<br><small>Compre uma casa para usar.</small>"), 2200); }
         else { S.itens[k] = (S.itens[k] || 0) + 1; if (it.mochila && !S.mochila) { S.mochila = k; vestirMochila(eu, k); } aviso(it.ico + " Você comprou: " + it.nome, 1600); }
-        gravarS(); abrirLoja(id); return; }
+        gravarS(); abrirLoja(id, ov); return; }
       if (a === "carro") { var mk = b.getAttribute("data-id"), c = CARROS[mk]; if (!confirm("🚗 Comprar " + c.nome + " por " + c.preco + " moedas?")) return; if (!gastar(c.preco)) { aviso("❌ Moedas insuficientes (" + moedas() + "/" + c.preco + ")", 2200); return; }
         var p = PONTOS.find(function (x) { return x.id === "conc"; }); S.carros.push({ id: "car" + Date.now(), modelo: mk, x: p.chegada.x + 6, z: p.chegada.z - 4, a: Math.PI }); gravarS(); meusCarrosMontar(); aviso("🎉 " + c.nome + " é seu! Ele está na frente da concessionária.", 2600); abrirLoja(id); }
     };
@@ -23727,7 +23951,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
   function painelInventario() {
     var ks = Object.keys(S.itens).filter(function (k) { return S.itens[k] > 0 && ITENS[k]; });
     var h = "<h2>🎒 Seus itens</h2>" + (ks.length ? "" : '<p style="opacity:.75">Nada ainda. Visite o 🛍️ Shopping!</p>') + ks.map(function (k) {
-      var it = ITENS[k], bt = it.mochila ? (S.mochila === k ? '<button data-pn="tirar">Tirar</button>' : '<button data-pn="usar" data-id="' + k + '">Usar</button>') : it.bola ? '<button data-pn="bola" data-id="' + k + '">Jogar bola</button>' : "";
+      var it = ITENS[k], bt = it.mochila ? (S.mochila === k ? '<button data-pn="tirar">Tirar</button>' : '<button data-pn="usar" data-id="' + k + '">Usar</button>') : it.bola ? '<button data-pn="bola" data-id="' + k + '">' + (bolaB && bolaB.tipo === it.bola ? (bolaB.mao ? "Soltar" : "Trazer de volta") : "Jogar bola") + "</button>" : "";
       return '<div class="nc-it"><div class="ic">' + it.ico + '</div><div class="nm">' + it.nome + " <small>x" + S.itens[k] + "</small></div>" + bt + "</div>"; }).join("");
     if (S.moveis.length) h += '<div style="font-weight:800;margin-top:10px">🛋️ Móveis na sua casa</div>' + S.moveis.map(function (k) { return '<div class="nc-it"><div class="ic">' + ITENS[k].ico + '</div><div class="nm">' + ITENS[k].nome + "</div></div>"; }).join("");
     h += '<div style="font-weight:800;margin-top:10px">🏠 Casas</div>' + (S.casas.length ? S.casas.map(function (id) { var c = CASA_POR_ID[id]; return c ? '<div class="nc-it"><div class="ic">🏠</div><div class="nm">Casa em ' + c.bairro + (S.casa === id ? " <small>(você mora aqui)</small>" : "") + "</div>" + (S.casa === id ? "" : '<button data-pn="morar" data-id="' + id + '">Morar</button>') + "</div>" : ""; }).join("") : '<p style="opacity:.75">Você ainda não tem casa. Procure as casas nos bairros e toque em 🏠 Comprar.</p>');
@@ -23741,6 +23965,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     };
   }
   function soltarBola(tipo) {
+    if (bolaB) bolaB.mao = false;
     if (bolaB && bolaB.tipo !== tipo) { scene.remove(bolaB.m); bolaB = null; }
     if (!bolaB) { bolaB = { m: bolaMesh(tipo, .22), vx: 0, vz: 0, vy: 0, y: .22, tipo: tipo }; scene.add(bolaB.m); }
     bolaB.x = P.x + Math.sin(P.a) * 1.2; bolaB.z = P.z + Math.cos(P.a) * 1.2; bolaB.vx = bolaB.vz = bolaB.vy = 0; bolaB.y = .22; aviso("⚽ Encoste na bola para chutar!", 1600);
@@ -23750,7 +23975,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     var lugares = PONTOS.slice(); if (S.casa && CASA_POR_ID[S.casa]) { var c = CASA_POR_ID[S.casa]; lugares.unshift({ id: "casa", nome: "Minha casa (" + c.bairro + ")", ico: "🏠", chegada: { x: c.fora.x, z: c.fora.z + c.lado * 1.5 } }); }
     h += lugares.map(function (p, n) { return '<div class="nc-it"><div class="ic">' + p.ico + '</div><div class="nm">' + esc(p.nome) + '</div><button data-pn="taxi" data-n="' + n + '">Ir</button></div>'; }).join("");
     var pn = painel(h); desenharMapa($("#nc-mapa"), 600, true);
-    pn._acao = function (a, b) { if (a !== "taxi") return; if (!gastar(15)) { aviso("❌ O táxi custa 15 moedas", 1600); return; } var p = lugares[Number(b.getAttribute("data-n"))]; if (carro) sairCarro(); if (interior) sairCasa(); arquibancada = null; P.x = p.chegada.x; P.z = p.chegada.z; P.y = 0; fecharPainel(); aviso("🚕 Chegamos: " + p.nome, 1600); };
+    pn._acao = function (a, b) { if (a !== "taxi") return; if (!gastar(15)) { aviso("❌ O táxi custa 15 moedas", 1600); return; } var p = lugares[Number(b.getAttribute("data-n"))]; if (carro) sairCarro(); if (interior) sairInterior(); arquibancada = null; P.x = p.chegada.x; P.z = p.chegada.z; P.y = 0; fecharPainel(); aviso("🚕 Chegamos: " + p.nome, 1600); };
   }
   function painelJogos() {
     var h = "<h2>📅 Jogos nos estádios</h2>" + ESTADIOS.map(function (E) { var p = partida(E); return '<div class="nc-it" style="display:block"><div style="font-weight:900">🏟️ ' + E.nome + '</div><div style="margin:4px 0;font-size:15px">' + (p.vivo ? "🔴 AO VIVO " + p.min + "' • <b>" + p.casa + " " + p.placar[0] + " x " + p.placar[1] + " " + p.fora + "</b>" : "Encerrado: " + p.casa + " " + p.placar[0] + " x " + p.placar[1] + " " + p.fora) + '</div><div style="font-size:12px;opacity:.75">Próximo: ' + p.proxJogo[0] + " x " + p.proxJogo[1] + " às " + hora(p.prox) + "</div></div>"; }).join("") +
@@ -23760,7 +23985,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
   function painelCarros() {
     if (!S.carros.length) { painel('<h2>🚗 Garagem</h2><p style="opacity:.8">Você ainda não tem carro. Compre na 🚗 Concessionária do centro.</p>'); return; }
     var pn = painel("<h2>🚗 Garagem</h2>" + '<button data-pn="corrida" style="width:100%;margin:0 0 8px;padding:10px;border-radius:10px;border:0;background:#1f6feb;color:#fff;font-weight:900">📱 Fazer corrida de app (ganhe moedas)</button>' + meusCarros.map(function (m, n) { var c = CARROS[m.d.modelo]; return '<div class="nc-it"><div class="ic">' + c.ico + '</div><div class="nm">' + c.nome + '</div><button data-pn="chamar" data-n="' + n + '">📲 Chamar aqui</button></div>'; }).join(""));
-    pn._acao = function (a, b) { if (a === "corrida") { iniciarCorrida(); return; } if (a !== "chamar") return; if (interior) { aviso("Saia de casa primeiro", 1500); return; } chamarCarro(meusCarros[Number(b.getAttribute("data-n"))]); fecharPainel(); };
+    pn._acao = function (a, b) { if (a === "corrida") { iniciarCorrida(); return; } if (a !== "chamar") return; if (interior) { aviso(lojaAtual ? "Saia da loja primeiro" : "Saia de casa primeiro", 1500); return; } chamarCarro(meusCarros[Number(b.getAttribute("data-n"))]); fecharPainel(); };
   }
   function botaoTopo(a) {
     if (a === "sair") { sair(); return; }
@@ -23779,7 +24004,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     if (S.casa && CASA_POR_ID[S.casa]) { x.fillStyle = "#2ecc71"; var c = CASA_POR_ID[S.casa]; x.fillRect(o(c.x) - 4, o(c.z) - 4, 8, 8); }
     Object.keys(OUTROS).forEach(function (u) { var q = OUTROS[u]; if (!q.g.visible) return; x.fillStyle = "#4dabf7"; x.beginPath(); x.arc(o(q.g.position.x), o(q.g.position.z), grande ? 5 : 4, 0, 7); x.fill(); });
     if (JOB) { x.fillStyle = JOB.tipo === "entrega" ? "#ffd23f" : (JOB.fase === 1 ? "#4dabf7" : "#2ecc71"); x.beginPath(); x.arc(o(JOB.alvo.x), o(JOB.alvo.z), grande ? 8 : 6, 0, 7); x.fill(); }
-    var px = interior ? CASA_POR_ID[interior].x : (carro ? carro.d.x : P.x), pz = interior ? CASA_POR_ID[interior].z : (carro ? carro.d.z : P.z);
+    var pi = lojaAtual ? PONTOS.find(function (q) { return q.tipo === "loja" && q.id === lojaAtual.id; }) : (interior ? CASA_POR_ID[interior] : null); var px = pi ? pi.x : (carro ? carro.d.x : P.x), pz = pi ? pi.z : (carro ? carro.d.z : P.z);
     x.fillStyle = "#ff3b30"; x.beginPath(); x.arc(o(px), o(pz), grande ? 7 : 6, 0, 7); x.fill(); x.strokeStyle = "#fff"; x.lineWidth = 2; x.stroke();
   }
 
@@ -23861,7 +24086,10 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       if (!interior) for (var ti = 0; ti < TRANSITO.length; ti++) { var tg = TRANSITO[ti].g.position, tdx = P.x - tg.x, tdz = P.z - tg.z, td = Math.hypot(tdx, tdz); if (td < 1.9 && td > .01) { P.x = tg.x + tdx / td * 1.9; P.z = tg.z + tdz / td * 1.9; } }
     }
     // bola de brinquedo
-    if (bolaB) {
+    if (bolaB && bolaB.mao) { bolaB.m.visible = !carro; bolaB.x = P.x + Math.sin(P.a) * .2 + Math.cos(P.a) * .55; bolaB.z = P.z + Math.cos(P.a) * .2 - Math.sin(P.a) * .55; bolaB.y = P.y + 1.0; bolaB.m.position.set(bolaB.x, bolaB.y, bolaB.z); }
+    else if (bolaB) {
+      if (!isFinite(bolaB.x) || !isFinite(bolaB.z) || !isFinite(bolaB.y)) { bolaB.x = P.x + 1; bolaB.z = P.z; bolaB.y = .22; bolaB.vx = bolaB.vz = bolaB.vy = 0; }
+      bolaB.m.visible = true;
       var bdx = bolaB.x - P.x, bdz = bolaB.z - P.z, bd = Math.hypot(bdx, bdz);
       if (bd < .75 && !carro && bolaB.y < 1) { var f = 4 + P.vel * 1.4; bolaB.vx = bdx / (bd || 1) * f; bolaB.vz = bdz / (bd || 1) * f; bolaB.vy = P.vel > 6 ? 4 : 1.5; }
       bolaB.vy -= 18 * dt; bolaB.y += bolaB.vy * dt; if (bolaB.y < .22) { bolaB.y = .22; bolaB.vy = -bolaB.vy * .45; if (Math.abs(bolaB.vy) < .8) bolaB.vy = 0; }
@@ -23881,12 +24109,13 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     // câmera
     if (arquibancada) { var E = arquibancada; camera.position.set(E.cx - 45, 8.5, E.cz + 6); camera.lookAt(E.cx, 0, E.cz); }
     else {
-      var dist = carro ? 9 : interior ? 3.4 : 5.5, alt = carro ? 3.2 : interior ? 1.3 : 1.6, cx = P.x + Math.sin(camYaw) * Math.cos(camPitch) * dist, cz = P.z + Math.cos(camYaw) * Math.cos(camPitch) * dist, cy = P.y + alt + Math.sin(camPitch) * dist;
-      if (interior) { cx = Math.max(IX - 7.6, Math.min(IX + 7.6, cx)); cz = Math.max(IZ - 5.6, Math.min(IZ + 5.6, cz)); cy = Math.min(3.7, cy); }
+      var dist = carro ? 9 : lojaAtual ? 5.8 : interior ? 3.4 : 5.5, alt = carro ? 3.2 : lojaAtual ? 1.9 : interior ? 1.3 : 1.6, cx = P.x + Math.sin(camYaw) * Math.cos(camPitch) * dist, cz = P.z + Math.cos(camYaw) * Math.cos(camPitch) * dist, cy = P.y + alt + Math.sin(camPitch) * dist * (lojaAtual ? .55 : 1);
+      if (interior && !lojaAtual) { cx = Math.max(IX - 7.6, Math.min(IX + 7.6, cx)); cz = Math.max(IZ - 5.6, Math.min(IZ + 5.6, cz)); cy = Math.min(3.7, cy); }
       else { // câmera não entra nas paredes: aproxima do jogador
-        var by = P.y + 1.4; for (var st = 1; st <= 10; st++) { var f = st / 10, qx = P.x + (cx - P.x) * f, qy = by + (cy - by) * f, qz = P.z + (cz - P.z) * f; if (dentroCaixa(qx, qy, qz)) { var f2 = Math.max(.4, (st - 1) / 10); cx = P.x + (cx - P.x) * f2; cy = by + (cy - by) * f2 + (1 - f2) * 3.2; cz = P.z + (cz - P.z) * f2; break; } }
+        var by = P.y + 1.4; for (var st = 1; st <= 10; st++) { var f = st / 10, qx = P.x + (cx - P.x) * f, qy = by + (cy - by) * f, qz = P.z + (cz - P.z) * f; if (dentroCaixa(qx, qy, qz)) { var f2 = lojaAtual ? Math.max(.12, (st - 2.5) / 10) : Math.max(.4, (st - 1) / 10); cx = P.x + (cx - P.x) * f2; cy = by + (cy - by) * f2 + (lojaAtual ? 0 : (1 - f2) * 3.2); cz = P.z + (cz - P.z) * f2; break; } }
       }
-      camera.position.set(cx, cy, cz); camera.lookAt(P.x, P.y + (carro ? 1 : 1.4), P.z);
+      if (lojaAtual) { var I0 = lojaAtual; cx = Math.max(I0.ox - I0.w / 2 + .4, Math.min(I0.ox + I0.w / 2 - .4, cx)); cz = Math.max(I0.oz - I0.d / 2 + .4, Math.min(I0.oz + I0.d / 2 - .4, cz)); var hz0 = Math.hypot(cx - P.x, cz - P.z), full0 = Math.cos(camPitch) * dist; cy = P.y + 1.6 + (cy - P.y - 1.6) * Math.min(1, hz0 / full0); cy = Math.min(I0.h - .3, cy); }
+      camera.position.set(cx, cy, cz); if (lojaAtual) camera.lookAt(P.x - Math.sin(camYaw) * 2.5, P.y + 1.5, P.z - Math.cos(camYaw) * 2.5); else camera.lookAt(P.x, P.y + (carro ? 1 : 1.4), P.z);
     }
     // botão de ação
     var ac = pn ? null : procurarAcao(); pertoDe = ac; var ab = $("#nc-acao"); if (ac) { if (ab.textContent !== ac.txt) ab.textContent = ac.txt; ab.style.display = "block"; } else ab.style.display = "none";
@@ -23897,12 +24126,13 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       var vivo = $("#nc-vivo"), perto = ESTADIOS.map(function (E) { return { E: E, p: partida(E), d: Math.hypot(P.x - E.cx, P.z - E.cz) }; }).filter(function (o) { return o.p.vivo; }).sort(function (a, b) { return a.d - b.d; })[0];
       if (perto) { vivo.style.display = "block"; vivo.innerHTML = "🔴 " + perto.E.nome + " " + perto.p.min + "'<br><b>" + perto.p.casa + " " + perto.p.placar[0] + " x " + perto.p.placar[1] + " " + perto.p.fora + "</b>"; } else vivo.style.display = "none";
     }
-    atualizarTrabalho(dt); atualizarLatas(dt); atualizarInvasao(dt);
+    atualizarTrabalho(dt); atualizarLatas(dt); atualizarInvasao(dt); atualizarLoja(dt);
+    var bk = $("#nc-chutar"); if (bk) bk.style.display = (!pn && bolaB && bolaB.mao && !carro) ? "block" : "none";
     onlineEnviar(dt); atualizarOutros(dt);
-    salvaT += dt; if (salvaT > 8) { salvaT = 0; S.pos = { x: P.x, z: P.z }; gravarS(); }
+    salvaT += dt; if (salvaT > 8) { salvaT = 0; if (!interior) S.pos = { x: P.x, z: P.z }; gravarS(); }
     renderer.render(scene, camera);
   }
-  window.__ncDbg = function () { return { P: P, S: S, ESTADIOS: ESTADIOS, PONTOS: PONTOS, CASAS: CASAS, partida: partida, OUTROS: OUTROS, acao: function () { return pertoDe && pertoDe.txt; }, NPC: NPC, LATAS: LATAS, bola: function () { return bolaB; }, job: function () { return JOB; }, guardas: function () { return GUARDAS.length; }, invasao: function () { return invasao; }, colide: colide, carro: function () { return carro; }, scene: scene }; };
+  window.__ncDbg = function () { return { camera: camera, cam: function (y) { camYaw = y; }, loja: function () { return lojaAtual; }, entrarLoja: entrarLoja, LOJA_INT: LOJA_INT, P: P, S: S, ESTADIOS: ESTADIOS, PONTOS: PONTOS, CASAS: CASAS, partida: partida, OUTROS: OUTROS, acao: function () { return pertoDe && pertoDe.txt; }, NPC: NPC, LATAS: LATAS, bola: function () { return bolaB; }, job: function () { return JOB; }, guardas: function () { return GUARDAS.length; }, invasao: function () { return invasao; }, colide: colide, carro: function () { return carro; }, scene: scene }; };
 
   // ---------------- botão no menu (no lugar do "em breve") ----------------
   function botao() {
@@ -29239,7 +29469,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.186", DATA_V = "05/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.187", DATA_V = "06/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
