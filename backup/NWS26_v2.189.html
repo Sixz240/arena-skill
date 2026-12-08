@@ -19927,6 +19927,11 @@ window.COPAS_ANT = {"2010": {"grupos": {"A": ["África do Sul", "México", "Urug
         if(pt&&pt.length) G["Liga Portugal"]=pt.slice();
         return G;
       } },
+    botaeuropa: { get nome(){ var b=(T&&T.bota)||BOTA_ESC; return "Botafogo na "+(b?BOTA_LIGAS[b.liga].nome:"Europa"); }, modo:"brasileirao", clubes:true, terceiro:false, formato:"liga", de:"do ", soPalpite:true,
+      get forcas(){ var f={}, lst=botaTimes((T&&T.bota&&T.bota.liga)||(BOTA_ESC&&BOTA_ESC.liga)||"laliga")||[];
+        lst.forEach(function(t){ try{ if(typeof forcaLaLiga!=="undefined" && forcaLaLiga[t]) f[t]=forcaLaLiga[t]; }catch(e){} });
+        f["Botafogo"]=82; return f; },
+      grupos:function(){ var b=BOTA_ESC; if(!b) return null; var lst=(botaTimes(b.liga)||[]).slice(), i=lst.indexOf(b.sai); if(i<0) return null; lst[i]="Botafogo"; var G={}; G[BOTA_LIGAS[b.liga].nome]=lst; return G; } },
     baiano2026: { nome:"Campeonato Baiano 2026", modo:"baiano", clubes:true, terceiro:false, formato:"baiano", de:"do ",
       grupos:function(){ return typeof timesBA!=="undefined" ? {"Baiano 2026":timesBA.slice()} : null; } }
   };
@@ -20483,6 +20488,43 @@ window.COPAS_ANT = {"2010": {"grupos": {"A": ["África do Sul", "México", "Urug
 
   // ---------- Telas ----------
   function el(){ return document.getElementById("simx"); }
+  // ---------- 🔥 Botafogo na Europa (Modo Palpite) ----------
+  var BOTA_ESC = null;
+  var BOTA_LIGAS = {
+    laliga: { nome:"La Liga", band:"🇪🇸", v:"timesLaLiga" },
+    ligue1: { nome:"Ligue 1", band:"🇫🇷", v:"timesLigue1" },
+    italia: { nome:"Serie A Enilive", band:"🇮🇹", v:"timesItalia" },
+    alemanha: { nome:"Bundesliga", band:"🇩🇪", v:"timesAlemanha" },
+    holanda: { nome:"Eredivisie", band:"🇳🇱", v:"timesHolanda" }
+  };
+  function botaTimes(k){ var L=BOTA_LIGAS[k]; if(!L) return null; var a; try{ a=(0,eval)("typeof "+L.v+"!=='undefined'?"+L.v+":undefined"); }catch(e){} a=a||window[L.v]; return (a&&a.length)?a.filter(function(t){ return t!=="Botafogo"; }):null; }
+  function botaEscolher(pronto){
+    var o=el(); if(!o) return;
+    var d=document.createElement("div"); d.className="sx-dlg"; d.id="bota-dlg";
+    function fechar(){ d.remove(); }
+    function telaLiga(){
+      d.innerHTML='<div style="max-width:400px"><h3>⚫⚪ Botafogo na Europa</h3><p>Escolha a liga em que o <b>Botafogo</b> vai jogar:</p>'+
+        Object.keys(BOTA_LIGAS).map(function(k){ var L=BOTA_LIGAS[k], n=(botaTimes(k)||[]).length; return '<button type="button" class="sx-btn" data-liga="'+k+'"'+(n?'':' disabled')+'>'+L.band+' '+L.nome+(n?' • '+n+' clubes':' • indisponível')+'</button>'; }).join("")+
+        '<button type="button" class="sx-btn sec" data-x="1">Cancelar</button></div>';
+      d.querySelectorAll("[data-liga]").forEach(function(b){ b.onclick=function(){ telaTime(b.getAttribute("data-liga")); }; });
+      d.querySelector("[data-x]").onclick=fechar;
+    }
+    function telaTime(k){
+      var L=BOTA_LIGAS[k], lst=botaTimes(k)||[], tOld=T, escs;
+      T={cfg:{clubes:true}}; try{ escs=lst.map(function(t){ return esc(t); }); }catch(e){ escs=[]; } T=tOld;
+      d.innerHTML='<div style="max-width:420px"><h3>'+L.band+' '+L.nome+'</h3><p>O Botafogo entra no lugar de qual time?</p>'+
+        '<div style="max-height:55vh;overflow:auto;margin-bottom:.4rem">'+lst.map(function(t,i){ return '<button type="button" class="sx-btn sec" data-i="'+i+'" style="display:flex;align-items:center;gap:.4rem;text-align:left">'+(escs[i]||'')+'<span>'+t+'</span></button>'; }).join("")+'</div>'+
+        '<button type="button" class="sx-btn sec" data-v="1">← Trocar a liga</button></div>';
+      d.querySelectorAll("[data-i]").forEach(function(b){ b.onclick=function(){ var sai=lst[+b.getAttribute("data-i")]; BOTA_ESC={liga:k, sai:sai}; fechar(); pronto(); }; });
+      d.querySelector("[data-v]").onclick=telaLiga;
+    }
+    telaLiga(); o.appendChild(d);
+  }
+  function iniciarTorneio(id){
+    if(id==="botaeuropa"){ botaEscolher(function(){ novoTorneio(id); T.bota={liga:BOTA_ESC.liga, sai:BOTA_ESC.sai}; render(); }); return; }
+    novoTorneio(id); render();
+  }
+
   function abrir(manual){
     var novoModo = !!manual;
     if(novoModo!==modoManual){ T = null; modoManual = novoModo; }
@@ -20542,6 +20584,7 @@ window.COPAS_ANT = {"2010": {"grupos": {"A": ["África do Sul", "México", "Urug
       (modoManual ? '<button type="button" data-t="lpaises"><h3>🌍 Liga dos Países</h3><p>'+lpPaises().length+' seleções • Séries A a E • você escreve os placares • 3 sobem e 3 caem, temporada após temporada'+(lpProxSalva()?' • próxima: temporada '+lpProxSalva().temporada:'')+'</p></button>' : '')+
       (modoManual ? '<button type="button" data-t="ultra"><h3>🏆 Brasileirão Ultra Séries</h3><p>Séries A, B, C e D • você escreve todos os placares • acessos e rebaixamentos de verdade, temporada após temporada'+(ultraProxSalva()?' • próxima: temporada '+ultraProxSalva().temporada:'')+'</p></button>'
                   : '<button type="button" data-t="brasileirao2026"><h3>🇧🇷 Brasileirão 2026</h3><p>20 clubes • pontos corridos • 38 rodadas • G4 e Z4</p></button>')+
+      (modoManual ? '<button type="button" data-t="botaeuropa"><h3>⚫⚪ Botafogo na Europa</h3><p>Coloque o Botafogo no lugar de um time da La Liga, Ligue 1, Serie A Enilive, Bundesliga ou Eredivisie • você escreve os placares • pontos corridos</p></button>' : '')+
       '<button type="button" data-t="baiano2026"><h3>🌴 Campeonato Baiano 2026</h3><p>10 clubes • 9 rodadas • semifinal e final</p></button>'+
       '<button type="button" data-t="ligas2026"><h3>🏆 Campeonato das Ligas</h3><p>Série A, La Liga, Premier, Ligue 1, Serie A Itália, Eredivisie, Bundesliga e Liga Portugal • 38 rodadas (34 nas ligas de 18) • 2 quadrangulares por liga (1º-4º e 5º-8º) • 1º e 2º de cada quadrangular no mata-mata (16 avos até a final)</p></button></div>';
     var salvo = modoManual ? lerPalpite() : null;
@@ -20556,8 +20599,8 @@ window.COPAS_ANT = {"2010": {"grupos": {"A": ["África do Sul", "México", "Urug
     document.querySelectorAll("#sx-body .sx-esc-tor button").forEach(function(b){
       b.onclick = function(){
         var id=b.getAttribute("data-t"), sv=modoManual?lerPalpite():null;
-        if(sv){ dialogo("Começar um palpite novo?","Você tem um palpite salvo de <b>"+sv.nome+"</b>. Se começar outro, ele continua guardado até você salvar um novo por cima.",[{t:"▶️ Continuar o salvo",f:function(){ continuarPalpite(); }},{t:"🆕 Começar "+TORNEIOS[id].nome,sec:true,f:function(){ novoTorneio(id); render(); }},{t:"Cancelar",sec:true,f:null}]); return; }
-        novoTorneio(id); render();
+        if(sv){ dialogo("Começar um palpite novo?","Você tem um palpite salvo de <b>"+sv.nome+"</b>. Se começar outro, ele continua guardado até você salvar um novo por cima.",[{t:"▶️ Continuar o salvo",f:function(){ continuarPalpite(); }},{t:"🆕 Começar "+(id==="botaeuropa"?"Botafogo na Europa":TORNEIOS[id].nome),sec:true,f:function(){ iniciarTorneio(id); }},{t:"Cancelar",sec:true,f:null}]); return; }
+        iniciarTorneio(id);
       };
     });
   }
@@ -20748,7 +20791,7 @@ window.COPAS_ANT = {"2010": {"grupos": {"A": ["África do Sul", "México", "Urug
     });
     if(!tem){
       var faltam = T.etapas.filter(function(e){ return e.tipo==="grupo" && !e.feito; }).length;
-      if(T.cfg.formato==="liga") h += '<p style="color:#9da7b3">Brasileirão é por pontos corridos: não tem mata-mata. O campeão é o 1º da tabela depois das 38 rodadas'+(faltam?" (faltam "+faltam+")":"")+'.</p>';
+      if(T.cfg.formato==="liga") h += '<p style="color:#9da7b3">'+(T.bota?T.cfg.nome.replace("Botafogo na ","")+' é':'Brasileirão é')+' por pontos corridos: não tem mata-mata. O campeão é o 1º da tabela depois das '+(T.nGrupo||38)+' rodadas'+(faltam?" (faltam "+faltam+")":"")+'.</p>';
       else h += '<p style="color:#9da7b3">O mata-mata começa depois da '+(T.cfg.formato==="baiano"?"primeira fase":"fase de grupos")+(faltam?" (faltam "+faltam+" rodada"+(faltam>1?"s":"")+")":"")+'.</p>';
       if(T.cfg.formato48) h += '<p style="color:#9da7b3;font-size:.85rem">Passam os 2 primeiros de cada grupo e os 8 melhores terceiros (32 seleções).</p>';
     }
@@ -29354,7 +29397,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.188", DATA_V = "07/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.189", DATA_V = "08/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
