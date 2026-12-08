@@ -4100,6 +4100,8 @@ function pokeComprarItem(i){
   pokeLoad();
   const it = POKE_LOJA[i];
   if(!it) return;
+  const _jaTem = (it.tipo==="colecao" ? (it.itens||[]) : [it.nome]).every(function(n){ return (estado.pokeTime||[]).indexOf(n)>=0; });
+  if(_jaTem){ alert("Você já tem tudo desse item."); return; }
   if((estado.raios||0)<it.preco){ alert("Raios insuficientes."); return; }
   estado.raios -= it.preco;
   if(!estado.pokeTime) estado.pokeTime=[];
@@ -4399,7 +4401,7 @@ function pokeIniciarLuta(ginasio){
   if(minada){ pokeBattle.foe.atk+=10; pokeBattle.foe.spc+=8; }
   $("poke-luta-titulo").textContent = minada ? "💥 Zona Minada" : (ginasio ? "🏟️ Ginásio (V / VMAX / V-ASTRO)" : "⚔️ Selvagem (Básicos)");
   $("poke-luta-vs").textContent = pokeBattle.eu.nome+" ["+pokeBattle.eu.raridade+"] vs "+pokeBattle.foe.nome+" ["+pokeBattle.foe.raridade+"]";
-  $("poke-luta-log").textContent = "Um "+pokeBattle.foe.nome+" selvagem apareceu!";
+  $("poke-luta-log").textContent = minada ? ("Cuidado! "+pokeBattle.foe.nome+" apareceu na Zona Minada!") : (ginasio ? ("O chefe do Ginásio é "+pokeBattle.foe.nome+"!") : ("Um "+pokeBattle.foe.nome+" selvagem apareceu!"));
   pokePintarHP(); pokePintarBanco();
   try{
     if($("poke-img-eu")) $("poke-img-eu").src = (POKE_CARTAS[pokeBattle.eu.nome]||"");
@@ -4422,6 +4424,8 @@ function pokeTrocarAtivo(i){
   const sq=pokeBattle.squad||[];
   if(!sq[i] || (pokeBattle.eu&&pokeBattle.eu.nome===sq[i])) return;
   if(estado.pokeHP && estado.pokeHP[sq[i]]===1){ alert(sq[i]+" já caiu."); return; }
+  if(!estado.pokeHP) estado.pokeHP = {};
+  if(pokeBattle.eu){ estado.pokeHP[pokeBattle.eu.nome] = Math.max(1, pokeBattle.eu.hp); pokeSave(); }
   pokeBattle.eu = pokeNovo(sq[i]);
   estado.pokeSquadIdx=i; estado.pokeAtivo=sq[i];
   $("poke-luta-log").textContent="Você mandou "+sq[i]+" pra frente.";
@@ -4507,14 +4511,17 @@ function pokeTurno(tipo){
   }
   const eu = pokeBattle.eu, foe = pokeBattle.foe;
   let log = "";
+  if(eu.hp<=0){ $("poke-luta-log").textContent = eu.nome+" caiu! Toca em outro do time pra continuar."; return; }
   if(tipo==="heal"){
+    if(eu.hp>=eu.hpMax){ $("poke-luta-log").textContent=eu.nome+" já está com o PS cheio."; return; }
     if((estado.raios||0)<20){ $("poke-luta-log").textContent="Poucos raios."; return; }
     estado.raios -= 20; pokeSave(); attMoedas();
     eu.hp = Math.min(eu.hpMax, eu.hp+28);
     log = "Você curou "+eu.nome+".";
   } else {
     const idx = tipo==="spc" ? 1 : 0;
-    const res = pokeCalcularAtaque(eu.nome, idx);
+    eu.energia = Math.min(4, (eu.energia||0)+1);
+    const res = pokeCalcularAtaque(eu.nome, idx, eu, foe);
     let d = res.dano;
     const nvEu = eu.nivel||1, nvFoe = foe.nivel||1;
     if(nvEu < nvFoe){
@@ -4550,8 +4557,11 @@ function pokeTurno(tipo){
     setTimeout(function(){ alert(winTxt); pokeBattle=null; mostrar("tela-raio"); pokeLbl(); }, 400);
     return;
   }
-  const foeRes = pokeCalcularAtaque(foe.nome, Math.random()<0.45?1:0);
+  foe.energia = Math.min(4, (foe.energia||0)+1);
+  const foeRes = pokeCalcularAtaque(foe.nome, Math.random()<0.45?1:0, foe, eu);
   let fd = foeRes.dano;
+  if(foeRes.def) foe.shield = true;
+  if(foeRes.recoil){ foe.hp = Math.max(1, foe.hp-foeRes.recoil); }
   if(pokeBattle.ginasio) fd = Math.floor(fd*1.85)+20;
   const nvEu2 = eu.nivel||1, nvFoe2 = foe.nivel||1;
   if(nvFoe2 > nvEu2) fd = Math.floor(fd*1.25);
@@ -29490,7 +29500,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.192", DATA_V = "08/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.193", DATA_V = "08/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
