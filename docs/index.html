@@ -1291,7 +1291,7 @@ footer{text-align:center;padding:1.2rem;background:#010409;color:#8b949e;margin-
           <button type="button" id="btn-batalha-versao-atual" class="batalha-versao-opcao" aria-pressed="true">Versão Atual</button>
           <button type="button" id="btn-batalha-versao-antiga" class="batalha-versao-opcao" aria-pressed="false">Versão Antiga</button>
         </div>
-        <small>Atual: campo grande visto de cima, com movimentação por toque, troca de jogador, passe, chute e impedimento 🚩. Antiga: partida automática no campo original.</small>
+        <small>Atual: campo grande visto de cima, com movimentação por toque, troca de jogador, passe, chute, lateral e impedimento 🚩. Antiga: partida automática no campo original.</small>
       </section>
       <p id="batalha14-status" class="batalha14-status"></p>
       <div class="batalha14-versus"><div class="batalha14-side"><b>SEU TIME</b><div id="batalha14-meu-badge" class="batalha14-badge">⚽</div><div id="batalha14-meu-nome">SELECIONE</div><div class="batalha14-picker"><button type="button" class="b14-arrow" id="b14-prev-meu" aria-label="Time anterior">‹</button><div id="lista-meu-pais" class="batalha14-lista"></div><button type="button" class="b14-arrow" id="b14-next-meu" aria-label="Próximo time">›</button></div></div><div class="batalha14-vs">VS</div><div class="batalha14-side"><b>ADVERSÁRIO</b><div id="batalha14-adv-badge" class="batalha14-badge">⚽</div><div id="batalha14-adv-nome">SELECIONE</div><div class="batalha14-picker"><button type="button" class="b14-arrow" id="b14-prev-adv" aria-label="Adversário anterior">‹</button><div id="lista-adv-pais" class="batalha14-lista"></div><button type="button" class="b14-arrow" id="b14-next-adv" aria-label="Próximo adversário">›</button></div></div></div>
@@ -13627,7 +13627,7 @@ function iniciarCampoAtual(cfg){
   function setOwner(idx){
     if(idx<0||idx>=players.length)return;
     if(impedSet&&running&&impedSet.has(idx)&&players[idx]&&players[idx].side===impedLado){marcarImpedimento(idx);return;}
-    impedSet=null;
+    impedSet=null;if(lateralHumano&&lateralHumano.ki!==idx)lateralHumano=null;
     ballOwner=idx;pendingTarget=-1;shotSide=null;ball.forcado=null;if(players[idx]&&players[idx].side===humanSide)aiTackleCooldown=Math.max(aiTackleCooldown,performance.now()+900);aimVector=null;aimPoint=null;aiming=false;ball.vx=0;ball.vy=0;lastTouch=players[idx].side;
     if(players[idx].side===humanSide&&!players[idx].gk)selectedIdx=idx;
     positionBall();updateHud();
@@ -13719,7 +13719,7 @@ function iniciarCampoAtual(cfg){
     shotId++;lastTouch=side;escanteioHumano=null;releaseFrom=playerIdx;releaseUntil=performance.now()+300;ballOwner=-1;pendingTarget=-1;shotSide=side;ball.vx=dir.x*power;ball.vy=dir.y*power;ball.forcado=_forc;if(_corte>=0){pendingTarget=_corte;releaseUntil=0;}moveTarget=null;aimVector=null;aimPoint=null;
     if(roll<chanceSuper&&(side!==humanSide||_forc==="gol")){if(overlay){overlay.textContent="🔥 GOL DE LENDÁRIO!";delayed(()=>{if(overlay.textContent==="🔥 GOL DE LENDÁRIO!")overlay.textContent="";},750);}window._ultimoChuteNome=p.name;}
   }
-  function userShoot(){
+  function userShoot(){if(lateralHumano&&ballOwner===lateralHumano.ki){pass();return;}
     if(running&&!ended&&ballOwner===selectedIdx&&players[selectedIdx]?.side===humanSide){shoot(humanSide,selectedIdx);updateHud();}
   }
   function switchPlayer(){
@@ -13755,7 +13755,7 @@ function iniciarCampoAtual(cfg){
   }
   function bannerBP(t,sub){if(overlay){overlay.innerHTML='<div class="fc-banner medio"><small>'+(sub||'BOLA PARADA')+'</small><b>'+t+'</b></div>';overlay.style.opacity="1";}}
   let bpId=0;
-  function pararJogada(){impedSet=null;bpId++;espalmando=null;running=false;ballOwner=-1;pendingTarget=-1;shotSide=null;moveTarget=null;aimVector=null;aimPoint=null;aiming=false;dragging=false;tapComBola=false;passeAlvo=null;ball.vx=0;ball.vy=0;}
+  function pararJogada(){impedSet=null;lateralHumano=null;bpId++;espalmando=null;running=false;ballOwner=-1;pendingTarget=-1;shotSide=null;moveTarget=null;aimVector=null;aimPoint=null;aiming=false;dragging=false;tapComBola=false;passeAlvo=null;ball.vx=0;ball.vy=0;}
   // Goleiro pega e lança para um companheiro (a bola viaja, não teletransporta)
   function goleiroRepoe(side){
     const k=players.find(p=>p.gk&&p.side===side);if(!k)return;
@@ -13809,6 +13809,48 @@ function iniciarCampoAtual(cfg){
     ballOwner=-1;pendingTarget=t.i;releaseFrom=ki;releaseUntil=performance.now()+250;shotSide=null;lastTouch=ataca;ball.vx=dx/d*sp;ball.vy=dy/d*sp;passeAlvo={idx:t.i,ate:performance.now()+1800};
   }
 
+
+  // ---------- ↔️ Lateral (Versão Atual) ----------
+  let lateralHumano=null, laterais=0;
+  function lateral(cobra, esquerda, yy){
+    pararJogada(); laterais++;
+    const defende=cobra===humanSide?aiSide:humanSide;
+    const lx=esquerda?margin+6:W-margin-6, ly=clamp(yy,margin+140,H-margin-140), dentro=esquerda?1:-1;
+    bannerBP("LATERAL", cobra===humanSide?"↔️ TOQUE NUM COMPANHEIRO PARA COBRAR":"↔️ BOLA PARADA");
+    const atk=players.filter(p=>p.side===cobra&&!p.gk);
+    const kicker=atk.slice().sort((p,q)=>Math.hypot(p.x-lx,p.y-ly)-Math.hypot(q.x-lx,q.y-ly))[0];
+    if(!kicker)return;
+    const ag=attack(cobra), frente=vertical?ag.y:0;
+    // duas opções de passe perto da cobrança
+    const opcoes=[[dentro*230,frente*170],[dentro*200,-frente*190],[dentro*420,0]];
+    atk.filter(p=>p!==kicker).sort((p,q)=>Math.hypot(p.x-lx,p.y-ly)-Math.hypot(q.x-lx,q.y-ly)).slice(0,3).forEach((p,i)=>{
+      const o=opcoes[i];p.x=clamp(lx+o[0],margin+p.r,W-margin-p.r);p.y=clamp(ly+o[1],margin+p.r,H-margin-p.r);p.vx=p.vy=0;});
+    // adversários a pelo menos 2 m (afastados da cobrança)
+    players.forEach(p=>{if(p.side!==defende||p.gk)return;const d=Math.hypot(p.x-lx,p.y-ly);if(d<170){const ux=d>1?(p.x-lx)/d:dentro,uy=d>1?(p.y-ly)/d:0;p.x=clamp(lx+ux*170,margin+p.r,W-margin-p.r);p.y=clamp(ly+uy*170,margin+p.r,H-margin-p.r);}p.vx=p.vy=0;});
+    kicker.x=lx;kicker.y=ly;kicker.vx=kicker.vy=0;kicker.fx=dentro;kicker.fy=0;
+    const ki=players.indexOf(kicker);
+    if(cobra===humanSide){selectedIdx=ki;setOwner(ki);lateralHumano={ki,x:lx,y:ly};}
+    else{ball.x=kicker.x+dentro*(kicker.r+ball.r+2);ball.y=kicker.y;ball.vx=ball.vy=0;lastTouch=cobra;}
+    updateCamera(true);updateHud();const meuBP=bpId;
+    delayed(function(){
+      if(ended||meuBP!==bpId)return;if(overlay)overlay.textContent="";
+      bolaParadaAte=performance.now()+(cobra===humanSide?2600:900);running=true;lastTs=performance.now();
+      if(cobra!==humanSide){releaseFrom=ki;releaseUntil=performance.now()+1200;delayed(function(){if(ended||meuBP!==bpId||ballOwner>=0||!running)return;cobrarLateralCPU(ki,cobra);},650);}
+    },1400);
+  }
+  function cobrarLateralCPU(ki,cobra){
+    const k=players[ki];
+    const alvos=players.map((p,i)=>({p,i})).filter(x=>x.p.side===cobra&&!x.p.gk&&x.i!==ki).sort((a,b)=>Math.hypot(a.p.x-k.x,a.p.y-k.y)-Math.hypot(b.p.x-k.x,b.p.y-k.y)).slice(0,2);
+    if(!alvos.length)return;const t=alvos[Math.floor(Math.random()*alvos.length)];
+    const dx=t.p.x-ball.x,dy=t.p.y-ball.y,d=Math.max(1,Math.hypot(dx,dy)),sp=clamp(d*1.1+160,380,760);
+    ballOwner=-1;pendingTarget=t.i;releaseFrom=ki;releaseUntil=performance.now()+250;shotSide=null;lastTouch=cobra;ball.vx=dx/d*sp;ball.vy=dy/d*sp;passeAlvo={idx:t.i,ate:performance.now()+1600};
+  }
+  function lateralTap(pos){
+    // com a bola na mão na lateral: toque no companheiro = cobra pra ele; toque em outro lugar = cobra pro mais perto do toque (sem chute)
+    const comp=companheiroTocado(pos);if(comp>=0){passTo(comp);return;}
+    const na=humanTeam.map(p=>players.indexOf(p)).filter(k=>k!==selectedIdx&&!players[k].gk).sort((a,b)=>Math.hypot(players[a].x-pos.x,players[a].y-pos.y)-Math.hypot(players[b].x-pos.x,players[b].y-pos.y));
+    if(na.length)passTo(na[0]);
+  }
   // ---------- 🚩 Impedimento (Versão Atual) ----------
   // No momento do passe, guarda quem do time que passou está em posição de impedimento:
   // no campo do adversário, à frente da bola e à frente do penúltimo defensor (goleiro conta).
@@ -13825,6 +13867,7 @@ function iniciarCampoAtual(cfg){
     return pp>penultimo+6;                            // na mesma linha = está valendo
   }
   function marcarPasse(lado, passadorIdx){
+    if(lateralHumano){lateralHumano=null;impedSet=null;return;}
     const a=attack(lado), bolaY=ball.x*a.x+ball.y*a.y;
     const s=new Set();
     players.forEach((p,i)=>{if(i!==passadorIdx&&emImpedimento(p,lado,bolaY))s.add(i);});
@@ -13893,7 +13936,7 @@ function iniciarCampoAtual(cfg){
       // Topo do mapa é o gol da CPU; fundo do mapa é o gol do usuário.
       if(ball.y<margin){if(Math.abs(ball.x-W/2)<mouth){if(keeperSaves(aiSide,ball.x))return true;goal(humanSide);return true;}bolaFora(aiSide,humanSide);return true;}
       if(ball.y>H-margin){if(Math.abs(ball.x-W/2)<mouth){if(keeperSaves(humanSide,ball.x))return true;goal(aiSide);return true;}bolaFora(humanSide,aiSide);return true;}
-      if(ball.x<margin){ball.x=margin;ball.vx=Math.abs(ball.vx)*.72;}if(ball.x>W-margin){ball.x=W-margin;ball.vx=-Math.abs(ball.vx)*.72;}
+      if(ball.x<margin||ball.x>W-margin){const esq=ball.x<margin;ball.x=esq?margin:W-margin;lateral(lastTouch===humanSide?aiSide:humanSide,esq,ball.y);return true;}
     }else{
       if(ball.x<margin){if(Math.abs(ball.y-H/2)<mouth){if(keeperSaves(humanSide,ball.y))return false;goal(aiSide);return true;}ball.x=margin;ball.vx=Math.abs(ball.vx)*.72;shotSide=null;}
       if(ball.x>W-margin){if(Math.abs(ball.y-H/2)<mouth){if(keeperSaves(aiSide,ball.y))return false;goal(humanSide);return true;}ball.x=W-margin;ball.vx=-Math.abs(ball.vx)*.72;shotSide=null;}
@@ -14069,9 +14112,9 @@ function iniciarCampoAtual(cfg){
     }
   }
   function onPointerMove(e){if(!dragging||ended)return;e.preventDefault();const pos=getCanvasPoint(e);if(tapComBola){if(dragMoved||Math.hypot(pos.x-aimStart.x,pos.y-aimStart.y)>14){dragMoved=true;moveTarget=pos;}return;}if(aiming){if(Math.hypot(pos.x-aimStart.x,pos.y-aimStart.y)>12){aimPoint=pos;aimVector=normalizeAim(pos.x-ball.x,pos.y-ball.y);dragMoved=true;}return;}if(Math.hypot(pos.x-(moveTarget?.x||pos.x),pos.y-(moveTarget?.y||pos.y))>2)dragMoved=true;moveTarget=pos;}
-  function onPointerUp(e){if(!dragging)return;const pos=getCanvasPoint(e);dragging=false;if(tapComBola){tapComBola=false;if(dragMoved){moveTarget=null;return;}if(escanteioHumano&&ballOwner===selectedIdx&&selectedIdx===escanteioHumano.ki){const comp0=companheiroTocado(pos);if(comp0>=0){passTo(comp0);return;}const yL=margin;const na=humanTeam.map(p=>players.indexOf(p)).filter(k=>k!==selectedIdx&&!players[k].gk&&players[k].y<yL+360);if(na.length){passTo(na[Math.floor(Math.random()*na.length)]);return;}}if(ballOwner===selectedIdx){const comp=companheiroTocado(pos);if(comp>=0){passTo(comp);return;}aimVector=normalizeAim(pos.x-ball.x,pos.y-ball.y);userShoot();}return;}if(aiming){aiming=false;if(Math.hypot(pos.x-aimStart.x,pos.y-aimStart.y)>16){aimPoint=pos;aimVector=normalizeAim(pos.x-ball.x,pos.y-ball.y);}else{aimPoint=null;aimVector=null;}return;}if(dragMoved)moveTarget=null;}
+  function onPointerUp(e){if(!dragging)return;const pos=getCanvasPoint(e);dragging=false;if(tapComBola){tapComBola=false;if(dragMoved){moveTarget=null;return;}if(lateralHumano&&ballOwner===selectedIdx&&selectedIdx===lateralHumano.ki){lateralTap(pos);return;}if(escanteioHumano&&ballOwner===selectedIdx&&selectedIdx===escanteioHumano.ki){const comp0=companheiroTocado(pos);if(comp0>=0){passTo(comp0);return;}const yL=margin;const na=humanTeam.map(p=>players.indexOf(p)).filter(k=>k!==selectedIdx&&!players[k].gk&&players[k].y<yL+360);if(na.length){passTo(na[Math.floor(Math.random()*na.length)]);return;}}if(ballOwner===selectedIdx){const comp=companheiroTocado(pos);if(comp>=0){passTo(comp);return;}aimVector=normalizeAim(pos.x-ball.x,pos.y-ball.y);userShoot();}return;}if(aiming){aiming=false;if(Math.hypot(pos.x-aimStart.x,pos.y-aimStart.y)>16){aimPoint=pos;aimVector=normalizeAim(pos.x-ball.x,pos.y-ball.y);}else{aimPoint=null;aimVector=null;}return;}if(dragMoved)moveTarget=null;}
   function onKey(e){if(e.key===" "){e.preventDefault();userShoot();}if(e.key.toLowerCase()==="p")pass();if(e.key.toLowerCase()==="t")switchPlayer();}
-  function tick(ts){if(!campoGame)return;const dt=Math.min(.045,Math.max(.001,(ts-lastTs)/1000));lastTs=ts;physics(dt);if(ballOwner>=0)positionBall();updateCamera();drawField();updateHud();raf=requestAnimationFrame(tick);if(campoGame)campoGame.raf=raf;}
+  function tick(ts){if(!campoGame)return;const dt=Math.min(.045,Math.max(.001,(ts-lastTs)/1000));lastTs=ts;physics(dt);if(lateralHumano&&ballOwner===lateralHumano.ki){const lp=players[lateralHumano.ki];lp.x=lateralHumano.x;lp.y=lateralHumano.y;lp.vx=lp.vy=0;lp.fx=lateralHumano.x<W/2?1:-1;lp.fy=0;}if(ballOwner>=0)positionBall();updateCamera();drawField();updateHud();raf=requestAnimationFrame(tick);if(campoGame)campoGame.raf=raf;}
   // ===== Batalha com Código na VERSÃO ATUAL: o dono da sala roda a partida, o convidado manda os comandos e desenha o estado =====
   const ONL=(cfg.online&&typeof sala!=="undefined"&&sala&&sala.ref)?{host:!!sala.host,ref:sala.ref.child("campoAtual")}:null;
   let gSel=-1,gMove=null,gAim=null,gAimPt=null,onlUltEnvio=0,onlCmdsFeitos={},onlEstado=null,onlSelLocalAte=0,onlAcoes=[],onlAcaoId=0,onlOvAnt="",onlListeners=[];
@@ -14170,6 +14213,7 @@ function iniciarCampoAtual(cfg){
   updateCamera(true);updateHud();drawField();
   campoGame={raf:0,canvas,stop(){ended=true;running=false;cancelAnimationFrame(raf);clearInterval(kickoff);if(window._campoAtualToken===sessionToken)window._campoAtualToken++;timeoutIds.forEach(clearTimeout);timeoutIds.clear();if(btnSwitch)btnSwitch.removeEventListener("click",switchPlayer);if(btnTackle)btnTackle.removeEventListener("click",userTackle);if(btnPass)btnPass.removeEventListener("click",pass);if(btnShoot)btnShoot.removeEventListener("click",userShoot);canvas.removeEventListener("pointerdown",onPointerDown);canvas.removeEventListener("pointermove",onPointerMove);canvas.removeEventListener("pointerup",onPointerUp);canvas.removeEventListener("pointercancel",onPointerUp);}};
   raf=requestAnimationFrame(tick);campoGame.raf=raf;
+  window.__campoLat={get lh(){return lateralHumano;},get total(){return laterais;},lateral:(c,e,y)=>lateral(c,e,y)};
   window.__campoImped={get set(){return impedSet;},get total(){return impedidos;},emImpedimento:(p,l,b)=>emImpedimento(p,l,b),marcarPasse:(l,i)=>marcarPasse(l,i)};
   window.__campoDbg={get espalmando(){return espalmando;},espalmar:d=>espalmar(d),get players(){return players;},get sel(){return selectedIdx;},get owner(){return ballOwner;},get ball(){return ball;},get score(){return score;},get running(){return running;},get timeLeft(){return timeLeft;},set timeLeft(v){timeLeft=v;},get lastTouch(){return lastTouch;},escanteio:(a,e)=>escanteio(a,e),tiroDeMeta:d=>tiroDeMeta(d),goal:s=>goal(s),humanSide,aiSide,chuteTeste:(x,y,vx,vy)=>{ballOwner=-1;pendingTarget=-1;passeAlvo=null;ball.x=x;ball.y=y;ball.vx=vx;ball.vy=vy;ball._px=null;shotSide=humanSide;shotId++;releaseFrom=-1;releaseUntil=0;},geo:()=>({W,H,margin,goalSpan,vertical}),cam:()=>({cameraLeft,cameraTop,viewW,viewH}),rect:()=>canvas.getBoundingClientRect(),setOwner:i=>setOwner(i),humanTeam:()=>humanTeam.map(p=>players.indexOf(p))};
 }
@@ -29446,7 +29490,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.191", DATA_V = "08/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.192", DATA_V = "08/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
