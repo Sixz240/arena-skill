@@ -20520,6 +20520,15 @@ window.COPAS_ANT = {"2010": {"grupos": {"A": ["África do Sul", "México", "Urug
     }
     telaLiga(); o.appendChild(d);
   }
+  var BOTA_ZONAS = {
+    laliga:   { cl:4, cl3:2, rb:3, leg:"🟩 1º ao 4º: Champions League • 🟨 5º: Europa League e 6º: Conference League • 🟥 3 últimos rebaixados" },
+    italia:   { cl:4, cl3:2, rb:3, leg:"🟩 1º ao 4º: Champions League • 🟨 5º: Europa League e 6º: Conference League • 🟥 3 últimos rebaixados" },
+    ligue1:   { cl:4, cl3:2, rb:2, leg:"🟩 1º ao 3º: Champions League e 4º: preliminar da Champions • 🟨 5º: Europa League e 6º: Conference League • 16º: playoff contra a Ligue 2 • 🟥 17º e 18º rebaixados" },
+    alemanha: { cl:4, cl3:2, rb:2, leg:"🟩 1º ao 4º: Champions League • 🟨 5º: Europa League e 6º: playoff da Conference League • 16º: playoff contra a 2. Bundesliga • 🟥 17º e 18º rebaixados" },
+    holanda:  { cl:2, cl3:1, rb:1, leg:"🟩 1º: Champions League e 2º: preliminar da Champions • 🟨 3º: Europa League • 4º ao 7º: playoffs da Conference League • 16º e 17º: playoff contra a Eerste Divisie • 🟥 18º rebaixado" }
+  };
+  function botaZona(i, n){ var z=BOTA_ZONAS[T.bota.liga]||BOTA_ZONAS.laliga; return i<z.cl?"cl":(i<z.cl+z.cl3?"cl3":(i>=n-z.rb?"rb":"")); }
+  function botaLegenda(){ var z=BOTA_ZONAS[T.bota.liga]||BOTA_ZONAS.laliga; return z.leg; }
   function iniciarTorneio(id){
     if(id==="botaeuropa"){ botaEscolher(function(){ novoTorneio(id); T.bota={liga:BOTA_ESC.liga, sai:BOTA_ESC.sai}; render(); }); return; }
     novoTorneio(id); render();
@@ -20767,12 +20776,12 @@ window.COPAS_ANT = {"2010": {"grupos": {"A": ["África do Sul", "México", "Urug
       if(ul && T.ultra.filtro!=="Todas" && serieDe(L)!==T.ultra.filtro) return;
       h += '<table><tr><th colspan="2" style="text-align:left">'+(T.cfg.formato==="liga"||T.cfg.formato==="baiano"||T.cfg.formato==="ultra"||T.cfg.formato==="ligas"||T.cfg.formato==="mls"?"":"Grupo ")+L+'</th><th>P</th><th>J</th><th>V</th><th>E</th><th>D</th><th>SG</th></tr>';
       ordenaGrupo(L).forEach(function(o, i){
-        var fm=T.cfg.formato, sr=ul?serieDe(L):"", cls = (ul && T.ultra.lp) ? ((L!=="Série A" && i<LP_SOBE)?"cl":(L!=="Série E" && i>=ordenaGrupo(L).length-LP_SOBE)?"rb":(L==="Série A"&&i===0)?"cl":"") : ul ? (L==="Série A"?(i<4?"cl":(i>=16?"rb":"")):L==="Série B"?(i<2?"cl":(i>=16?"rb":"")):L==="Série C"?(i<8?"cl":(i>=16?"rb":"")):L.indexOf("Quadrangular")>0?(i<2?"cl":""):(i<4?"cl":"")) : fm==="mls" ? (i<7?"cl":(i<9?"cl3":"")) : fm==="ligas" ? (L.indexOf("Quadrangular")===0 ? (i<2?"cl":"") : (i<8?"cl":"")) : fm==="liga" ? (i<4?"cl":(i<6?"cl3":(i>=16?"rb":""))) : fm==="baiano" ? (i<4?"cl":(i===9?"rb":"")) : (i<2 ? "cl" : ((ter && ter.indexOf(o.t)>=0) ? "cl3" : ""));
+        var fm=T.cfg.formato, sr=ul?serieDe(L):"", cls = (ul && T.ultra.lp) ? ((L!=="Série A" && i<LP_SOBE)?"cl":(L!=="Série E" && i>=ordenaGrupo(L).length-LP_SOBE)?"rb":(L==="Série A"&&i===0)?"cl":"") : ul ? (L==="Série A"?(i<4?"cl":(i>=16?"rb":"")):L==="Série B"?(i<2?"cl":(i>=16?"rb":"")):L==="Série C"?(i<8?"cl":(i>=16?"rb":"")):L.indexOf("Quadrangular")>0?(i<2?"cl":""):(i<4?"cl":"")) : fm==="mls" ? (i<7?"cl":(i<9?"cl3":"")) : fm==="ligas" ? (L.indexOf("Quadrangular")===0 ? (i<2?"cl":"") : (i<8?"cl":"")) : fm==="liga" ? (T.bota ? botaZona(i, (T.grupos[L]||[]).length) : (i<4?"cl":(i<6?"cl3":(i>=16?"rb":"")))) : fm==="baiano" ? (i<4?"cl":(i===9?"rb":"")) : (i<2 ? "cl" : ((ter && ter.indexOf(o.t)>=0) ? "cl3" : ""));
         h += '<tr class="'+cls+'"><td>'+(i+1)+'</td><td class="nm">'+esc(o.t)+' '+o.t+'</td><td><b>'+o.pts+'</b></td><td>'+o.j+'</td><td>'+o.v+'</td><td>'+o.e+'</td><td>'+o.d+'</td><td>'+(o.gp-o.gc)+'</td></tr>';
       });
       h += '</table>';
     });
-    h += '<div style="font-size:.75rem;color:#9da7b3">'+((ul && T.ultra.lp)?"Liga dos Países: 🟩 os 3 primeiros sobem (na Série A, o 1º é o campeão) • 🟥 os 3 últimos caem • turno e returno • com 17 seleções, uma folga por rodada":ul?"Série A: 🟥 Z4 cai • Série B: 🟩 1º e 2º sobem • 3º ao 6º: playoffs ida e volta (3º x 6º e 4º x 5º), quem vencer sobe • 🟥 4 caem • Série C: 🟩 8 vão aos quadrangulares (2 de cada sobem), 🟥 4 caem • Série D: 🟩 4 de cada grupo no mata-mata, os semifinalistas sobem":T.cfg.formato==="mls"?"🟩 1º ao 7º: Primeira Rodada dos playoffs (melhor de 3) • 🟨 8º e 9º: Wild Card • 34 rodadas (28 na conferência + 6 contra a outra conferência)":T.cfg.formato==="liga"?"🟩 G4 Libertadores • 🟨 5º e 6º pré-Libertadores • 🟥 Z4 rebaixamento":T.cfg.formato==="baiano"?"🟩 4 primeiros vão à semifinal • 🟥 último é rebaixado":T.cfg.formato==="ligas"?"🟩 Fase de liga (ida e volta): os 8 primeiros vão aos quadrangulares da própria liga (Quad. 1: 1º ao 4º • Quad. 2: 5º ao 8º) • as ligas de 18 clubes (Ligue 1, Eredivisie, Bundesliga e Liga Portugal) terminam na 34ª rodada • Quadrangulares: o 1º e o 2º vão ao mata-mata (16 avos de final)":"🟩 classificados"+(T.cfg.formato48?" • 🟨 entre os 8 melhores terceiros":""))+'</div>';
+    h += '<div style="font-size:.75rem;color:#9da7b3">'+((ul && T.ultra.lp)?"Liga dos Países: 🟩 os 3 primeiros sobem (na Série A, o 1º é o campeão) • 🟥 os 3 últimos caem • turno e returno • com 17 seleções, uma folga por rodada":ul?"Série A: 🟥 Z4 cai • Série B: 🟩 1º e 2º sobem • 3º ao 6º: playoffs ida e volta (3º x 6º e 4º x 5º), quem vencer sobe • 🟥 4 caem • Série C: 🟩 8 vão aos quadrangulares (2 de cada sobem), 🟥 4 caem • Série D: 🟩 4 de cada grupo no mata-mata, os semifinalistas sobem":T.cfg.formato==="mls"?"🟩 1º ao 7º: Primeira Rodada dos playoffs (melhor de 3) • 🟨 8º e 9º: Wild Card • 34 rodadas (28 na conferência + 6 contra a outra conferência)":T.cfg.formato==="liga"?(T.bota?botaLegenda():"🟩 G4 Libertadores • 🟨 5º e 6º pré-Libertadores • 🟥 Z4 rebaixamento"):T.cfg.formato==="baiano"?"🟩 4 primeiros vão à semifinal • 🟥 último é rebaixado":T.cfg.formato==="ligas"?"🟩 Fase de liga (ida e volta): os 8 primeiros vão aos quadrangulares da própria liga (Quad. 1: 1º ao 4º • Quad. 2: 5º ao 8º) • as ligas de 18 clubes (Ligue 1, Eredivisie, Bundesliga e Liga Portugal) terminam na 34ª rodada • Quadrangulares: o 1º e o 2º vão ao mata-mata (16 avos de final)":"🟩 classificados"+(T.cfg.formato48?" • 🟨 entre os 8 melhores terceiros":""))+'</div>';
     return h;
   }
 
@@ -29397,7 +29406,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.189", DATA_V = "08/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.190", DATA_V = "08/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
