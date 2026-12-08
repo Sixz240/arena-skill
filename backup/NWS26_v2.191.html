@@ -1291,7 +1291,7 @@ footer{text-align:center;padding:1.2rem;background:#010409;color:#8b949e;margin-
           <button type="button" id="btn-batalha-versao-atual" class="batalha-versao-opcao" aria-pressed="true">Versão Atual</button>
           <button type="button" id="btn-batalha-versao-antiga" class="batalha-versao-opcao" aria-pressed="false">Versão Antiga</button>
         </div>
-        <small>Atual: campo grande visto de cima, com movimentação por toque, troca de jogador, passe e chute. Antiga: partida automática no campo original.</small>
+        <small>Atual: campo grande visto de cima, com movimentação por toque, troca de jogador, passe, chute e impedimento 🚩. Antiga: partida automática no campo original.</small>
       </section>
       <p id="batalha14-status" class="batalha14-status"></p>
       <div class="batalha14-versus"><div class="batalha14-side"><b>SEU TIME</b><div id="batalha14-meu-badge" class="batalha14-badge">⚽</div><div id="batalha14-meu-nome">SELECIONE</div><div class="batalha14-picker"><button type="button" class="b14-arrow" id="b14-prev-meu" aria-label="Time anterior">‹</button><div id="lista-meu-pais" class="batalha14-lista"></div><button type="button" class="b14-arrow" id="b14-next-meu" aria-label="Próximo time">›</button></div></div><div class="batalha14-vs">VS</div><div class="batalha14-side"><b>ADVERSÁRIO</b><div id="batalha14-adv-badge" class="batalha14-badge">⚽</div><div id="batalha14-adv-nome">SELECIONE</div><div class="batalha14-picker"><button type="button" class="b14-arrow" id="b14-prev-adv" aria-label="Adversário anterior">‹</button><div id="lista-adv-pais" class="batalha14-lista"></div><button type="button" class="b14-arrow" id="b14-next-adv" aria-label="Próximo adversário">›</button></div></div></div>
@@ -13626,6 +13626,8 @@ function iniciarCampoAtual(cfg){
   }
   function setOwner(idx){
     if(idx<0||idx>=players.length)return;
+    if(impedSet&&running&&impedSet.has(idx)&&players[idx]&&players[idx].side===impedLado){marcarImpedimento(idx);return;}
+    impedSet=null;
     ballOwner=idx;pendingTarget=-1;shotSide=null;ball.forcado=null;if(players[idx]&&players[idx].side===humanSide)aiTackleCooldown=Math.max(aiTackleCooldown,performance.now()+900);aimVector=null;aimPoint=null;aiming=false;ball.vx=0;ball.vy=0;lastTouch=players[idx].side;
     if(players[idx].side===humanSide&&!players[idx].gk)selectedIdx=idx;
     positionBall();updateHud();
@@ -13645,14 +13647,14 @@ function iniciarCampoAtual(cfg){
       target=opts[0];if(target){const dx=target.x-ball.x,dy=target.y-ball.y,d=Math.max(1,Math.hypot(dx,dy));dir={x:dx/d,y:dy/d};}
     }
     if(!dir)return;
-    const speed=430;lastTouch=humanSide;escanteioHumano=null;releaseFrom=selectedIdx;releaseUntil=performance.now()+250;ballOwner=-1;pendingTarget=target?players.indexOf(target):-1;shotSide=null;ball.vx=dir.x*speed;ball.vy=dir.y*speed;moveTarget=null;aimVector=null;aimPoint=null;updateHud();
+    const speed=430;marcarPasse(humanSide,selectedIdx);lastTouch=humanSide;escanteioHumano=null;releaseFrom=selectedIdx;releaseUntil=performance.now()+250;ballOwner=-1;pendingTarget=target?players.indexOf(target):-1;shotSide=null;ball.vx=dir.x*speed;ball.vy=dir.y*speed;moveTarget=null;aimVector=null;aimPoint=null;updateHud();
   }
   // Passe direto para o companheiro tocado; ele vem buscar a bola
   let passeAlvo=null;
   function passTo(idx){
     if(ended||!running||ballOwner!==selectedIdx||!players[idx]||players[idx].side!==humanSide||idx===selectedIdx)return;
     const t=players[idx],dx=t.x-ball.x,dy=t.y-ball.y,d=Math.max(1,Math.hypot(dx,dy)),speed=clamp(d*.95+160,380,1000);
-    lastTouch=humanSide;escanteioHumano=null;releaseFrom=selectedIdx;releaseUntil=performance.now()+220;ballOwner=-1;pendingTarget=idx;shotSide=null;ball.vx=dx/d*speed;ball.vy=dy/d*speed;moveTarget=null;aimVector=null;aimPoint=null;
+    marcarPasse(humanSide,selectedIdx);lastTouch=humanSide;escanteioHumano=null;releaseFrom=selectedIdx;releaseUntil=performance.now()+220;ballOwner=-1;pendingTarget=idx;shotSide=null;ball.vx=dx/d*speed;ball.vy=dy/d*speed;moveTarget=null;aimVector=null;aimPoint=null;
     passeAlvo={idx:idx,ate:performance.now()+1800};updateHud();
   }
   function companheiroTocado(pos){
@@ -13753,7 +13755,7 @@ function iniciarCampoAtual(cfg){
   }
   function bannerBP(t,sub){if(overlay){overlay.innerHTML='<div class="fc-banner medio"><small>'+(sub||'BOLA PARADA')+'</small><b>'+t+'</b></div>';overlay.style.opacity="1";}}
   let bpId=0;
-  function pararJogada(){bpId++;espalmando=null;running=false;ballOwner=-1;pendingTarget=-1;shotSide=null;moveTarget=null;aimVector=null;aimPoint=null;aiming=false;dragging=false;tapComBola=false;passeAlvo=null;ball.vx=0;ball.vy=0;}
+  function pararJogada(){impedSet=null;bpId++;espalmando=null;running=false;ballOwner=-1;pendingTarget=-1;shotSide=null;moveTarget=null;aimVector=null;aimPoint=null;aiming=false;dragging=false;tapComBola=false;passeAlvo=null;ball.vx=0;ball.vy=0;}
   // Goleiro pega e lança para um companheiro (a bola viaja, não teletransporta)
   function goleiroRepoe(side){
     const k=players.find(p=>p.gk&&p.side===side);if(!k)return;
@@ -13805,6 +13807,43 @@ function iniciarCampoAtual(cfg){
     if(!alvos.length)return;const t=alvos[Math.floor(Math.random()*alvos.length)];
     const dx=t.p.x-ball.x,dy=t.p.y-ball.y,d=Math.max(1,Math.hypot(dx,dy)),sp=clamp(d*.95+180,420,1000);
     ballOwner=-1;pendingTarget=t.i;releaseFrom=ki;releaseUntil=performance.now()+250;shotSide=null;lastTouch=ataca;ball.vx=dx/d*sp;ball.vy=dy/d*sp;passeAlvo={idx:t.i,ate:performance.now()+1800};
+  }
+
+  // ---------- 🚩 Impedimento (Versão Atual) ----------
+  // No momento do passe, guarda quem do time que passou está em posição de impedimento:
+  // no campo do adversário, à frente da bola e à frente do penúltimo defensor (goleiro conta).
+  let impedSet=null, impedLado=null, impedidos=0;
+  function emImpedimento(p, lado, bolaY){
+    if(!p||p.gk||p.side!==lado)return false;
+    const a=attack(lado), prog=q=>q.x*a.x+q.y*a.y;
+    const meio=vertical?(a.y<0?-H/2:H/2):(a.x<0?-W/2:W/2);
+    const pp=prog(p);
+    if(pp<=meio+1)return false;                       // no próprio campo não tem impedimento
+    if(pp<=bolaY+1)return false;                      // atrás ou na linha da bola
+    const defs=players.filter(q=>q.side!==lado).map(prog).sort((u,v)=>v-u);
+    const penultimo=defs.length>1?defs[1]:-Infinity;
+    return pp>penultimo+6;                            // na mesma linha = está valendo
+  }
+  function marcarPasse(lado, passadorIdx){
+    const a=attack(lado), bolaY=ball.x*a.x+ball.y*a.y;
+    const s=new Set();
+    players.forEach((p,i)=>{if(i!==passadorIdx&&emImpedimento(p,lado,bolaY))s.add(i);});
+    impedSet=s.size?s:null; impedLado=lado;
+  }
+  function marcarImpedimento(idx){
+    const p=players[idx]; if(!p)return;
+    const lado=p.side, defende=lado===humanSide?aiSide:humanSide;
+    const fx=clamp(p.x,margin+40,W-margin-40), fy=clamp(p.y,margin+60,H-margin-60);
+    impedSet=null; impedidos++;
+    pararJogada();
+    bannerBP("IMPEDIMENTO", "🚩 "+String(p.name||"").replace(/[<>&]/g,"")+" estava impedido");
+    players.forEach(q=>{q.x=q.baseX;q.y=q.baseY;q.vx=q.vy=0;q.fx=0;q.fy=0;});
+    const k=closestOutfield(defende,fx,fy);
+    if(k>=0){const c=players[k],a=attack(defende);c.x=fx-a.x*(c.r+ball.r+6);c.y=fy-a.y*(c.r+ball.r+6);c.fx=a.x;c.fy=a.y;ball.x=fx;ball.y=fy;}
+    if(k>=0)setOwner(k);
+    if(defende===humanSide&&k>=0)selectedIdx=k;
+    updateCamera(true);updateHud();const meuBP=bpId;
+    delayed(function(){if(ended||meuBP!==bpId)return;if(overlay)overlay.textContent="";running=true;lastTs=performance.now();bolaParadaAte=performance.now()+700;},1500);
   }
   function tiroDeMeta(defende){
     pararJogada();bannerBP("TIRO DE META");
@@ -14131,6 +14170,7 @@ function iniciarCampoAtual(cfg){
   updateCamera(true);updateHud();drawField();
   campoGame={raf:0,canvas,stop(){ended=true;running=false;cancelAnimationFrame(raf);clearInterval(kickoff);if(window._campoAtualToken===sessionToken)window._campoAtualToken++;timeoutIds.forEach(clearTimeout);timeoutIds.clear();if(btnSwitch)btnSwitch.removeEventListener("click",switchPlayer);if(btnTackle)btnTackle.removeEventListener("click",userTackle);if(btnPass)btnPass.removeEventListener("click",pass);if(btnShoot)btnShoot.removeEventListener("click",userShoot);canvas.removeEventListener("pointerdown",onPointerDown);canvas.removeEventListener("pointermove",onPointerMove);canvas.removeEventListener("pointerup",onPointerUp);canvas.removeEventListener("pointercancel",onPointerUp);}};
   raf=requestAnimationFrame(tick);campoGame.raf=raf;
+  window.__campoImped={get set(){return impedSet;},get total(){return impedidos;},emImpedimento:(p,l,b)=>emImpedimento(p,l,b),marcarPasse:(l,i)=>marcarPasse(l,i)};
   window.__campoDbg={get espalmando(){return espalmando;},espalmar:d=>espalmar(d),get players(){return players;},get sel(){return selectedIdx;},get owner(){return ballOwner;},get ball(){return ball;},get score(){return score;},get running(){return running;},get timeLeft(){return timeLeft;},set timeLeft(v){timeLeft=v;},get lastTouch(){return lastTouch;},escanteio:(a,e)=>escanteio(a,e),tiroDeMeta:d=>tiroDeMeta(d),goal:s=>goal(s),humanSide,aiSide,chuteTeste:(x,y,vx,vy)=>{ballOwner=-1;pendingTarget=-1;passeAlvo=null;ball.x=x;ball.y=y;ball.vx=vx;ball.vy=vy;ball._px=null;shotSide=humanSide;shotId++;releaseFrom=-1;releaseUntil=0;},geo:()=>({W,H,margin,goalSpan,vertical}),cam:()=>({cameraLeft,cameraTop,viewW,viewH}),rect:()=>canvas.getBoundingClientRect(),setOwner:i=>setOwner(i),humanTeam:()=>humanTeam.map(p=>players.indexOf(p))};
 }
 function iniciarCampo(cfg){
@@ -29406,7 +29446,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.190", DATA_V = "08/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.191", DATA_V = "08/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
