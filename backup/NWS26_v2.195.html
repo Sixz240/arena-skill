@@ -27312,12 +27312,13 @@ var timesItalia = ["Inter de Milão", "Napoli", "Juventus", "Milan", "Atalanta",
       '<div style="text-align:center;font-weight:800;opacity:.9">Contagem para 2027</div><div class="cont"></div>' +
       '<div class="card" style="border-color:#7fb2ff;background:linear-gradient(135deg,rgba(255,95,162,.16),rgba(127,178,255,.16))"><h3 style="color:#7fb2ff">🔗 NWS 26 / NWS 27 CONEXÃO</h3>' +
       '<p style="margin:0 0 6px;font-size:.92rem">Quando chegar 2027, o NWS 26 vai ficar com <b>uma única coisa online</b>: a <b>CONEXÃO</b> entre as duas versões.</p>' +
-      '<ul><li>👥 Adicionar amigos que ainda jogam a versão antiga (NWS 26) e quem já está no NWS 27</li><li>💬 Conversar com eles</li><li>⚔️ Jogar <b>Batalha Livre</b> online: NWS 26 contra NWS 27</li><li>🔑 Usar a sua <b>conta do NWS 26 no NWS 27</b>, sem criar outra</li></ul></div>' +
+      '<ul><li>👥 Adicionar amigos que ainda jogam a versão antiga (NWS 26) e quem já está no NWS 27</li><li>💬 Conversar com eles</li><li>⚔️ Jogar <b>Batalha Livre</b> online: NWS 26 contra NWS 27</li><li>🔑 Usar a sua <b>conta do NWS 26 no NWS 27</b>, sem criar outra</li></ul><button type="button" id="nws27-cx" style="margin-top:8px;width:100%;border:0;border-radius:10px;padding:.6rem;font-weight:900;background:linear-gradient(135deg,#ff5fa2,#7fb2ff);color:#12002a;cursor:pointer">🔗 Abrir a CONEXÃO</button></div>' +
       '<div class="card" style="border-color:#3fb950;background:rgba(63,185,80,.12)"><span class="tag" style="background:#3fb950;color:#04210d">✅ CONFIRMADO</span><h3>🇧🇷 Já confirmado no NWS 27</h3><ul><li><b>Brasileirão Série A 2027</b></li><li><b>Brasileirão Série B 2027</b></li><li><b>Brasileirão Ultra Séries 2027</b></li></ul></div>' + '<div class="card"><h3>📅 Temporada 2027</h3><ul><li>Brasileirão 2027 com os times que sobem e caem em 2026</li><li>Elencos e forças atualizados para 2027</li><li>Copa Libertadores e Copa do Brasil 2027</li></ul></div>' +
       '<div class="card"><h3>🌍 Ligas e torneios</h3><ul><li>Premier League, La Liga, Serie A, Ligue 1, Bundesliga, Eredivisie e Liga Portugal 2027/28</li><li>Campeonato das Ligas e Mundial de Clubes renovados</li><li>Novas insígnias e troféus</li></ul></div>' +
       '<div class="card"><h3>⚽ Jogo</h3><ul><li>Campo e goleiros melhorados</li><li>Novos modos e minigames</li><li>Seu progresso do NWS 26 (moedas, títulos e escudos) vai junto</li></ul></div>' +
       '<div style="text-align:center;opacity:.7;font-size:.8rem;margin-top:10px">As novidades podem mudar até o lançamento.</div></div>';
     document.body.appendChild(ov);
+    var cxb = ov.querySelector("#nws27-cx"); if (cxb) cxb.onclick = function(){ fechar(); if (window.abrirConexao) window.abrirConexao(); };
     ov.querySelector("#nws27-x").onclick = function(){ fechar(); try { voltarMenu(); } catch (e) { try { mostrar("menu"); } catch (_) {} } };
     pintarContagem(); timer = setInterval(function(){ if (!ov) { clearInterval(timer); timer = null; return; } pintarContagem(); }, 1000);
   }
@@ -27332,6 +27333,138 @@ var timesItalia = ["Inter de Milão", "Napoli", "Juventus", "Milan", "Atalanta",
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", botao); else botao();
   setTimeout(botao, 1500);
+})();
+</script>
+<script>
+// ===== Modo NWS 26 / NWS 27 CONEXÃO • já existe, mas só conecta quando o NWS 27 for lançado =====
+(function(){
+  "use strict";
+  var LANC = new Date(2027, 0, 1, 0, 0, 0).getTime(), KEY = "eaConexao";
+  function aberta(){ return Date.now() >= LANC && window.NWS27_ONLINE === true; } // o servidor do NWS 27 ainda não existe
+  function ler(){ var d = {}; try { d = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) {} d.amigos = Array.isArray(d.amigos) ? d.amigos : []; d.msgs = Array.isArray(d.msgs) ? d.msgs : []; return d; }
+  function gravar(d){ try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+  function nick(){ var n = ""; try { n = (typeof getNick === "function" && getNick()) || localStorage.getItem("ea_nick") || ""; } catch (e) {} return String(n || "").trim(); }
+  function esc(t){ return String(t == null ? "" : t).replace(/[&<>"']/g, function(c){ return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function falta(){ var d = Math.max(0, LANC - Date.now()); return [[Math.floor(d / 864e5), "dias"], [Math.floor(d % 864e5 / 36e5), "horas"], [Math.floor(d % 36e5 / 6e4), "min"], [Math.floor(d % 6e4 / 1e3), "seg"]]; }
+  var css = document.createElement("style");
+  css.textContent =
+    "#btn-conexao{position:relative;overflow:hidden;border-color:#7fb2ff!important;background:linear-gradient(120deg,#3a0f52,#0f2a5a)!important}" +
+    "#btn-conexao .lk{position:absolute;right:10px;top:10px;background:#ff5fa2;color:#1a0010;font-weight:900;font-size:.68rem;border-radius:20px;padding:.12rem .5rem}" +
+    "#cx-ov{position:fixed;inset:0;z-index:100001;overflow:auto;background:radial-gradient(circle at 70% 0,#14306a,#0a0f2e 55%,#05060f);color:#fff;font-family:system-ui,-apple-system,Segoe UI,sans-serif}" +
+    "#cx-ov *{box-sizing:border-box}#cx-ov .w{max-width:620px;margin:0 auto;padding:14px 14px 34px}" +
+    "#cx-ov .top{display:flex;justify-content:space-between;align-items:center;gap:8px}" +
+    "#cx-ov button{font:inherit;cursor:pointer}" +
+    "#cx-ov .x{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:9px;padding:.45rem .8rem;font-weight:800;width:auto;margin:0}" +
+    "#cx-ov h1{margin:.6rem 0 .1rem;font-size:1.55rem;background:linear-gradient(90deg,#ff5fa2,#7fb2ff);-webkit-background-clip:text;background-clip:text;color:transparent}" +
+    "#cx-ov .pontes{display:flex;align-items:center;justify-content:center;gap:10px;margin:14px 0}" +
+    "#cx-ov .ver{border-radius:14px;padding:10px 14px;font-weight:900;text-align:center;min-width:104px}" +
+    "#cx-ov .v26{background:#0d1117;border:2px solid #fff}#cx-ov .v27{background:linear-gradient(135deg,#ff5fa2,#7fb2ff);color:#12002a}" +
+    "#cx-ov .fio{flex:1;max-width:120px;height:4px;border-radius:4px;background:repeating-linear-gradient(90deg,#7fb2ff 0 10px,transparent 10px 18px);position:relative}" +
+    "#cx-ov .fio.off::after{content:'✖';position:absolute;left:50%;top:50%;transform:translate(-50%,-55%);background:#e5484d;color:#fff;border-radius:50%;width:24px;height:24px;display:grid;place-items:center;font-size:.8rem;font-weight:900}" +
+    "#cx-ov .fio.ligando{animation:cxFio .6s linear infinite}@keyframes cxFio{to{background-position:18px 0}}" +
+    "#cx-ov .st{text-align:center;border-radius:12px;padding:10px;margin:8px 0;font-weight:800}" +
+    "#cx-ov .st.off{background:rgba(229,72,77,.16);border:1px solid #e5484d;color:#ffb3b5}#cx-ov .st.on{background:rgba(127,178,255,.16);border:1px solid #7fb2ff}" +
+    "#cx-ov .cont{display:flex;gap:8px;justify-content:center;margin:8px 0 4px}#cx-ov .cont div{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:6px 9px;min-width:58px;text-align:center}#cx-ov .cont b{display:block;font-size:1.25rem}#cx-ov .cont span{font-size:.7rem;opacity:.8}" +
+    "#cx-ov .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0 8px}" +
+    "#cx-ov .tabs button{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);color:#fff;border-radius:10px;padding:.5rem .2rem;font-weight:800;font-size:.8rem;width:auto;margin:0}" +
+    "#cx-ov .tabs button.on{background:linear-gradient(135deg,#ff5fa2,#7fb2ff);color:#12002a;border-color:transparent}" +
+    "#cx-ov .card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:12px 14px;margin:8px 0}" +
+    "#cx-ov .card h3{margin:0 0 8px;font-size:1rem;color:#7fb2ff}" +
+    "#cx-ov input,#cx-ov select{width:100%;background:#0d1117;color:#fff;border:1px solid #30363d;border-radius:9px;padding:.55rem .6rem;font:inherit;margin:0 0 6px}" +
+    "#cx-ov .row{display:flex;gap:6px}#cx-ov .row>*{flex:1}" +
+    "#cx-ov .bt{background:linear-gradient(135deg,#ff5fa2,#7fb2ff);color:#12002a;border:0;border-radius:10px;padding:.6rem .8rem;font-weight:900;width:100%;margin:4px 0}" +
+    "#cx-ov .amg{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid rgba(255,255,255,.1)}#cx-ov .amg:first-child{border-top:0}" +
+    "#cx-ov .amg b{flex:1}#cx-ov .tagv{font-size:.68rem;font-weight:900;border-radius:20px;padding:.12rem .45rem}#cx-ov .tagv.t26{background:#fff;color:#000}#cx-ov .tagv.t27{background:#ff5fa2;color:#1a0010}" +
+    "#cx-ov .pend{font-size:.72rem;color:#ffb3b5}#cx-ov .mini{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);color:#fff;border-radius:8px;padding:.25rem .5rem;width:auto;margin:0;font-size:.75rem}" +
+    "#cx-ov .chat{max-height:240px;overflow:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:8px}" +
+    "#cx-ov .msg{align-self:flex-end;max-width:85%;background:#1f6feb;border-radius:12px 12px 2px 12px;padding:.4rem .6rem;font-size:.9rem}#cx-ov .msg small{display:block;font-size:.68rem;opacity:.85;margin-top:2px}" +
+    "#cx-ov .vazio{opacity:.65;font-size:.88rem;text-align:center;padding:8px}";
+  document.head.appendChild(css);
+
+  var ov = null, timer = null, aba = "amigos", ligando = false;
+  function fechar(){ if (timer) { clearInterval(timer); timer = null; } if (ov) { ov.remove(); ov = null; } }
+  // tenta conectar no servidor do NWS 27: hoje sempre falha (ele só existe no lançamento)
+  function tentar(acao, pronto){
+    if (ligando) return; ligando = true;
+    var fio = ov && ov.querySelector(".fio"), st = ov && ov.querySelector("#cx-st");
+    if (fio) { fio.classList.remove("off"); fio.classList.add("ligando"); }
+    if (st) { st.className = "st on"; st.textContent = "🔄 Conectando ao NWS 27" + (acao ? " para " + acao : "") + "..."; }
+    setTimeout(function(){
+      ligando = false; if (!ov) return;
+      if (aberta()) { if (st) { st.className = "st on"; st.textContent = "✅ Conectado!"; } if (pronto) pronto(true); return; }
+      if (fio) { fio.classList.remove("ligando"); fio.classList.add("off"); }
+      if (st) { st.className = "st off"; st.innerHTML = "❌ Ainda não dá pra conectar.<br><span style='font-weight:600;font-size:.86rem'>O NWS 27 ainda não foi lançado. A CONEXÃO liga sozinha no lançamento.</span>"; }
+      if (pronto) pronto(false);
+    }, 1800);
+  }
+  function corpo(){
+    var d = ler(), n = nick(), h = "";
+    if (aba === "amigos") {
+      h += '<div class="card"><h3>👥 Adicionar amigo</h3><input id="cx-nick" maxlength="20" placeholder="Nick do amigo">' +
+        '<div class="row"><select id="cx-ver"><option value="26">Joga o NWS 26</option><option value="27">Joga o NWS 27</option></select></div>' +
+        '<button type="button" class="bt" id="cx-add">➕ Mandar pedido de amizade</button></div>' +
+        '<div class="card"><h3>Seus amigos da CONEXÃO</h3>' + (d.amigos.length ? d.amigos.map(function(a, i){ return '<div class="amg"><span class="tagv t' + (a.v === "27" ? "27" : "26") + '">NWS ' + (a.v === "27" ? "27" : "26") + '</span><b>' + esc(a.n) + '</b><span class="pend">⏳ pedido não enviado</span><button type="button" class="mini" data-rm="' + i + '">✖</button></div>'; }).join("") : '<div class="vazio">Nenhum amigo ainda.</div>') + '</div>';
+    } else if (aba === "chat") {
+      h += '<div class="card"><h3>💬 Conversa</h3><div class="chat">' + (d.msgs.length ? d.msgs.map(function(m){ return '<div class="msg">' + esc(m.t) + '<small>' + esc(m.para || "todos") + ' • ⏳ não enviada</small></div>'; }).join("") : '<div class="vazio">Escreva pros seus amigos do NWS 26 e do NWS 27. As mensagens ficam guardadas aqui até a CONEXÃO abrir.</div>') + '</div>' +
+        '<select id="cx-para"><option value="">Pra todos os amigos</option>' + d.amigos.map(function(a){ return '<option>' + esc(a.n) + '</option>'; }).join("") + '</select>' +
+        '<div class="row"><input id="cx-txt" maxlength="200" placeholder="Mensagem"><button type="button" class="bt" id="cx-env" style="flex:0 0 90px">Enviar</button></div></div>';
+    } else if (aba === "batalha") {
+      h += '<div class="card"><h3>⚔️ Batalha Livre • NWS 26 x NWS 27</h3><p style="margin:0 0 8px;font-size:.9rem;opacity:.9">Jogue a Batalha Livre online contra quem já está no NWS 27.</p>' +
+        '<select id="cx-rival"><option value="">Qualquer jogador do NWS 27</option>' + d.amigos.map(function(a){ return '<option>' + esc(a.n) + '</option>'; }).join("") + '</select>' +
+        '<button type="button" class="bt" id="cx-bat">🔎 Procurar partida</button></div>';
+    } else {
+      h += '<div class="card"><h3>🔑 Sua conta no NWS 27</h3>' + (n ? '<p style="margin:0 0 8px">Conta do NWS 26: <b>' + esc(n) + '</b></p><p style="margin:0 0 8px;font-size:.88rem;opacity:.85">No NWS 27 você entra com essa mesma conta, sem criar outra. Moedas, títulos e escudos vão junto.</p>' : '<p style="margin:0 0 8px;font-size:.9rem">Você ainda não tem nick no NWS 26. Crie um no menu pra usar a mesma conta no NWS 27.</p>') +
+        '<button type="button" class="bt" id="cx-conta">🔗 Ligar minha conta ao NWS 27</button></div>';
+    }
+    return h;
+  }
+  function pintar(){
+    if (!ov) return;
+    ov.querySelectorAll(".tabs button").forEach(function(b){ b.classList.toggle("on", b.getAttribute("data-a") === aba); });
+    var c = ov.querySelector("#cx-corpo"); c.innerHTML = corpo();
+    var q = function(id){ return c.querySelector(id); };
+    if (q("#cx-add")) q("#cx-add").onclick = function(){
+      var n = q("#cx-nick").value.trim().replace(/\s+/g, ""), v = q("#cx-ver").value; if (!n) { q("#cx-nick").focus(); return; }
+      var d = ler(); if (!d.amigos.some(function(a){ return a.n.toLowerCase() === n.toLowerCase(); })) { d.amigos.push({ n: n, v: v }); gravar(d); }
+      tentar("mandar o pedido", function(){ pintar(); });
+    };
+    c.querySelectorAll("[data-rm]").forEach(function(b){ b.onclick = function(){ var d = ler(); d.amigos.splice(+b.getAttribute("data-rm"), 1); gravar(d); pintar(); }; });
+    if (q("#cx-env")) q("#cx-env").onclick = function(){
+      var t = q("#cx-txt").value.trim(); if (!t) return; var d = ler(); d.msgs.push({ t: t, para: q("#cx-para").value }); d.msgs = d.msgs.slice(-50); gravar(d);
+      tentar("enviar a mensagem", function(){ pintar(); });
+    };
+    if (q("#cx-bat")) q("#cx-bat").onclick = function(){ tentar("procurar partida"); };
+    if (q("#cx-conta")) q("#cx-conta").onclick = function(){ tentar("ligar sua conta"); };
+  }
+  function pintarCont(){ var c = ov && ov.querySelector(".cont"); if (c) c.innerHTML = falta().map(function(x){ return "<div><b>" + x[0] + "</b><span>" + x[1] + "</span></div>"; }).join(""); }
+  function abrir(){
+    fechar(); aba = "amigos"; ligando = false;
+    ov = document.createElement("div"); ov.id = "cx-ov";
+    ov.innerHTML = '<div class="w"><div class="top"><button type="button" class="x" id="cx-x">← Menu</button><span style="opacity:.8;font-weight:700">' + (nick() ? "👤 " + esc(nick()) : "Sem nick") + '</span></div>' +
+      '<h1>🔗 NWS 26 / NWS 27 CONEXÃO</h1><div style="opacity:.85;font-size:.92rem">Amigos, conversa e Batalha Livre entre quem joga o NWS 26 e quem já está no NWS 27.</div>' +
+      '<div class="pontes"><div class="ver v26">NWS 26<br><small style="font-weight:600">você</small></div><div class="fio off"></div><div class="ver v27">NWS 27<br><small style="font-weight:700">2027</small></div></div>' +
+      '<div id="cx-st" class="st off">❌ Ainda não dá pra conectar.<br><span style="font-weight:600;font-size:.86rem">O NWS 27 ainda não foi lançado. A CONEXÃO liga sozinha no lançamento.</span></div>' +
+      '<div style="text-align:center;font-weight:800;opacity:.9;margin-top:6px">A CONEXÃO abre em</div><div class="cont"></div>' +
+      '<button type="button" class="bt" id="cx-tentar" style="margin-top:8px">🔄 Tentar conectar</button>' +
+      '<div class="tabs"><button type="button" data-a="amigos">👥 Amigos</button><button type="button" data-a="chat">💬 Conversa</button><button type="button" data-a="batalha">⚔️ Batalha</button><button type="button" data-a="conta">🔑 Conta</button></div>' +
+      '<div id="cx-corpo"></div></div>';
+    document.body.appendChild(ov);
+    ov.querySelector("#cx-x").onclick = function(){ fechar(); try { voltarMenu(); } catch (e) { try { mostrar("menu"); } catch (_) {} } };
+    ov.querySelector("#cx-tentar").onclick = function(){ tentar(""); };
+    ov.querySelectorAll(".tabs button").forEach(function(b){ b.onclick = function(){ aba = b.getAttribute("data-a"); pintar(); }; });
+    pintar(); pintarCont(); timer = setInterval(function(){ if (!ov) { clearInterval(timer); timer = null; return; } pintarCont(); }, 1000);
+  }
+  window.abrirConexao = abrir;
+  function botao(){
+    if (document.getElementById("btn-conexao")) return;
+    var ref = document.getElementById("btn-nws27"); if (!ref || !ref.parentNode) return;
+    var b = document.createElement("button"); b.type = "button"; b.className = "menu-btn"; b.id = "btn-conexao";
+    b.innerHTML = '<span class="lk">🔒 ABRE EM 2027</span><h3>🔗 CONEXÃO NWS 26 / 27</h3><p>Amigos, conversa e Batalha Livre com quem joga o NWS 27</p>';
+    b.addEventListener("click", function(ev){ ev.preventDefault(); ev.stopPropagation(); abrir(); });
+    ref.parentNode.insertBefore(b, ref.nextSibling);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", botao); else botao();
+  setTimeout(botao, 1600); setTimeout(botao, 3000);
 })();
 </script>
 <script>
@@ -29610,7 +29743,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.194", DATA_V = "09/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.195", DATA_V = "09/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
