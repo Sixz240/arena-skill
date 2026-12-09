@@ -27337,9 +27337,48 @@ var timesItalia = ["Inter de Milão", "Napoli", "Juventus", "Milan", "Atalanta",
 </script>
 <script>
 // ===== Modo NWS 26 / NWS 27 CONEXÃO • já existe, mas só conecta quando o NWS 27 for lançado =====
+// Como conecta: cada jogo tem o SEU Firebase, mas a CONEXÃO sempre usa o Firebase do NWS 26 (o antigo),
+// aberto como um segundo app chamado "conexao". Pra colocar no NWS 27: copie este bloco inteiro e troque
+// só VERSAO_JOGO para "27". O Firebase principal do NWS 27 continua sendo outro.
 (function(){
   "use strict";
   var LANC = new Date(2027, 0, 1, 0, 0, 0).getTime(), KEY = "eaConexao";
+  var VERSAO_JOGO = "26"; // no NWS 27: "27"
+  var CONFIG_CONEXAO = { // Firebase do NWS 26: é aqui que os dois jogos se encontram
+    apiKey: "AIzaSyALE6o2B79wzAyaCEvtI1HlAPV_FIfboCE",
+    authDomain: "football-sports-42d9f.firebaseapp.com",
+    databaseURL: "https://football-sports-42d9f-default-rtdb.firebaseio.com",
+    projectId: "football-sports-42d9f"
+  };
+  var cxBanco = null;
+  function cxDb(){
+    if (cxBanco) return cxBanco;
+    try { var app = null; try { app = firebase.app("conexao"); } catch (e) {} if (!app || app.name !== "conexao") app = firebase.initializeApp(CONFIG_CONEXAO, "conexao"); cxBanco = app.database(); } catch (e) { cxBanco = null; }
+    return cxBanco;
+  }
+  function k(n){ return String(n || "").replace(/[.#$\[\]\/]/g, "_"); }
+  function par(a, b){ a = k(a).toLowerCase(); b = k(b).toLowerCase(); return a < b ? a + "__" + b : b + "__" + a; }
+  var TS = function(){ try { return firebase.database.ServerValue.TIMESTAMP; } catch (e) { return Date.now(); } };
+  var conectado = false, recebidos = {}, ouvindo = null;
+  // manda o que ficou guardado no aparelho e começa a ouvir pedidos de amizade
+  function sincronizar(){
+    var db = cxDb(), me = nick(); if (!db || !me) return Promise.resolve(false);
+    var d = ler(), jobs = [];
+    try { var on = db.ref("conexao/online/" + k(me)); on.set({ v: VERSAO_JOGO, t: TS() }); on.onDisconnect().remove(); } catch (e) {}
+    d.amigos.forEach(function(a){ if (a.env) return; jobs.push(db.ref("conexao/pedidos/" + k(a.n) + "/" + k(me)).set({ de: me, v: VERSAO_JOGO, t: TS() }).then(function(){ a.env = true; })); });
+    d.msgs.forEach(function(m){ if (m.env) return; var alvos = m.para ? [m.para] : d.amigos.map(function(a){ return a.n; });
+      jobs.push(Promise.all(alvos.map(function(n){ return db.ref("conexao/chat/" + par(me, n)).push({ de: me, v: VERSAO_JOGO, t: m.t, ts: TS() }); })).then(function(){ m.env = true; })); });
+    if (!ouvindo) { ouvindo = db.ref("conexao/pedidos/" + k(me)); ouvindo.on("value", function(sn){ recebidos = (sn && sn.val && sn.val()) || {}; if (ov) pintar(); }); }
+    return Promise.all(jobs).then(function(){ gravar(d); return true; });
+  }
+  function aceitar(de, v){
+    var db = cxDb(), me = nick(); if (!db || !me) return;
+    var d = ler(); var a = d.amigos.find(function(x){ return x.n.toLowerCase() === String(de).toLowerCase(); });
+    if (a) { a.ok = true; a.env = true; a.v = v; } else d.amigos.push({ n: de, v: v, ok: true, env: true }); gravar(d);
+    db.ref("conexao/amigos/" + k(me) + "/" + k(de)).set({ n: de, v: v });
+    db.ref("conexao/amigos/" + k(de) + "/" + k(me)).set({ n: me, v: VERSAO_JOGO });
+    db.ref("conexao/pedidos/" + k(me) + "/" + k(de)).remove();
+  }
   function aberta(){ return Date.now() >= LANC && window.NWS27_ONLINE === true; } // o servidor do NWS 27 ainda não existe
   function ler(){ var d = {}; try { d = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) {} d.amigos = Array.isArray(d.amigos) ? d.amigos : []; d.msgs = Array.isArray(d.msgs) ? d.msgs : []; return d; }
   function gravar(d){ try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
@@ -27391,7 +27430,12 @@ var timesItalia = ["Inter de Milão", "Napoli", "Juventus", "Milan", "Atalanta",
     if (st) { st.className = "st on"; st.textContent = "🔄 Conectando ao NWS 27" + (acao ? " para " + acao : "") + "..."; }
     setTimeout(function(){
       ligando = false; if (!ov) return;
-      if (aberta()) { if (st) { st.className = "st on"; st.textContent = "✅ Conectado!"; } if (pronto) pronto(true); return; }
+      if (aberta() && cxDb() && nick()) {
+        if (fio) { fio.classList.remove("ligando", "off"); }
+        sincronizar().then(function(){ conectado = true; if (st) { st.className = "st on"; st.textContent = "✅ Conectado na CONEXÃO!"; } if (pronto) pronto(true); }, function(){ if (st) { st.className = "st off"; st.textContent = "❌ O servidor da CONEXÃO não respondeu. Tente de novo."; } if (pronto) pronto(false); });
+        return;
+      }
+      if (aberta() && !nick()) { if (fio) { fio.classList.remove("ligando"); fio.classList.add("off"); } if (st) { st.className = "st off"; st.textContent = "❌ Crie um nick no menu pra usar a CONEXÃO."; } if (pronto) pronto(false); return; }
       if (fio) { fio.classList.remove("ligando"); fio.classList.add("off"); }
       if (st) { st.className = "st off"; st.innerHTML = "❌ Ainda não dá pra conectar.<br><span style='font-weight:600;font-size:.86rem'>O NWS 27 ainda não foi lançado. A CONEXÃO liga sozinha no lançamento.</span>"; }
       if (pronto) pronto(false);
@@ -27400,12 +27444,14 @@ var timesItalia = ["Inter de Milão", "Napoli", "Juventus", "Milan", "Atalanta",
   function corpo(){
     var d = ler(), n = nick(), h = "";
     if (aba === "amigos") {
+      var rec = Object.keys(recebidos || {}).map(function(x){ return recebidos[x]; }).filter(function(x){ return x && x.de; });
+      if (rec.length) h += '<div class="card" style="border-color:#3fb950"><h3 style="color:#7ee787">📨 Pedidos de amizade</h3>' + rec.map(function(r){ return '<div class="amg"><span class="tagv t' + (r.v === "27" ? "27" : "26") + '">NWS ' + (r.v === "27" ? "27" : "26") + '</span><b>' + esc(r.de) + '</b><button type="button" class="mini" data-ac="' + esc(r.de) + '" data-v="' + (r.v === "27" ? "27" : "26") + '">✔ Aceitar</button></div>'; }).join("") + '</div>';
       h += '<div class="card"><h3>👥 Adicionar amigo</h3><input id="cx-nick" maxlength="20" placeholder="Nick do amigo">' +
         '<div class="row"><select id="cx-ver"><option value="26">Joga o NWS 26</option><option value="27">Joga o NWS 27</option></select></div>' +
         '<button type="button" class="bt" id="cx-add">➕ Mandar pedido de amizade</button></div>' +
-        '<div class="card"><h3>Seus amigos da CONEXÃO</h3>' + (d.amigos.length ? d.amigos.map(function(a, i){ return '<div class="amg"><span class="tagv t' + (a.v === "27" ? "27" : "26") + '">NWS ' + (a.v === "27" ? "27" : "26") + '</span><b>' + esc(a.n) + '</b><span class="pend">⏳ pedido não enviado</span><button type="button" class="mini" data-rm="' + i + '">✖</button></div>'; }).join("") : '<div class="vazio">Nenhum amigo ainda.</div>') + '</div>';
+        '<div class="card"><h3>Seus amigos da CONEXÃO</h3>' + (d.amigos.length ? d.amigos.map(function(a, i){ return '<div class="amg"><span class="tagv t' + (a.v === "27" ? "27" : "26") + '">NWS ' + (a.v === "27" ? "27" : "26") + '</span><b>' + esc(a.n) + '</b><span class="pend">' + (a.ok ? '✅ amigo' : a.env ? '📨 pedido enviado' : '⏳ pedido não enviado') + '</span><button type="button" class="mini" data-rm="' + i + '">✖</button></div>'; }).join("") : '<div class="vazio">Nenhum amigo ainda.</div>') + '</div>';
     } else if (aba === "chat") {
-      h += '<div class="card"><h3>💬 Conversa</h3><div class="chat">' + (d.msgs.length ? d.msgs.map(function(m){ return '<div class="msg">' + esc(m.t) + '<small>' + esc(m.para || "todos") + ' • ⏳ não enviada</small></div>'; }).join("") : '<div class="vazio">Escreva pros seus amigos do NWS 26 e do NWS 27. As mensagens ficam guardadas aqui até a CONEXÃO abrir.</div>') + '</div>' +
+      h += '<div class="card"><h3>💬 Conversa</h3><div class="chat">' + (d.msgs.length ? d.msgs.map(function(m){ return '<div class="msg">' + esc(m.t) + '<small>' + esc(m.para || "todos") + ' • ' + (m.env ? '✔ enviada' : '⏳ não enviada') + '</small></div>'; }).join("") : '<div class="vazio">Escreva pros seus amigos do NWS 26 e do NWS 27. As mensagens ficam guardadas aqui até a CONEXÃO abrir.</div>') + '</div>' +
         '<select id="cx-para"><option value="">Pra todos os amigos</option>' + d.amigos.map(function(a){ return '<option>' + esc(a.n) + '</option>'; }).join("") + '</select>' +
         '<div class="row"><input id="cx-txt" maxlength="200" placeholder="Mensagem"><button type="button" class="bt" id="cx-env" style="flex:0 0 90px">Enviar</button></div></div>';
     } else if (aba === "batalha") {
@@ -27428,17 +27474,18 @@ var timesItalia = ["Inter de Milão", "Napoli", "Juventus", "Milan", "Atalanta",
       var d = ler(); if (!d.amigos.some(function(a){ return a.n.toLowerCase() === n.toLowerCase(); })) { d.amigos.push({ n: n, v: v }); gravar(d); }
       tentar("mandar o pedido", function(){ pintar(); });
     };
+    c.querySelectorAll("[data-ac]").forEach(function(b){ b.onclick = function(){ aceitar(b.getAttribute("data-ac"), b.getAttribute("data-v")); delete recebidos[k(b.getAttribute("data-ac"))]; pintar(); }; });
     c.querySelectorAll("[data-rm]").forEach(function(b){ b.onclick = function(){ var d = ler(); d.amigos.splice(+b.getAttribute("data-rm"), 1); gravar(d); pintar(); }; });
     if (q("#cx-env")) q("#cx-env").onclick = function(){
       var t = q("#cx-txt").value.trim(); if (!t) return; var d = ler(); d.msgs.push({ t: t, para: q("#cx-para").value }); d.msgs = d.msgs.slice(-50); gravar(d);
       tentar("enviar a mensagem", function(){ pintar(); });
     };
-    if (q("#cx-bat")) q("#cx-bat").onclick = function(){ tentar("procurar partida"); };
+    if (q("#cx-bat")) q("#cx-bat").onclick = function(){ var rv = q("#cx-rival").value; tentar("procurar partida", function(ok){ if (!ok) return; var db = cxDb(), me = nick(); try { db.ref("conexao/fila/" + k(me)).set({ n: me, v: VERSAO_JOGO, rival: rv || "", t: TS() }); db.ref("conexao/fila/" + k(me)).onDisconnect().remove(); } catch (e) {} var st = ov && ov.querySelector("#cx-st"); if (st) st.textContent = "🔎 Procurando um jogador do NWS " + (VERSAO_JOGO === "26" ? "27" : "26") + "..."; }); };
     if (q("#cx-conta")) q("#cx-conta").onclick = function(){ tentar("ligar sua conta"); };
   }
   function pintarCont(){ var c = ov && ov.querySelector(".cont"); if (c) c.innerHTML = falta().map(function(x){ return "<div><b>" + x[0] + "</b><span>" + x[1] + "</span></div>"; }).join(""); }
   function abrir(){
-    fechar(); aba = "amigos"; ligando = false;
+    fechar(); aba = "amigos"; ligando = false; conectado = false;
     ov = document.createElement("div"); ov.id = "cx-ov";
     ov.innerHTML = '<div class="w"><div class="top"><button type="button" class="x" id="cx-x">← Menu</button><span style="opacity:.8;font-weight:700">' + (nick() ? "👤 " + esc(nick()) : "Sem nick") + '</span></div>' +
       '<h1>🔗 NWS 26 / NWS 27 CONEXÃO</h1><div style="opacity:.85;font-size:.92rem">Amigos, conversa e Batalha Livre entre quem joga o NWS 26 e quem já está no NWS 27.</div>' +
@@ -27452,9 +27499,10 @@ var timesItalia = ["Inter de Milão", "Napoli", "Juventus", "Milan", "Atalanta",
     ov.querySelector("#cx-x").onclick = function(){ fechar(); try { voltarMenu(); } catch (e) { try { mostrar("menu"); } catch (_) {} } };
     ov.querySelector("#cx-tentar").onclick = function(){ tentar(""); };
     ov.querySelectorAll(".tabs button").forEach(function(b){ b.onclick = function(){ aba = b.getAttribute("data-a"); pintar(); }; });
-    pintar(); pintarCont(); timer = setInterval(function(){ if (!ov) { clearInterval(timer); timer = null; return; } pintarCont(); }, 1000);
+    pintar(); pintarCont(); if (aberta()) tentar(""); timer = setInterval(function(){ if (!ov) { clearInterval(timer); timer = null; return; } pintarCont(); }, 1000);
   }
   window.abrirConexao = abrir;
+  window.__conexao = { cxDb: cxDb, sincronizar: sincronizar, aceitar: aceitar, get recebidos(){ return recebidos; }, VERSAO_JOGO: VERSAO_JOGO };
   function botao(){
     if (document.getElementById("btn-conexao")) return;
     var ref = document.getElementById("btn-nws27"); if (!ref || !ref.parentNode) return;
@@ -29743,7 +29791,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.195", DATA_V = "09/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.196", DATA_V = "09/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
