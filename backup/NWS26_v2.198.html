@@ -29791,7 +29791,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.197", DATA_V = "10/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.198", DATA_V = "10/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -38496,19 +38496,47 @@ if (typeof module !== "undefined") module.exports = Motor;
   function srcEscudo(nome){ try { return (typeof ESCUDOS_CLUBE !== "undefined" && ESCUDOS_CLUBE[nome]) || ""; } catch(e){ return ""; } }
   function imgEscudo(nome, t){ var s = srcEscudo(nome); t = t || 32; return s ? '<img src="' + s + '" style="width:' + t + 'px;height:' + t + 'px;object-fit:contain;vertical-align:middle" alt="">' : '<span style="display:inline-block;width:' + t + 'px;text-align:center">🛡️</span>'; }
 
+  // ---------- foto de jogador real: carta do próprio NWS 26 ou foto enviada pelo admin ----------
+  function norm(x){ return String(x || "").replace(/#U([0-9a-f]{4})/gi, function(m, h){ return String.fromCharCode(parseInt(h, 16)); }).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+  function cartas(){ try { return (typeof ULT_CARDS !== "undefined" && ULT_CARDS) || []; } catch(e){ return []; } }
+  function cartasDe(nome){
+    var w = norm(nome).split(" ").filter(function(x){ return x.length >= 3 && x !== "jr" && x !== "junior"; }); if (!w.length) return [];
+    return cartas().map(function(c){ var t = " " + norm(c.id + " " + c.n) + " ", n = w.filter(function(x){ return t.indexOf(" " + x + " ") >= 0; }).length; return { c: c, n: n }; })
+      .filter(function(o){ return o.n > 0 && o.c.img; }).sort(function(a, b){ return b.n - a.n || (b.c.ovr || 0) - (a.c.ovr || 0); }).map(function(o){ return o.c; });
+  }
+  function cartaPorId(id){ var l = cartas(); for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
+  function fotoHTML(j, cores, tam){
+    var s = tam || 64, h = Math.round(s * 1.2), st = 'width:' + s + 'px;height:' + h + 'px;display:block;border-radius:10px;background:#0a1510;';
+    if (j.foto) return '<img src="' + j.foto + '" alt="" style="' + st + 'object-fit:cover">';
+    var c = j.carta ? cartaPorId(j.carta) : (j.real ? cartasDe(j.nome)[0] : null);
+    if (c) return '<img src="' + c.img + '" alt="" style="' + st + 'object-fit:contain">';
+    return rostoSVG(j.rosto || j.id, cores, s, j.dicas);
+  }
+  function reduzirFoto(arq, cb){
+    var fr = new FileReader();
+    fr.onload = function(){ var im = new Image(); im.onload = function(){ var W = 120, H = 144, cv = document.createElement("canvas"); cv.width = W; cv.height = H; var k = Math.max(W / im.width, H / im.height), w = im.width * k, h = im.height * k; var g = cv.getContext("2d"); g.fillStyle = "#0a1510"; g.fillRect(0, 0, W, H); g.drawImage(im, (W - w) / 2, (H - h) / 4, w, h); cb(cv.toDataURL("image/jpeg", 0.8)); }; im.onerror = function(){ cb(null); }; im.src = fr.result; };
+    fr.onerror = function(){ cb(null); }; fr.readAsDataURL(arq);
+  }
+
   // ---------- times bot ----------
-  var BOTS = ["Manchester Brasil", "Real Madrid", "Barcelona do Norte", "Inter Paulista", "Bayern Bahia", "Juventus Mineira", "Liverpool do Sul", "Milan Carioca", "Atlético Nordeste", "Arsenal Gaúcho", "Chelsea Capixaba", "Ajax Amazonas", "Porto Pantanal", "Benfica Baiano", "Boca Brasileira", "River Recife", "Napoli Potiguar", "Dortmund Goiano", "Sporting Sertão", "Celtic Cerrado"];
+  var NDIV = 5; // Divisão 1 é a mais forte; time novo começa na mais baixa que tiver vaga
+  function nomeDiv(d){ return "Divisão " + d; }
+  var BOTS_BASE = ["Manchester Brasil", "Real Madrid", "Barcelona do Norte", "Inter Paulista", "Bayern Bahia", "Juventus Mineira", "Liverpool do Sul", "Milan Carioca", "Atlético Nordeste", "Arsenal Gaúcho", "Chelsea Capixaba", "Ajax Amazonas", "Porto Pantanal", "Benfica Baiano", "Boca Brasileira", "River Recife", "Napoli Potiguar", "Dortmund Goiano", "Sporting Sertão", "Celtic Cerrado"];
+  var BOTS = (function(){ var out = BOTS_BASE.slice(), vis = {}; out.forEach(function(n){ vis[n] = 1; });
+    var A = ["Manchester", "Inter", "Atlético", "Sporting", "Real", "Racing", "Olympique", "Dínamo", "Estrela", "União"], B = ["Paulista", "Mineiro", "Baiano", "Carioca", "Gaúcho", "Paraense", "Cearense", "Goiano", "Potiguar", "Catarinense"];
+    for (var i = 0; out.length < 80 && i < 100; i++) { var n = A[i % 10] + " " + B[(i * 3 + Math.floor(i / 10)) % 10]; if (!vis[n]) { vis[n] = 1; out.push(n); } }
+    return out; })();
   var CORES_BOT = [["#c8102e", "#ffffff"], ["#ffffff", "#d4af37"], ["#a50044", "#004d98"], ["#0a2a66", "#111111"], ["#dc052d", "#ffffff"], ["#111111", "#ffffff"], ["#c8102e", "#f6eb61"], ["#fb090b", "#111111"], ["#1d4ed8", "#ffffff"], ["#ef0107", "#ffffff"], ["#034694", "#ffffff"], ["#d2122e", "#ffffff"], ["#003893", "#ffffff"], ["#e30613", "#ffffff"], ["#0033a0", "#f7c600"], ["#ffffff", "#e30613"], ["#12a0d7", "#ffffff"], ["#fde100", "#111111"], ["#007a33", "#ffffff"], ["#16803c", "#ffffff"]];
 
   // estado vindo do Firebase (com cópia local se a nuvem não responder)
-  var S = { mercado: {}, times: {}, liga: {}, escudosUsados: {}, nuvem: false };
-  function salvarLocal(){ try { localStorage.setItem("penaltyLocal", JSON.stringify({ mercado: S.mercado, times: S.times, liga: S.liga, escudosUsados: S.escudosUsados })); } catch(e){} }
-  function carregarLocal(){ try { var d = JSON.parse(localStorage.getItem("penaltyLocal") || "null"); if (d) { S.mercado = d.mercado || {}; S.times = d.times || {}; S.liga = d.liga || {}; S.escudosUsados = d.escudosUsados || {}; } } catch(e){} }
+  var S = { mercado: {}, times: {}, liga: {}, ligas: {}, escudosUsados: {}, nuvem: false };
+  function salvarLocal(){ try { localStorage.setItem("penaltyLocal", JSON.stringify({ mercado: S.mercado, times: S.times, liga: S.liga, ligas: S.ligas, escudosUsados: S.escudosUsados })); } catch(e){} }
+  function carregarLocal(){ try { var d = JSON.parse(localStorage.getItem("penaltyLocal") || "null"); if (d) { S.mercado = d.mercado || {}; S.times = d.times || {}; S.liga = d.liga || {}; S.ligas = d.ligas || {}; S.escudosUsados = d.escudosUsados || {}; } } catch(e){} }
   var ouvindo = false;
   function ouvir(){
     if (ouvindo) return; ouvindo = true; carregarLocal();
     var r = ref(""); if (!r) return;
-    r.on("value", function(sn){ var v = sn.val() || {}; S.mercado = v.mercado || {}; S.times = v.times || {}; S.liga = v.liga || {}; S.escudosUsados = v.escudosUsados || {}; S.nuvem = true; salvarLocal(); redesenhar(); }, function(err){ S.nuvem = false; S.erro = String(err && err.message || err); redesenhar(); });
+    r.on("value", function(sn){ var v = sn.val() || {}; S.mercado = v.mercado || {}; S.times = v.times || {}; S.liga = v.liga || {}; S.ligas = v.ligas || {}; S.escudosUsados = v.escudosUsados || {}; S.nuvem = true; salvarLocal(); redesenhar(); }, function(err){ S.nuvem = false; S.erro = String(err && err.message || err); redesenhar(); });
   }
   function gravar(caminho, valor){
     var partes = caminho.split("/"), alvo = S; for (var i = 0; i < partes.length - 1; i++) { alvo[partes[i]] = alvo[partes[i]] || {}; alvo = alvo[partes[i]]; }
@@ -38533,38 +38561,52 @@ if (typeof module !== "undefined") module.exports = Motor;
     var p = { id: id, nome: String(j.nome || "").slice(0, 40), pais: j.pais || "Brasil", pos: POS[j.pos] ? j.pos : "ATA", idade: Math.max(15, Math.min(45, +j.idade || 25)), nivel: nivel, hab: habilidades(id + (j.nome || ""), j.pos, nivel), rosto: j.rosto || (j.nome + ":" + id), preco: Math.max(0, +j.preco || precoSugerido(nivel, +j.idade || 25)), real: true, criado: Date.now(), por: meuNick() };
     p.salario = salario(p.preco);
     if (j.dicas) p.dicas = j.dicas;
+    if (j.carta) p.carta = j.carta;
+    if (j.foto) p.foto = j.foto;
     return gravar("mercado/" + id, p);
   }
   function removerDoMercado(id){ if (!admin()) return; return gravar("mercado/" + id, null); }
-  function encherLigaComBots(){
-    if (!admin()) return Promise.resolve(0);
-    var humanos = Object.keys(S.times).map(function(k){ return S.times[k]; });
-    var liga = {}; humanos.forEach(function(t){ liga[t.id] = { id: t.id, nome: t.nome, escudo: t.escudo, bot: false, dono: t.dono }; });
-    Object.keys(S.liga).forEach(function(k){ var t = S.liga[k]; if (t && t.bot) liga[k] = t; }); // mantém bots que já existem
-    // se entrou gente de verdade e a liga passou do limite, sai bot pra dar a vaga
-    var promessas = [];
-    var botsAtuais = Object.keys(liga).filter(function(k){ return liga[k].bot; });
-    while (Object.keys(liga).length > LIGA_TAM && botsAtuais.length) { var sai = liga[botsAtuais.pop()]; promessas.push(liberarEscudo(sai.escudoChave, "bot:" + sai.id)); delete liga[sai.id]; }
-    var faltam = LIGA_TAM - Object.keys(liga).length, nomesUsados = {}; Object.keys(liga).forEach(function(k){ nomesUsados[liga[k].nome] = 1; });
-    var livres = todosEscudos().filter(function(e){ return !S.escudosUsados[e.chave] && !/^Personalizado/i.test(e.nome); }); // bot não pega escudo personalizado
-    var feitos = 0, r = gerador("bots:" + Date.now());
+  function divDoTime(t){ return (t && +t.divisao) || NDIV; }
+  function humanosDiv(d){ return Object.keys(S.times).map(function(k){ return S.times[k]; }).filter(function(t){ return t && divDoTime(t) === d; }); }
+  function botsDiv(d){ var L = S.ligas[d] || {}; return Object.keys(L).map(function(k){ return L[k]; }).filter(function(t){ return t && t.bot; }); }
+  function timesDiv(d){
+    var h = humanosDiv(d).map(function(t){ return { id: t.id, nome: t.nome, escudo: t.escudo, bot: false, dono: t.dono, elenco: t.elenco, divisao: d }; });
+    var b = botsDiv(d).sort(function(x, y){ return (y.nivel || 0) - (x.nivel || 0); });
+    return h.concat(b).slice(0, Math.max(LIGA_TAM, h.length));
+  }
+  function encherDiv(d, r, nomesUsados, livres, promessas){
+    var liga = {}; botsDiv(d).forEach(function(t){ liga[t.id] = t; });
+    var humanos = humanosDiv(d).length, botsIds = Object.keys(liga);
+    while (humanos + botsIds.length > LIGA_TAM && botsIds.length) { var sai = liga[botsIds.pop()]; promessas.push(liberarEscudo(sai.escudoChave, "bot:" + sai.id)); delete liga[sai.id]; }
+    var faltam = LIGA_TAM - humanos - Object.keys(liga).length, feitos = 0;
     for (var i = 0; i < BOTS.length && faltam > 0; i++) {
       var nome = BOTS[i]; if (nomesUsados[nome]) continue;
-      // se existir escudo com o mesmo nome do time (ex.: Real Madrid), tenta ele primeiro
       var ix = livres.findIndex(function(e){ return e.nome.toLowerCase() === nome.toLowerCase(); }); if (ix < 0) ix = Math.floor(r() * livres.length);
       var e = livres.splice(ix, 1)[0]; if (!e) break;
-      var id = "bot" + hash(nome).toString(36), nivel = 6 + Math.floor(r() * 5);
-      var t = { id: id, nome: nome, escudo: e.nome, escudoChave: e.chave, bot: true, cores: CORES_BOT[i % CORES_BOT.length], nivel: nivel, elenco: elencoGerado(id, nivel) };
-      liga[id] = t; nomesUsados[nome] = 1; faltam--; feitos++;
+      var id = "bot" + hash(nome).toString(36), nivel = 3 + (NDIV - d) * 2 + Math.floor(r() * 3);
+      liga[id] = { id: id, nome: nome, escudo: e.nome, escudoChave: e.chave, bot: true, divisao: d, cores: CORES_BOT[i % CORES_BOT.length], nivel: nivel, elenco: elencoGerado(id, nivel) };
+      nomesUsados[nome] = 1; faltam--; feitos++;
       promessas.push(reservarEscudo(e.chave, "bot:" + id));
     }
-    return Promise.all(promessas).then(function(){ return gravar("liga", liga); }).then(function(){ return feitos; });
+    return { liga: liga, feitos: feitos };
+  }
+  // d = 1..5 enche só essa divisão; d = 0 (ou vazio) enche todas
+  function encherLigaComBots(d){
+    if (!admin()) return Promise.resolve(0);
+    d = +d || 0; var lista = d ? [d] : []; if (!d) for (var k = 1; k <= NDIV; k++) lista.push(k);
+    var nomesUsados = {}; Object.keys(S.times).forEach(function(k){ nomesUsados[S.times[k].nome] = 1; });
+    for (var x = 1; x <= NDIV; x++) botsDiv(x).forEach(function(t){ nomesUsados[t.nome] = 1; });
+    var livres = todosEscudos().filter(function(e){ return !S.escudosUsados[e.chave] && !/^Personalizado/i.test(e.nome); }); // bot não pega escudo personalizado
+    var r = gerador("bots:" + Date.now()), promessas = [], total = 0, novas = {};
+    lista.forEach(function(dv){ var o = encherDiv(dv, r, nomesUsados, livres, promessas); novas[dv] = o.liga; total += o.feitos; });
+    return Promise.all(promessas).then(function(){ return Promise.all(lista.map(function(dv){ return gravar("ligas/" + dv, novas[dv]); })); }).then(function(){ return total; });
   }
   function limparBots(){
     if (!admin()) return Promise.resolve();
-    var liga = Object.assign({}, S.liga), pr = [];
-    Object.keys(liga).forEach(function(k){ var t = liga[k]; if (t && t.bot) { pr.push(liberarEscudo(t.escudoChave, "bot:" + t.id)); delete liga[k]; } });
-    return Promise.all(pr).then(function(){ return gravar("liga", liga); });
+    var pr = [];
+    for (var d = 1; d <= NDIV; d++) botsDiv(d).forEach(function(t){ pr.push(liberarEscudo(t.escudoChave, "bot:" + t.id)); });
+    Object.keys(S.liga || {}).forEach(function(k){ var t = S.liga[k]; if (t && t.bot) pr.push(liberarEscudo(t.escudoChave, "bot:" + t.id)); }); // liga antiga (v2.197)
+    return Promise.all(pr).then(function(){ return Promise.all([gravar("ligas", {}), gravar("liga", null)]); });
   }
 
   // ---------- meu time (escolha de escudo sem repetir) ----------
@@ -38575,7 +38617,8 @@ if (typeof module !== "undefined") module.exports = Motor;
     return reservarEscudo(esc.chave, dono).then(function(ok){
       if (!ok) { alert("Esse escudo acabou de ser escolhido por outro time. Escolha outro."); return false; }
       var pr = antigo && antigo.escudoChave && antigo.escudoChave !== esc.chave ? liberarEscudo(antigo.escudoChave, dono) : Promise.resolve();
-      return pr.then(function(){ return gravar("times/" + id, { id: id, nome: nome, escudo: esc.nome, escudoChave: esc.chave, dono: nick, criado: (antigo && antigo.criado) || Date.now(), elenco: (antigo && antigo.elenco) || elencoGerado(id, 5) }); }).then(function(){ return true; });
+      var div = antigo && antigo.divisao; if (!div) { div = NDIV; for (var d = NDIV; d >= 1; d--) if (humanosDiv(d).length < LIGA_TAM) { div = d; break; } }
+      return pr.then(function(){ return gravar("times/" + id, { id: id, nome: nome, escudo: esc.nome, escudoChave: esc.chave, dono: nick, divisao: div, criado: (antigo && antigo.criado) || Date.now(), elenco: (antigo && antigo.elenco) || elencoGerado(id, 5) }); }).then(function(){ return true; });
     });
   }
 
@@ -38584,7 +38627,7 @@ if (typeof module !== "undefined") module.exports = Motor;
   function css(){
     if ($("penalty-css")) return; var st = document.createElement("style"); st.id = "penalty-css";
     st.textContent = "#penalty-ov{position:fixed;inset:0;z-index:99990;background:#0b1410;color:#e6f0ea;overflow:auto;font-family:system-ui,sans-serif}" +
-      "#penalty-ov .pt-top{position:sticky;top:0;background:linear-gradient(#11402a,#0d2a1c);padding:.7rem 1rem;display:flex;align-items:center;gap:.6rem;z-index:2;box-shadow:0 2px 10px rgba(0,0,0,.4)}" +
+      "#penalty-ov .pt-top{position:sticky;top:0;background:linear-gradient(#11402a,#0d2a1c);padding:.7rem 1rem;display:flex;align-items:center;gap:.4rem .6rem;flex-wrap:wrap;z-index:2;box-shadow:0 2px 10px rgba(0,0,0,.4)}" +
       "#penalty-ov h2{margin:0;font-size:1.25rem;letter-spacing:2px;font-weight:900}#penalty-ov .pt-x{margin-left:auto;background:#7a1f1f;border:0;color:#fff;border-radius:8px;padding:.45rem .8rem;font-weight:700}" +
       "#penalty-ov .pt-abas{display:flex;gap:.3rem;padding:.6rem 1rem;flex-wrap:wrap}#penalty-ov .pt-abas button{flex:1;min-width:90px;padding:.55rem;border-radius:10px;border:1px solid #2c5a40;background:#12261b;color:#cfe;font-weight:700}#penalty-ov .pt-abas button.on{background:#1f7a46;color:#fff}" +
       "#penalty-ov .pt-c{padding:0 1rem 2rem;max-width:900px;margin:0 auto}#penalty-ov .pt-card{background:#12231a;border:1px solid #23402f;border-radius:12px;padding:.7rem;margin:.5rem 0}" +
@@ -38593,14 +38636,17 @@ if (typeof module !== "undefined") module.exports = Motor;
       "#penalty-ov .pt-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:.35rem;max-height:46vh;overflow:auto;padding:.3rem;background:#0a1510;border-radius:10px}" +
       "#penalty-ov .pt-esc{border:2px solid transparent;border-radius:10px;padding:4px;background:#12231a;text-align:center;font-size:.6rem;line-height:1.1}#penalty-ov .pt-esc img{width:44px;height:44px;object-fit:contain;display:block;margin:0 auto 2px}#penalty-ov .pt-esc.on{border-color:#f0c040;background:#2a3a10}" +
       "#penalty-ov input,#penalty-ov select{padding:.5rem;border-radius:8px;border:1px solid #2c5a40;background:#0a1510;color:#e6f0ea;font-size:.95rem}#penalty-ov .pt-btn{padding:.6rem 1rem;border-radius:10px;border:0;background:#1f7a46;color:#fff;font-weight:800}" +
-      "#penalty-ov .pt-tag{font-size:.7rem;padding:2px 6px;border-radius:6px;background:#2a3a55;margin-left:4px}#penalty-ov .pt-real{background:#7a5a10}";
+      "#penalty-ov .pt-tag{font-size:.7rem;padding:2px 6px;border-radius:6px;background:#2a3a55;margin-left:4px}#penalty-ov .pt-real{background:#7a5a10}#penalty-ov .pt-div{font-size:.72rem;padding:2px 7px;border-radius:6px;background:#f0c040;color:#1a1300;font-weight:800;margin-left:4px;white-space:nowrap}" +
+      "#penalty-ov .pt-divs{display:flex;gap:.3rem;flex-wrap:wrap;margin:.4rem 0}#penalty-ov .pt-divs button{flex:1;min-width:92px;padding:.45rem;border-radius:9px;border:1px solid #6b5a1a;background:#1f1a08;color:#f0d890;font-weight:700}#penalty-ov .pt-divs button.on{background:#f0c040;color:#1a1300}";
     document.head.appendChild(st);
   }
-  function cartaoJogador(j, cores, extra){
+  // clube = { nome, div } (time onde ele joga) ou nada (livre no mercado)
+  function cartaoJogador(j, cores, extra, clube){
     var h = j.hab || {}, linhas = HAB.filter(function(x){ return x[0] !== "goleiro" || j.pos === "GOL"; }).map(function(x){ var v = h[x[0]] || 1; return '<div class="pt-h"><span>' + x[1] + '</span><div class="pt-bar"><i style="width:' + (v / 20 * 100) + '%"></i></div><b>' + v + '</b></div>'; }).join("");
-    return '<div class="pt-card pt-j"><div>' + rostoSVG(j.rosto || j.id, cores, 64, j.dicas) + '</div><div style="flex:1;min-width:0">' +
+    return '<div class="pt-card pt-j"><div>' + fotoHTML(j, cores, j.real ? 84 : 64) + '</div><div style="flex:1;min-width:0">' +
       '<div style="font-weight:800">' + esc(j.nome) + (j.real ? '<span class="pt-tag pt-real">⭐ real</span>' : "") + '</div>' +
-      '<div style="font-size:.8rem;opacity:.85;margin:2px 0 4px">' + bandeira(j.pais) + " " + esc(j.pais) + " • " + (POS[j.pos] || j.pos) + " • " + j.idade + " anos • nível " + j.nivel + " (" + rotulo(j.nivel) + ")</div>" + linhas +
+      '<div style="font-size:.8rem;opacity:.85;margin:2px 0 4px">' + bandeira(j.pais) + " " + esc(j.pais) + " • " + (POS[j.pos] || j.pos) + " • " + j.idade + " anos • nível " + j.nivel + " (" + rotulo(j.nivel) + ")</div>" +
+      '<div style="font-size:.78rem;margin:0 0 4px">' + (clube ? "🏟️ " + esc(clube.nome) + ' <span class="pt-div">🏆 ' + nomeDiv(clube.div) + "</span>" : '🆓 Sem clube (livre no mercado) • vai para a divisão de quem comprar') + "</div>" + linhas +
       '<div style="font-size:.78rem;margin-top:4px">Forma ' + (h.forma || "-") + " • Resistência " + (h.resistencia || "-") + '</div>' +
       '<div style="margin-top:4px;font-weight:800;color:#f0c040">' + dinheiro(j.preco) + ' <span style="font-weight:500;color:#cfe;font-size:.75rem">• salário ' + dinheiro(j.salario) + "/sem</span></div>" + (extra || "") + "</div></div>";
   }
@@ -38608,19 +38654,25 @@ if (typeof module !== "undefined") module.exports = Motor;
     var nick = meuNick(), id = "u_" + chaveFB(nick), t = S.times[id], dono = "nick:" + chaveFB(nick);
     var lista = todosEscudos(), livres = lista.filter(function(e){ var u = S.escudosUsados[e.chave]; return !u || u === dono; });
     if (!escolhido && t) escolhido = lista.find(function(e){ return e.chave === t.escudoChave; }) || null;
-    var h = '<div class="pt-card"><b>' + (t ? "Seu time: " + imgEscudo(t.escudo, 28) + " " + esc(t.nome) : "Crie o seu time") + '</b><div style="font-size:.8rem;opacity:.8;margin:.3rem 0">Escolha um escudo. Escudos já usados por outro time (ou por um bot) não aparecem, então ninguém fica com escudo repetido. ' + livres.length + " de " + lista.length + " livres.</div>" +
+    var h = '<div class="pt-card"><b>' + (t ? "Seu time: " + imgEscudo(t.escudo, 28) + " " + esc(t.nome) + ' <span class="pt-div">🏆 ' + nomeDiv(divDoTime(t)) + "</span>" : "Crie o seu time") + '</b>' + (t ? "" : '<div style="font-size:.8rem;margin-top:.3rem">Time novo começa na <span class="pt-div">🏆 ' + nomeDiv(NDIV) + "</span> (a mais baixa) e sobe até a Divisão 1.</div>") + '<div style="font-size:.8rem;opacity:.8;margin:.3rem 0">Escolha um escudo. Escudos já usados por outro time (ou por um bot) não aparecem, então ninguém fica com escudo repetido. ' + livres.length + " de " + lista.length + " livres.</div>" +
       '<input id="pt-nome" maxlength="28" placeholder="Nome do time" value="' + esc(t ? t.nome : "") + '" style="width:100%;margin-bottom:.4rem">' +
       '<div class="pt-grade">' + livres.map(function(e){ return '<div class="pt-esc' + (escolhido && escolhido.chave === e.chave ? " on" : "") + '" data-k="' + esc(e.chave) + '"><img src="' + e.src + '" alt="">' + esc(e.nome) + "</div>"; }).join("") + "</div>" +
       '<button class="pt-btn" id="pt-salvar" style="margin-top:.5rem;width:100%">' + (t ? "💾 Salvar mudanças" : "✅ Criar time") + "</button></div>";
-    if (t && t.elenco) h += '<h3 style="margin:.8rem 0 .2rem">Elenco (' + t.elenco.length + ")</h3>" + t.elenco.map(function(j){ return cartaoJogador(j, ["#1f7a46", "#ffffff"]); }).join("");
+    if (t && t.elenco) h += '<h3 style="margin:.8rem 0 .2rem">Elenco (' + t.elenco.length + ') <span class="pt-div">🏆 ' + nomeDiv(divDoTime(t)) + "</span></h3>" + t.elenco.map(function(j){ return cartaoJogador(j, ["#1f7a46", "#ffffff"], "", { nome: t.nome, div: divDoTime(t) }); }).join("");
     return h;
   }
+  var divVer = 0;
+  function minhaDiv(){ var t = S.times["u_" + chaveFB(meuNick())]; return t ? divDoTime(t) : 0; }
   function telaLiga(){
-    var ids = Object.keys(S.liga), h = '<div class="pt-card"><b>Liga Penalty</b><div style="font-size:.8rem;opacity:.8">' + LIGA_TAM + " times. Quando não tem gente suficiente, a liga completa com times bot 🤖.</div></div>";
-    if (!ids.length) h += '<div class="pt-card">A liga ainda não foi montada.' + (admin() ? " Use <b>Encher liga com bots</b> no painel do admin." : "") + "</div>";
-    ids.sort(function(a, b){ return (S.liga[a].bot ? 1 : 0) - (S.liga[b].bot ? 1 : 0); }).forEach(function(k){ var t = S.liga[k];
-      h += '<details class="pt-card"><summary style="display:flex;align-items:center;gap:.5rem;cursor:pointer">' + imgEscudo(t.escudo, 34) + "<b>" + esc(t.nome) + "</b>" + (t.bot ? '<span class="pt-tag">🤖 bot</span>' : '<span class="pt-tag">👤 ' + esc(t.dono || "") + "</span>") + '<span style="margin-left:auto;font-size:.75rem;opacity:.7">' + esc(t.escudo) + "</span></summary>" +
-        (t.elenco ? t.elenco.map(function(j){ return cartaoJogador(j, t.cores); }).join("") : '<div style="font-size:.8rem;opacity:.7;margin-top:.4rem">Elenco do dono do time.</div>') + "</details>"; });
+    if (!divVer) divVer = minhaDiv() || 1;
+    var lista = timesDiv(divVer), md = minhaDiv();
+    var h = '<div class="pt-card"><b>Liga Penalty</b><div style="font-size:.8rem;opacity:.8">' + NDIV + " divisões de " + LIGA_TAM + " times. A Divisão 1 é a mais forte. Quando não tem gente suficiente, a divisão completa com times bot 🤖.</div>" +
+      '<div class="pt-divs">' + (function(){ var x = ""; for (var d = 1; d <= NDIV; d++) x += '<button data-div="' + d + '"' + (d === divVer ? ' class="on"' : "") + ">" + (d === md ? "⭐ " : "") + nomeDiv(d) + " (" + timesDiv(d).length + "/" + LIGA_TAM + ")</button>"; return x; })() + "</div></div>";
+    h += '<h3 style="margin:.6rem 0 .2rem">🏆 ' + nomeDiv(divVer) + (divVer === md ? " (a sua)" : "") + "</h3>";
+    if (!lista.length) h += '<div class="pt-card">A ' + nomeDiv(divVer) + " ainda não foi montada." + (admin() ? " Use <b>Encher liga com bots</b> no painel do admin." : "") + "</div>";
+    lista.forEach(function(t, i){
+      h += '<details class="pt-card"><summary style="display:flex;align-items:center;gap:.5rem;cursor:pointer;flex-wrap:wrap"><b style="width:1.4rem">' + (i + 1) + "º</b>" + imgEscudo(t.escudo, 34) + "<b>" + esc(t.nome) + "</b>" + (t.bot ? '<span class="pt-tag">🤖 bot</span>' : '<span class="pt-tag">👤 ' + esc(t.dono || "") + "</span>") + '<span class="pt-div">🏆 ' + nomeDiv(divVer) + '</span><span style="margin-left:auto;font-size:.75rem;opacity:.7">' + esc(t.escudo) + "</span></summary>" +
+        (t.elenco ? t.elenco.map(function(j){ return cartaoJogador(j, t.cores, "", { nome: t.nome, div: divVer }); }).join("") : '<div style="font-size:.8rem;opacity:.7;margin-top:.4rem">Elenco do dono do time.</div>') + "</details>"; });
     return h;
   }
   function telaMercado(){
@@ -38634,6 +38686,8 @@ if (typeof module !== "undefined") module.exports = Motor;
     var c = $("pt-conteudo"); if (!c) return;
     c.innerHTML = (S.erro && !S.nuvem ? '<div class="pt-card" style="border-color:#7a4a10">⚠️ A nuvem não respondeu (' + esc(S.erro) + '). Usando a cópia deste aparelho.</div>' : "") + (aba === "time" ? telaTime() : aba === "liga" ? telaLiga() : telaMercado());
     ov.querySelectorAll(".pt-abas button").forEach(function(b){ b.classList.toggle("on", b.getAttribute("data-a") === aba); });
+    var md = minhaDiv(), tg = $("pt-minhadiv"); if (tg) tg.textContent = md ? "🏆 Seu time: " + nomeDiv(md) : "Sem time ainda";
+    c.querySelectorAll("[data-div]").forEach(function(b){ b.onclick = function(){ divVer = +b.getAttribute("data-div"); redesenhar(); }; });
     c.querySelectorAll(".pt-esc").forEach(function(d){ d.onclick = function(){ var k = d.getAttribute("data-k"); escolhido = todosEscudos().find(function(e){ return e.chave === k; }); var nm = $("pt-nome") && $("pt-nome").value; redesenhar(); if ($("pt-nome") && nm != null) $("pt-nome").value = nm; }; });
     var sv = $("pt-salvar"); if (sv) sv.onclick = function(){ if (!escolhido) { alert("Escolha um escudo."); return; } sv.disabled = true; criarMeuTime($("pt-nome").value, escolhido).then(function(){ sv.disabled = false; redesenhar(); }); };
     c.querySelectorAll("[data-tirar]").forEach(function(b){ b.onclick = function(){ if (confirm("Tirar esse jogador do mercado?")) removerDoMercado(b.getAttribute("data-tirar")); }; });
@@ -38641,7 +38695,7 @@ if (typeof module !== "undefined") module.exports = Motor;
   function abrir(){
     css(); ouvir(); if (ov) ov.remove();
     ov = document.createElement("div"); ov.id = "penalty-ov";
-    ov.innerHTML = '<div class="pt-top"><span style="font-size:1.6rem">⚽</span><h2>PENALTY</h2><span class="pt-tag">prévia</span><button class="pt-x">✕ Fechar</button></div>' +
+    ov.innerHTML = '<div class="pt-top"><span style="font-size:1.6rem">⚽</span><h2>PENALTY</h2><span class="pt-tag">prévia</span><span class="pt-div" id="pt-minhadiv"></span><button class="pt-x">✕ Fechar</button></div>' +
       '<div class="pt-abas"><button data-a="time">🛡️ Meu time</button><button data-a="liga">🏆 Liga</button><button data-a="mercado">💰 Mercado</button></div><div class="pt-c" id="pt-conteudo"></div>';
     document.body.appendChild(ov);
     ov.querySelector(".pt-x").onclick = function(){ ov.remove(); ov = null; };
@@ -38664,37 +38718,49 @@ if (typeof module !== "undefined") module.exports = Motor;
     var c = document.createElement("div"); c.id = "admin-penalty"; c.setAttribute("style", "margin-top:.8rem;border-top:1px solid #30363d;padding-top:.6rem");
     var I = "width:100%;padding:.45rem;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;margin-bottom:.35rem";
     c.innerHTML = '<h4 style="color:#f0883e;margin:0 0 .35rem">⚽ Penalty (modo manager • prévia, só admin vê)</h4>' +
-      '<p style="font-size:.78rem;opacity:.8;margin:0 0 .4rem">Coloque jogadores reais no mercado. O rosto é gerado por simulação; se não gostar, gere outro.</p>' +
+      '<p style="font-size:.78rem;opacity:.8;margin:0 0 .4rem">Coloque jogadores reais no mercado. Jogador real usa a <b>carta dele do NWS 26</b> (foto de verdade) ou uma <b>foto que você enviar</b>. Rosto desenhado só se não tiver foto.</p>' +
       '<div style="display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.35rem">' + Object.keys(PRESETS).map(function(n){ return '<button type="button" class="sec" data-pre="' + esc(n) + '" style="margin:0;padding:.3rem .55rem;font-size:.75rem">' + esc(n) + "</button>"; }).join("") + "</div>" +
       '<div style="display:flex;gap:.5rem;align-items:flex-start"><div id="adm-pt-rosto"></div><div style="flex:1">' +
       '<input id="adm-pt-nome" placeholder="Nome do jogador (ex.: Neymar Jr)" maxlength="40" style="' + I + '">' +
       '<select id="adm-pt-pais" style="' + I + '">' + opPais + "</select>" +
       '<div style="display:flex;gap:.3rem"><select id="adm-pt-pos" style="' + I + '">' + Object.keys(POS).map(function(k){ return '<option value="' + k + '"' + (k === "ATA" ? " selected" : "") + ">" + POS[k] + "</option>"; }).join("") + '</select><input id="adm-pt-idade" type="number" min="15" max="45" value="25" placeholder="Idade" style="' + I + '"></div>' +
       '<div style="display:flex;gap:.3rem"><input id="adm-pt-nivel" type="number" min="1" max="20" value="15" title="Nível 1 a 20" placeholder="Nível 1-20" style="' + I + '"><input id="adm-pt-preco" type="number" min="0" step="1000" placeholder="Preço (R$)" style="' + I + '"></div>' +
+      '<select id="adm-pt-foto" style="' + I + '"></select><input id="adm-pt-arq" type="file" accept="image/*" style="display:none">' +
       "</div></div>" +
       '<div style="display:flex;gap:.3rem;flex-wrap:wrap"><button type="button" class="sec" id="adm-pt-outro" style="margin:0">🎲 Outro rosto</button><button type="button" id="adm-pt-add" style="margin:0;background:#238636">➕ Pôr no mercado</button></div>' +
       '<div id="adm-pt-msg" style="font-size:.8rem;margin:.35rem 0"></div>' +
-      '<div style="display:flex;gap:.3rem;flex-wrap:wrap"><button type="button" id="adm-pt-bots" style="margin:0;background:#9e6a03">🤖 Encher liga com bots</button><button type="button" class="sec" id="adm-pt-limpar" style="margin:0">🧹 Tirar os bots</button><button type="button" id="adm-pt-abrir" style="margin:0;background:#1f6feb">⚽ Abrir prévia do Penalty</button></div>';
+      '<div style="display:flex;gap:.3rem;flex-wrap:wrap"><select id="adm-pt-div" style="padding:.4rem;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3"><option value="0">Todas as divisões</option>' + (function(){ var x = ""; for (var d = 1; d <= NDIV; d++) x += '<option value="' + d + '">' + nomeDiv(d) + "</option>"; return x; })() + '</select><button type="button" id="adm-pt-bots" style="margin:0;background:#9e6a03">🤖 Encher liga com bots</button><button type="button" class="sec" id="adm-pt-limpar" style="margin:0">🧹 Tirar os bots</button><button type="button" id="adm-pt-abrir" style="margin:0;background:#1f6feb">⚽ Abrir prévia do Penalty</button></div>';
     p.appendChild(c);
-    var dicas = null;
-    function preview(){ var nm = $("adm-pt-nome").value || "?"; $("adm-pt-rosto").innerHTML = rostoSVG(nm + ":" + semForm, null, 70, dicas); var n = +$("adm-pt-nivel").value || 15, i = +$("adm-pt-idade").value || 25; $("adm-pt-preco").placeholder = "Preço (sugestão " + dinheiro(precoSugerido(n, i)) + ")"; }
-    ["adm-pt-nome", "adm-pt-nivel", "adm-pt-idade"].forEach(function(id){ $(id).addEventListener("input", function(){ if (id === "adm-pt-nome") dicas = null; preview(); }); });
-    c.querySelectorAll("[data-pre]").forEach(function(b){ b.onclick = function(){ var n = b.getAttribute("data-pre"), x = PRESETS[n]; $("adm-pt-nome").value = n; $("adm-pt-pais").value = x.pais; $("adm-pt-pos").value = x.pos; $("adm-pt-idade").value = x.idade; $("adm-pt-nivel").value = x.nivel; $("adm-pt-preco").value = ""; dicas = x.dicas; semForm = "f" + Date.now(); preview(); }; });
-    $("adm-pt-outro").onclick = function(){ semForm = "f" + Date.now() + Math.random(); dicas = dicas ? { pele: dicas.pele } : null; preview(); };
+    var dicas = null, fotoUp = null, ultNome = null;
+    // lista de fotos: cartas do NWS 26 com o nome do jogador + foto enviada + rosto desenhado
+    function opcoesFoto(escolherMelhor){
+      var sel = $("adm-pt-foto"), nm = $("adm-pt-nome").value, cs = cartasDe(nm), atual = sel.value;
+      sel.innerHTML = cs.map(function(c){ return '<option value="c:' + esc(c.id) + '">🃏 Carta: ' + esc(norm(c.id).replace(/\b\w/g, function(m){ return m.toUpperCase(); })) + "</option>"; }).join("") +
+        (fotoUp ? '<option value="up">📷 Foto enviada</option>' : "") + '<option value="enviar">📷 Enviar foto...</option><option value="">🎨 Rosto desenhado</option>';
+      if (!escolherMelhor && sel.querySelector('option[value="' + atual + '"]')) sel.value = atual; else sel.value = fotoUp ? "up" : (cs[0] ? "c:" + cs[0].id : "");
+    }
+    function jogadorForm(){ var nm = $("adm-pt-nome").value || "?", v = $("adm-pt-foto").value, j = { nome: nm, rosto: nm + ":" + semForm, dicas: dicas };
+      if (v.indexOf("c:") === 0) j.carta = v.slice(2); else if (v === "up" && fotoUp) j.foto = fotoUp; return j; }
+    function preview(){ var j = jogadorForm(); $("adm-pt-rosto").innerHTML = j.carta || j.foto ? fotoHTML(j, null, 70) : rostoSVG(j.rosto, null, 70, dicas); var n = +$("adm-pt-nivel").value || 15, i = +$("adm-pt-idade").value || 25; $("adm-pt-preco").placeholder = "Preço (sugestão " + dinheiro(precoSugerido(n, i)) + ")"; }
+    ["adm-pt-nome", "adm-pt-nivel", "adm-pt-idade"].forEach(function(id){ $(id).addEventListener("input", function(){ if (id === "adm-pt-nome") { dicas = null; if (ultNome !== $(id).value) { ultNome = $(id).value; fotoUp = null; opcoesFoto(true); } } preview(); }); });
+    $("adm-pt-foto").onchange = function(){ if (this.value === "enviar") { $("adm-pt-arq").click(); opcoesFoto(true); } preview(); };
+    $("adm-pt-arq").onchange = function(){ var f = this.files && this.files[0]; if (!f) return; reduzirFoto(f, function(url){ if (!url) { $("adm-pt-msg").textContent = "Não consegui ler essa imagem."; return; } fotoUp = url; opcoesFoto(true); preview(); }); this.value = ""; };
+    c.querySelectorAll("[data-pre]").forEach(function(b){ b.onclick = function(){ var n = b.getAttribute("data-pre"), x = PRESETS[n]; $("adm-pt-nome").value = n; ultNome = n; fotoUp = null; $("adm-pt-pais").value = x.pais; $("adm-pt-pos").value = x.pos; $("adm-pt-idade").value = x.idade; $("adm-pt-nivel").value = x.nivel; $("adm-pt-preco").value = ""; dicas = x.dicas; semForm = "f" + Date.now(); opcoesFoto(true); preview(); }; });
+    $("adm-pt-outro").onclick = function(){ semForm = "f" + Date.now() + Math.random(); dicas = dicas ? { pele: dicas.pele } : null; $("adm-pt-foto").value = ""; preview(); };
     $("adm-pt-add").onclick = function(){
       var nome = $("adm-pt-nome").value.trim(); if (nome.length < 2) { $("adm-pt-msg").textContent = "Escreva o nome do jogador."; return; }
-      var j = { nome: nome, pais: $("adm-pt-pais").value, pos: $("adm-pt-pos").value, idade: +$("adm-pt-idade").value, nivel: +$("adm-pt-nivel").value, preco: +$("adm-pt-preco").value || 0, rosto: nome + ":" + semForm, dicas: dicas };
+      var f = jogadorForm(), j = { nome: nome, pais: $("adm-pt-pais").value, pos: $("adm-pt-pos").value, idade: +$("adm-pt-idade").value, nivel: +$("adm-pt-nivel").value, preco: +$("adm-pt-preco").value || 0, rosto: nome + ":" + semForm, dicas: dicas, carta: f.carta, foto: f.foto };
       $("adm-pt-msg").textContent = "Salvando...";
       addJogadorReal(j).then(function(ok){ $("adm-pt-msg").textContent = ok ? "✅ " + nome + " está no mercado do Penalty." : "⚠️ Salvo só neste aparelho (a nuvem não aceitou: " + (S.erro || "sem conexão") + ")."; semForm = "f" + Date.now(); preview(); });
     };
-    $("adm-pt-bots").onclick = function(){ ouvir(); $("adm-pt-msg").textContent = "Montando a liga..."; setTimeout(function(){ encherLigaComBots().then(function(n){ $("adm-pt-msg").textContent = n ? "🤖 " + n + " time(s) bot entraram na liga (" + LIGA_TAM + " vagas)." : "A liga já está cheia."; }); }, 400); };
+    $("adm-pt-bots").onclick = function(){ ouvir(); $("adm-pt-msg").textContent = "Montando a liga..."; var dv = +$("adm-pt-div").value; setTimeout(function(){ encherLigaComBots(dv).then(function(n){ $("adm-pt-msg").textContent = n ? "🤖 " + n + " time(s) bot entraram " + (dv ? "na " + nomeDiv(dv) : "nas " + NDIV + " divisões") + " (" + LIGA_TAM + " vagas cada)." : (dv ? "A " + nomeDiv(dv) : "Todas as divisões") + " já está(ão) cheia(s)."; }); }, 400); };
     $("adm-pt-limpar").onclick = function(){ if (!confirm("Tirar todos os times bot da liga e liberar os escudos deles?")) return; limparBots().then(function(){ $("adm-pt-msg").textContent = "🧹 Bots removidos."; }); };
     $("adm-pt-abrir").onclick = function(){ abrir(); };
-    preview(); ouvir();
+    opcoesFoto(true); preview(); ouvir();
   }
   setInterval(function(){ try { if (admin()) caixaAdmin(); } catch(e){} }, 1500);
 
-  window.__penalty = { abrir: abrir, rostoSVG: rostoSVG, todosEscudos: todosEscudos, addJogadorReal: addJogadorReal, encherLigaComBots: encherLigaComBots, limparBots: limparBots, criarMeuTime: criarMeuTime, precoSugerido: precoSugerido, estado: S, jogadorGerado: jogadorGerado };
+  window.__penalty = { abrir: abrir, rostoSVG: rostoSVG, todosEscudos: todosEscudos, addJogadorReal: addJogadorReal, encherLigaComBots: encherLigaComBots, limparBots: limparBots, criarMeuTime: criarMeuTime, precoSugerido: precoSugerido, estado: S, jogadorGerado: jogadorGerado, cartasDe: cartasDe, timesDiv: timesDiv, NDIV: NDIV };
 })();
 
 </script>
