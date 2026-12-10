@@ -29795,7 +29795,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.199", DATA_V = "10/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.200", DATA_V = "10/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -38353,7 +38353,7 @@ if (typeof module !== "undefined") module.exports = Motor;
 
 </script>
 <script id="penalty-modo">
-// ===== PENALTY (modo manager do NWS 26 — prévia, só o admin vê por enquanto) =====
+// ===== PENALTY (modo manager do NWS 26, aberto para todos pelo botão do menu) =====
 // Painel do admin (SixzOwner99OfcGG): coloca jogadores reais no mercado (Neymar Jr, Cristiano Ronaldo...),
 // enche a liga com times bot (Manchester Brasil, Real Madrid...) usando escudos de todas as ligas + Crie Seu Clube,
 // sem escudo repetido. Todo jogador tem rosto gerado (simulação), nacionalidade e preço.
@@ -38699,7 +38699,7 @@ if (typeof module !== "undefined") module.exports = Motor;
   function abrir(){
     css(); ouvir(); if (ov) ov.remove();
     ov = document.createElement("div"); ov.id = "penalty-ov";
-    ov.innerHTML = '<div class="pt-top"><span style="font-size:1.6rem">⚽</span><h2>PENALTY</h2><span class="pt-tag">prévia</span><span class="pt-div" id="pt-minhadiv"></span><button class="pt-x">✕ Fechar</button></div>' +
+    ov.innerHTML = '<div class="pt-top"><span style="font-size:1.6rem">⚽</span><h2>PENALTY</h2><span class="pt-div" id="pt-minhadiv"></span><button class="pt-x">✕ Fechar</button></div>' +
       '<div class="pt-abas"><button data-a="time">🛡️ Meu time</button><button data-a="liga">🏆 Liga</button><button data-a="mercado">💰 Mercado</button></div><div class="pt-c" id="pt-conteudo"></div>';
     document.body.appendChild(ov);
     ov.querySelector(".pt-x").onclick = function(){ ov.remove(); ov = null; };
