@@ -29795,7 +29795,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.202", DATA_V = "10/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.203", DATA_V = "10/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -38853,6 +38853,9 @@ if (typeof module !== "undefined") module.exports = Motor;
       grupos.forEach(function(k){ var c = tabs[k][0]; if (!c || !c.j) return; resumo[k].campeao = c.t.id;
         pr.push(addTrofeu(k, c.t.id, { tipo: "campeao", txt: "Campeão da " + nomeGrupo(k), temporada: T + 1, dono: c.t.bot ? "" : (c.t.dono || ""), time: c.t.nome, t: agora() }));
         if (!c.t.bot) pr.push(somar("ligas/" + k + "/" + c.t.id + "/caixaBase", PREMIO_CAMPEAO)); });
+      // todo mundo fica 1 ano mais velho; jogador com 31+ pode perder um pouco de habilidade
+      grupos.forEach(function(k){ slotsDe(k).forEach(function(t){ pr.push(gravar("ligas/" + k + "/" + t.id + "/elenco", envelhecer(t.elenco || [], "env:" + T + ":" + t.id))); }); });
+      Object.keys(S.mercado).forEach(function(id){ var j = S.mercado[id]; if (j && !j.real) pr.push(gravar("mercado/" + id + "/idade", (j.idade || 20) + 1)); });
       // subida e rebaixamento entre cada divisão e a de cima
       for (var d = 2; d <= NDIV; d++) {
         var baixo = gruposDaDiv(d), cima = gruposDaDiv(d - 1); if (!baixo.length || !cima.length) continue;
@@ -38876,6 +38879,23 @@ if (typeof module !== "undefined") module.exports = Motor;
   }
   function temporadaAtual(){ return inicio() ? Math.floor(Math.max(0, Math.floor((agora() - inicio()) / passo())) / RODADAS) : 0; }
 
+  function envelhecer(el, sem){
+    var r = gerador(sem);
+    return el.map(function(j0){ var j = JSON.parse(JSON.stringify(j0)); j.idade = (j.idade || 20) + 1; j.hab = j.hab || {};
+      if (j.idade >= 31 && r() < (j.idade >= 34 ? 0.5 : 0.25)) { var k = pega(r, Object.keys(PERFIL[j.pos] || PERFIL.MEI)); if ((j.hab[k] || 1) > 1) { j.hab[k]--; j.caiu = (j.caiu || 0) + 1; recalcNivel(j); } }
+      return j; });
+  }
+  // ---------- salários: a folha semanal é cobrada aos poucos, 1/7 depois de cada jogo ----------
+  function folha(t){ return (t.elenco || []).reduce(function(a, j){ return a + (j.salario || 0); }, 0); }
+  function cobrarSalarios(){
+    var mt = meuTime(); if (!mt) return; var t = mt.time, base = "ligas/" + mt.chave + "/" + t.id + "/";
+    var jogos = minhasPartidas(t.id).filter(function(x){ return acabou(x.p); });
+    if (t.salariosR == null) { gravar(base + "salariosR", jogos.length ? jogos[jogos.length - 1].R : -1); return; }
+    var novos = jogos.filter(function(x){ return x.R > t.salariosR; }); if (!novos.length) return;
+    var valor = Math.round(folha(t) / 7) * novos.length, g0 = t.gastos || 0, p0 = t.salariosPagos || 0;
+    gravar(base + "salariosR", novos[novos.length - 1].R); // marca primeiro: nunca cobra o mesmo jogo duas vezes
+    gravar(base + "gastos", g0 + valor); gravar(base + "salariosPagos", p0 + valor);
+  }
   // ---------- treinos ----------
   var TREINOS = { goleiro: ["Goleiro", ["GOL"]], defesa: ["Defesa", ["GOL", "ZAG", "LAT", "MEI"]], armacao: ["Armação", ["MEI", "PON"]], ala: ["Ala", ["LAT", "PON"]], passe: ["Passe", ["MEI", "PON", "ATA"]], finalizacao: ["Finalização", ["ATA", "PON"]], bolaParada: ["Bola parada", ["GOL", "ZAG", "LAT", "MEI", "PON", "ATA"]] };
   function fatorIdade(i){ return i <= 18 ? 1.35 : i <= 21 ? 1.2 : i <= 25 ? 1 : i <= 29 ? 0.75 : i <= 32 ? 0.5 : 0.3; }
@@ -38895,7 +38915,8 @@ if (typeof module !== "undefined") module.exports = Motor;
       });
     });
     var base = "ligas/" + mt.chave + "/" + t.id + "/";
-    gravar(base + "elenco", el); gravar(base + "treinoLog", log.slice(0, 15)); gravar(base + "treino/ultimoR", jogos[jogos.length - 1].R);
+    gravar(base + "treino/ultimoR", jogos[jogos.length - 1].R); // marca primeiro: o mesmo jogo não treina duas vezes
+    gravar(base + "elenco", el); gravar(base + "treinoLog", log.slice(0, 15));
   }
   function mudarTreino(tipo){
     var mt = meuTime(); if (!mt || !TREINOS[tipo]) return; aplicarTreinos();
@@ -39057,7 +39078,9 @@ if (typeof module !== "undefined") module.exports = Motor;
     var mt = meuTime(); if (!mt) return telaSemTime();
     var t = mt.time, k = mt.chave, prox = inicio() ? proximoJogoDe(k, t.id) : null, cl = classificacao(k), pos = cl.findIndex(function(l){ return l.t.id === t.id && l.j > 0; }) + 1;
     var h = '<div class="pt-card" style="display:flex;gap:.7rem;align-items:center">' + imgEscudo(t.escudo, 56) + '<div style="flex:1"><div style="font-weight:900;font-size:1.15rem">' + esc(t.nome) + '</div><div style="margin:.2rem 0"><span class="pt-div" style="margin:0">🏆 ' + esc(nomeGrupo(k)) + "</span> " + (pos ? pos + "º lugar" : "") + "</div>" +
-      '<div style="font-size:.8rem;opacity:.85">🏟️ ' + esc((t.estadio && t.estadio.nome) || "") + " • " + ((t.estadio && t.estadio.cap) || 0).toLocaleString("pt-BR") + " lugares • 💰 " + dinheiro(caixa(k, t)) + "</div>" +
+      '<div style="font-size:.8rem;opacity:.85">🏟️ ' + esc((t.estadio && t.estadio.nome) || "") + " • " + ((t.estadio && t.estadio.cap) || 0).toLocaleString("pt-BR") + " lugares • 💰 " + (caixa(k, t) < 0 ? '<b style="color:#ff6b6b">' + dinheiro(caixa(k, t)) + "</b>" : dinheiro(caixa(k, t))) + "</div>" +
+      '<div style="font-size:.75rem;opacity:.8">💵 Folha salarial: ' + dinheiro(folha(t)) + "/semana (" + dinheiro(Math.round(folha(t) / 7)) + " sai do caixa depois de cada jogo)" + (t.salariosPagos ? " • já pagou " + dinheiro(t.salariosPagos) : "") + "</div>" +
+      (caixa(k, t) < 0 ? '<div style="font-size:.78rem;color:#ff6b6b;font-weight:700">⚠️ Caixa negativo! Venda jogadores ou aumente o estádio.</div>' : "") +
       (t.exBot ? '<div style="font-size:.72rem;opacity:.7;margin-top:.2rem">Entrou no lugar do bot ' + esc(t.exBot) + " e ficou com o histórico dele.</div>" : "") + "</div></div>";
     h += trofeusHTML(t);
     if (prox) h += '<div class="pt-card"><b>Próximo jogo</b> <span style="font-size:.75rem;opacity:.8">' + nomeRodada(prox.R) + "</span>" + linhaJogo(k, prox.R, prox.i, prox.par) + "</div>";
@@ -39231,12 +39254,13 @@ if (typeof module !== "undefined") module.exports = Motor;
     tick(); jogoTimer = setInterval(tick, 1000);
   }
 
+  var redesenhando = false;
   function redesenhar(){
     if (!ov) return;
     var c = $("pt-conteudo"); if (!c) return;
     if (aba === "escalacao" && c.querySelector("#pt-form") && document.activeElement && c.contains(document.activeElement) && /SELECT|INPUT/.test(document.activeElement.tagName)) return; // não atrapalha quem está escalando
     var y = ov.scrollTop, abertos = []; c.querySelectorAll("details").forEach(function(d, i){ if (d.open) abertos.push(i); });
-    var mt = meuTime(); if (mt && (aba === "treino" || aba === "time")) aplicarTreinos();
+    var mt = meuTime(); if (mt && !redesenhando) { redesenhando = true; try { cobrarSalarios(); if (aba === "treino" || aba === "time") aplicarTreinos(); } finally { redesenhando = false; } mt = meuTime(); }
     c.innerHTML = (S.erro && !S.nuvem ? '<div class="pt-card" style="border-color:#7a4a10">⚠️ A nuvem não respondeu (' + esc(S.erro) + '). Usando a cópia deste aparelho.</div>' : "") +
       ({ time: telaTime, escalacao: telaEscalacao, treino: telaTreino, olheiros: telaOlheiros, estadio: telaEstadio, liga: telaLiga, mercado: telaMercado }[aba] || telaTime)();
     c.querySelectorAll("details").forEach(function(d, i){ if (abertos.indexOf(i) >= 0) d.open = true; }); ov.scrollTop = y;
@@ -39341,7 +39365,7 @@ if (typeof module !== "undefined") module.exports = Motor;
   setInterval(function(){ try { if (admin()) caixaAdmin(); } catch(e){} }, 1500);
 
 
-  window.__penalty = { fecharTemporada: fecharTemporada, verificarTemporada: verificarTemporada, aplicarTreinos: aplicarTreinos, mudarTreino: mudarTreino, mandarOlheiro: mandarOlheiro, decidirJovem: decidirJovem, venderJogador: venderJogador, comprarJogador: comprarJogador, abrirPerfil: abrirPerfil, grupoDoTime: grupoDoTime, abrir: abrir, abrirJogo: abrirJogo, rostoSVG: rostoSVG, todosEscudos: todosEscudos, addJogadorReal: addJogadorReal, encherLigaComBots: encherLigaComBots, limparBots: limparBots, criarMeuTime: criarMeuTime, precoSugerido: precoSugerido, estado: S, jogadorGerado: jogadorGerado, cartasDe: cartasDe, NDIV: NDIV,
+  window.__penalty = { cobrarSalarios: cobrarSalarios, folha: folha, fecharTemporada: fecharTemporada, verificarTemporada: verificarTemporada, aplicarTreinos: aplicarTreinos, mudarTreino: mudarTreino, mandarOlheiro: mandarOlheiro, decidirJovem: decidirJovem, venderJogador: venderJogador, comprarJogador: comprarJogador, abrirPerfil: abrirPerfil, grupoDoTime: grupoDoTime, abrir: abrir, abrirJogo: abrirJogo, rostoSVG: rostoSVG, todosEscudos: todosEscudos, addJogadorReal: addJogadorReal, encherLigaComBots: encherLigaComBots, limparBots: limparBots, criarMeuTime: criarMeuTime, precoSugerido: precoSugerido, estado: S, jogadorGerado: jogadorGerado, cartasDe: cartasDe, NDIV: NDIV,
     simular: simular, escAuto: escAuto, gerarPendentes: gerarPendentes, jogosDaRodada: jogosDaRodada, classificacao: classificacao, slotsDe: slotsDe, meuTime: meuTime, kickoff: kickoff, reiniciarTemporada: reiniciarTemporada, caixa: caixa, partida: partida, rodadaEmFoco: rodadaEmFoco };
 })();
 
