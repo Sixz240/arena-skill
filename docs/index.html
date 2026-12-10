@@ -29795,7 +29795,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.200", DATA_V = "10/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.201", DATA_V = "10/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -38522,42 +38522,306 @@ if (typeof module !== "undefined") module.exports = Motor;
     fr.onerror = function(){ cb(null); }; fr.readAsDataURL(arq);
   }
 
-  // ---------- times bot ----------
-  var NDIV = 5; // Divisão 1 é a mais forte; time novo começa na mais baixa que tiver vaga
+  // ---------- divisões, grupos e times bot ----------
+  var NDIV = 5; // Divisão 1 é a mais forte; time novo SEMPRE começa na Divisão 5
   function nomeDiv(d){ return "Divisão " + d; }
+  // chave do grupo: "5" é o grupo 1 da Divisão 5, "5_2" é o grupo 2 (abre quando a Divisão 5 enche de gente)
+  function divDaChave(k){ return parseInt(k, 10) || NDIV; }
+  function grupoDaChave(k){ return +String(k).split("_")[1] || 1; }
+  function nomeGrupo(k){ var d = divDaChave(k); return nomeDiv(d) + (gruposDaDiv(d).length > 1 || grupoDaChave(k) > 1 ? " • Grupo " + grupoDaChave(k) : ""); }
   var BOTS_BASE = ["Manchester Brasil", "Real Madrid", "Barcelona do Norte", "Inter Paulista", "Bayern Bahia", "Juventus Mineira", "Liverpool do Sul", "Milan Carioca", "Atlético Nordeste", "Arsenal Gaúcho", "Chelsea Capixaba", "Ajax Amazonas", "Porto Pantanal", "Benfica Baiano", "Boca Brasileira", "River Recife", "Napoli Potiguar", "Dortmund Goiano", "Sporting Sertão", "Celtic Cerrado"];
   var BOTS = (function(){ var out = BOTS_BASE.slice(), vis = {}; out.forEach(function(n){ vis[n] = 1; });
     var A = ["Manchester", "Inter", "Atlético", "Sporting", "Real", "Racing", "Olympique", "Dínamo", "Estrela", "União"], B = ["Paulista", "Mineiro", "Baiano", "Carioca", "Gaúcho", "Paraense", "Cearense", "Goiano", "Potiguar", "Catarinense"];
     for (var i = 0; out.length < 80 && i < 100; i++) { var n = A[i % 10] + " " + B[(i * 3 + Math.floor(i / 10)) % 10]; if (!vis[n]) { vis[n] = 1; out.push(n); } }
     return out; })();
   var CORES_BOT = [["#c8102e", "#ffffff"], ["#ffffff", "#d4af37"], ["#a50044", "#004d98"], ["#0a2a66", "#111111"], ["#dc052d", "#ffffff"], ["#111111", "#ffffff"], ["#c8102e", "#f6eb61"], ["#fb090b", "#111111"], ["#1d4ed8", "#ffffff"], ["#ef0107", "#ffffff"], ["#034694", "#ffffff"], ["#d2122e", "#ffffff"], ["#003893", "#ffffff"], ["#e30613", "#ffffff"], ["#0033a0", "#f7c600"], ["#ffffff", "#e30613"], ["#12a0d7", "#ffffff"], ["#fde100", "#111111"], ["#007a33", "#ffffff"], ["#16803c", "#ffffff"]];
+  function ultimaPalavra(n){ var p = String(n || "").trim().split(/\s+/); return p[p.length - 1] || String(n || ""); }
 
-  // estado vindo do Firebase (com cópia local se a nuvem não responder)
-  var S = { mercado: {}, times: {}, liga: {}, ligas: {}, escudosUsados: {}, nuvem: false };
-  function salvarLocal(){ try { localStorage.setItem("penaltyLocal", JSON.stringify({ mercado: S.mercado, times: S.times, liga: S.liga, ligas: S.ligas, escudosUsados: S.escudosUsados })); } catch(e){} }
-  function carregarLocal(){ try { var d = JSON.parse(localStorage.getItem("penaltyLocal") || "null"); if (d) { S.mercado = d.mercado || {}; S.times = d.times || {}; S.liga = d.liga || {}; S.ligas = d.ligas || {}; S.escudosUsados = d.escudosUsados || {}; } } catch(e){} }
+  // ---------- estado (Firebase, com cópia local se a nuvem não responder) ----------
+  var CHAVES = ["mercado", "times", "ligas", "ligasInfo", "escudosUsados", "escalacoes", "partidas", "config"];
+  var S = { nuvem: false }; CHAVES.forEach(function(k){ S[k] = {}; });
+  function agora(){ return Date.now() + (window.__penaltyDesvio || 0); }
+  function salvarLocal(){ try { var o = {}; CHAVES.forEach(function(k){ o[k] = S[k]; }); localStorage.setItem("penaltyLocal", JSON.stringify(o)); } catch(e){} }
+  function carregarLocal(){ try { var d = JSON.parse(localStorage.getItem("penaltyLocal") || "null"); if (d) CHAVES.forEach(function(k){ S[k] = d[k] || {}; }); } catch(e){} }
   var ouvindo = false;
   function ouvir(){
     if (ouvindo) return; ouvindo = true; carregarLocal();
-    var r = ref(""); if (!r) return;
-    r.on("value", function(sn){ var v = sn.val() || {}; S.mercado = v.mercado || {}; S.times = v.times || {}; S.liga = v.liga || {}; S.ligas = v.ligas || {}; S.escudosUsados = v.escudosUsados || {}; S.nuvem = true; salvarLocal(); redesenhar(); }, function(err){ S.nuvem = false; S.erro = String(err && err.message || err); redesenhar(); });
+    var r = ref(""); if (!r) { garantirInicio(); return; }
+    r.on("value", function(sn){ var v = sn.val() || {}; CHAVES.forEach(function(k){ S[k] = v[k] || {}; }); S.nuvem = true; salvarLocal(); garantirInicio(); redesenhar(); }, function(err){ S.nuvem = false; S.erro = String(err && err.message || err); garantirInicio(); redesenhar(); });
   }
-  function gravar(caminho, valor){
-    var partes = caminho.split("/"), alvo = S; for (var i = 0; i < partes.length - 1; i++) { alvo[partes[i]] = alvo[partes[i]] || {}; alvo = alvo[partes[i]]; }
+  function setLocal(caminho, valor){
+    var partes = caminho.split("/"), alvo = S; for (var i = 0; i < partes.length - 1; i++) { if (typeof alvo[partes[i]] !== "object" || !alvo[partes[i]]) alvo[partes[i]] = {}; alvo = alvo[partes[i]]; }
     if (valor === null) delete alvo[partes[partes.length - 1]]; else alvo[partes[partes.length - 1]] = valor;
-    salvarLocal();
+  }
+  function getLocal(caminho){ return caminho.split("/").reduce(function(o, k){ return o == null ? null : o[k]; }, S); }
+  function gravar(caminho, valor){
+    setLocal(caminho, valor); salvarLocal();
     var r = ref(caminho); if (!r) return Promise.resolve(false);
     return r.set(valor).then(function(){ return true; }, function(e){ S.erro = String(e && e.message || e); redesenhar(); return false; });
   }
-  // reserva um escudo de forma atômica: se outra pessoa (ou bot) já pegou, não deixa repetir
-  function reservarEscudo(chave, dono){
-    var r = ref("escudosUsados/" + chave);
-    if (!r) { if (S.escudosUsados[chave] && S.escudosUsados[chave] !== dono) return Promise.resolve(false); S.escudosUsados[chave] = dono; salvarLocal(); return Promise.resolve(true); }
-    return r.transaction(function(atual){ if (atual && atual !== dono) return; return dono; }).then(function(res){ if (res.committed) S.escudosUsados[chave] = dono; return res.committed; }, function(){ return false; });
+  // escrita atômica (ninguém sobrescreve ninguém)
+  function transacao(caminho, fn){
+    var r = ref(caminho);
+    if (!r) { var cur = getLocal(caminho), nv = fn(cur == null ? null : JSON.parse(JSON.stringify(cur))); if (nv === undefined) return Promise.resolve({ committed: false }); setLocal(caminho, nv); salvarLocal(); return Promise.resolve({ committed: true }); }
+    var ultimo;
+    return r.transaction(function(cur){ ultimo = fn(cur); return ultimo; }).then(function(res){ if (res && res.committed && ultimo !== undefined) { setLocal(caminho, ultimo); salvarLocal(); } return res || { committed: false }; }, function(e){ S.erro = String(e && e.message || e); return { committed: false }; });
   }
-  function liberarEscudo(chave, dono){ if (S.escudosUsados[chave] === dono) return gravar("escudosUsados/" + chave, null); return Promise.resolve(); }
+  function reservarEscudo(chave, dono){
+    return transacao("escudosUsados/" + chave, function(atual){ if (atual && atual !== dono) return; return dono; }).then(function(res){ return !!res.committed; });
+  }
+  function liberarEscudo(chave, dono){ if (chave && S.escudosUsados[chave] === dono) return gravar("escudosUsados/" + chave, null); return Promise.resolve(); }
 
-  // ---------- ações do admin ----------
+  // ---------- grupos e vagas ----------
+  function slotsDe(k){ var L = S.ligas[k] || {}; return Object.keys(L).sort().map(function(id){ return L[id]; }).filter(function(t){ return t && t.id; }); }
+  function gruposDaDiv(d){ return Object.keys(S.ligas).filter(function(k){ return divDaChave(k) === d && slotsDe(k).length; }).sort(function(a, b){ return grupoDaChave(a) - grupoDaChave(b); }); }
+  function todosGrupos(){ var out = []; for (var d = 1; d <= NDIV; d++) out = out.concat(gruposDaDiv(d)); return out; }
+  function uidMeu(){ return "u_" + chaveFB(meuNick()); }
+  function meuTime(){
+    var p = S.times[uidMeu()]; if (!p || !p.liga || !p.slot) return null;
+    var t = (S.ligas[p.liga] || {})[p.slot]; return t && !t.bot && t.dono === meuNick() ? { chave: p.liga, time: t } : null;
+  }
+  function timePorId(k, id){ return (S.ligas[k] || {})[id] || null; }
+  function nomesEmUso(){ var u = {}; Object.keys(S.ligas).forEach(function(k){ slotsDe(k).forEach(function(t){ u[t.nome] = 1; }); }); return u; }
+  function criarBot(k, usados, livres, r, pr, idx){
+    var nome = null; for (var i = 0; i < BOTS.length; i++) if (!usados[BOTS[i]]) { nome = BOTS[i]; break; }
+    if (!nome) { var n = 2; do { nome = BOTS[Math.floor(r() * BOTS.length)] + " " + n; n++; } while (usados[nome]); }
+    var ix = livres.findIndex(function(e){ return e.nome.toLowerCase() === nome.toLowerCase(); }); if (ix < 0) ix = Math.floor(r() * livres.length);
+    var e = livres.splice(ix, 1)[0]; if (!e) return null;
+    var d = divDaChave(k), id = "s" + hash(k + ":" + nome + ":" + agora() + ":" + idx).toString(36), nivel = 3 + (NDIV - d) * 2 + Math.floor(r() * 3);
+    usados[nome] = 1; pr.push(reservarEscudo(e.chave, "bot:" + id));
+    return { id: id, nome: nome, escudo: e.nome, escudoChave: e.chave, bot: true, divisao: d, cores: CORES_BOT[hash(nome) % CORES_BOT.length], nivel: nivel, elenco: elencoGerado(id, nivel), estadio: { nome: "Estádio " + ultimaPalavra(nome), cap: 6000 + (NDIV - d) * 5000 } };
+  }
+  function completarGrupo(k){
+    var falta = LIGA_TAM - slotsDe(k).length, pr = [], feitos = 0;
+    if (!S.ligasInfo[k]) pr.push(gravar("ligasInfo/" + k, { criada: agora() }));
+    if (falta > 0) {
+      var usados = nomesEmUso(), livres = todosEscudos().filter(function(e){ return !S.escudosUsados[e.chave] && !/^Personalizado/i.test(e.nome); }), r = gerador("bots:" + k + agora());
+      for (var i = 0; i < falta; i++) { var b = criarBot(k, usados, livres, r, pr, i); if (!b) break; pr.push(gravar("ligas/" + k + "/" + b.id, b)); feitos++; }
+    }
+    return Promise.all(pr).then(function(){ return feitos; });
+  }
+  // admin: d = 1..5 completa essa divisão; d = 0 completa todas
+  function encherLigaComBots(d){
+    if (!admin()) return Promise.resolve(0);
+    d = +d || 0; var lista = []; for (var x = 1; x <= NDIV; x++) if (!d || d === x) lista.push(x);
+    var pr = []; lista.forEach(function(dv){ var gs = gruposDaDiv(dv); if (!gs.length) gs = [String(dv)]; gs.forEach(function(k){ pr.push(completarGrupo(k)); }); });
+    return Promise.all(pr).then(function(v){ return v.reduce(function(a, b){ return a + b; }, 0); });
+  }
+  function limparBots(){
+    if (!admin()) return Promise.resolve();
+    var pr = [];
+    Object.keys(S.ligas).forEach(function(k){ slotsDe(k).forEach(function(t){ if (t.bot) { pr.push(liberarEscudo(t.escudoChave, "bot:" + t.id)); pr.push(gravar("ligas/" + k + "/" + t.id, null)); } }); });
+    return Promise.all(pr);
+  }
+  // time novo: sempre na Divisão 5, no lugar de um bot (fica com os jogadores e o histórico dele)
+  function entrarNaLiga(nome, esc, tent){
+    var nick = meuNick(), dono = "nick:" + chaveFB(nick), grupos = gruposDaDiv(NDIV), alvo = null;
+    grupos.forEach(function(k){ if (alvo) return; var b = slotsDe(k).filter(function(t){ return t.bot; })[0]; if (b) alvo = { k: k, b: b }; });
+    var pr;
+    if (alvo) pr = Promise.resolve(alvo);
+    else { var g = grupos.length ? Math.max.apply(null, grupos.map(grupoDaChave)) + 1 : 1, k = g === 1 ? String(NDIV) : NDIV + "_" + g;
+      pr = completarGrupo(k).then(function(){ var b = slotsDe(k).filter(function(t){ return t.bot; })[0]; return b ? { k: k, b: b } : null; }); }
+    return pr.then(function(a){
+      if (!a) { alert("Não achei vaga na Divisão 5 agora. Tente de novo."); return false; }
+      return transacao("ligas/" + a.k + "/" + a.b.id, function(cur){
+        if (!cur || !cur.bot) return;
+        var n = JSON.parse(JSON.stringify(cur));
+        n.bot = false; n.dono = nick; n.exBot = cur.nome; n.nome = nome; n.escudo = esc.nome; n.escudoChave = esc.chave;
+        n.estadio = { nome: ultimaPalavra(nome), cap: (cur.estadio && cur.estadio.cap) || 6000 }; n.caixaBase = 1500000; n.gastos = 0; n.desde = agora();
+        return n;
+      }).then(function(res){
+        if (!res.committed) return (tent || 0) < 3 ? entrarNaLiga(nome, esc, (tent || 0) + 1) : false;
+        return Promise.all([liberarEscudo(a.b.escudoChave, "bot:" + a.b.id), gravar("times/" + uidMeu(), { liga: a.k, slot: a.b.id, nick: nick, criado: agora() })]).then(function(){ return true; });
+      });
+    });
+  }
+  function criarMeuTime(nome, esc){
+    var nick = meuNick(); if (!nick) { alert("Entre com um nick primeiro."); return Promise.resolve(false); }
+    nome = String(nome || "").trim().slice(0, 28); if (nome.length < 3) { alert("Dê um nome de pelo menos 3 letras pro seu time."); return Promise.resolve(false); }
+    var dono = "nick:" + chaveFB(nick), mt = meuTime(), antigo = S.times[uidMeu()];
+    return reservarEscudo(esc.chave, dono).then(function(ok){
+      if (!ok) { alert("Esse escudo acabou de ser escolhido por outro time. Escolha outro."); return false; }
+      if (mt) {
+        var t = mt.time, base = "ligas/" + mt.chave + "/" + t.id + "/", pr = [];
+        if (t.escudoChave !== esc.chave) pr.push(liberarEscudo(t.escudoChave, dono));
+        pr.push(gravar(base + "nome", nome), gravar(base + "escudo", esc.nome), gravar(base + "escudoChave", esc.chave));
+        return Promise.all(pr).then(function(){ return true; });
+      }
+      var pr0 = antigo && antigo.escudoChave && antigo.escudoChave !== esc.chave ? liberarEscudo(antigo.escudoChave, dono) : Promise.resolve();
+      return pr0.then(function(){ return entrarNaLiga(nome, esc, 0); }).then(function(ok2){ if (!ok2) liberarEscudo(esc.chave, dono); return ok2; });
+    });
+  }
+
+  // ---------- calendário: uma rodada por dia às 21h (Brasília) ----------
+  var HORA = 3600e3, DIA = 24 * HORA, RODADAS = (LIGA_TAM - 1) * 2;
+  function proxima21h(t){ var d = new Date(t), x = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0); while (x <= t + HORA) x += DIA; return x; } // 00:00 UTC = 21h em Brasília
+  function inicio(){ return +(S.config && S.config.inicio) || 0; }
+  function passo(){ return ((S.config && +S.config.passoH) || 24) * HORA; }
+  var pediuInicio = false;
+  function garantirInicio(){ if (inicio() || pediuInicio) return; pediuInicio = true; var v = proxima21h(agora()); transacao("config/inicio", function(cur){ return cur || v; }).then(function(){ redesenhar(); }); }
+  function kickoff(R){ return inicio() + R * passo(); }
+  function nomeRodada(R){ return "Rodada " + (R % RODADAS + 1) + " da temporada " + (Math.floor(R / RODADAS) + 1); }
+  function dataHora(t){ var d = new Date(t); return d.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" }) + " às " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); }
+  // primeira rodada que um grupo joga (grupos novos entram no calendário a partir da próxima rodada)
+  function r0(k){ var c = (S.ligasInfo[k] || {}).criada || 0; if (!inicio() || c < inicio()) return 0; return Math.floor((c - inicio()) / passo()) + 1; }
+  function proximaRodada(){ if (!inicio()) return 0; var R = Math.max(0, Math.ceil((agora() - inicio()) / passo())); while (kickoff(R) <= agora()) R++; return R; }
+  function rodadaEmFoco(){ if (!inicio()) return 0; var R = Math.max(0, Math.floor((agora() - inicio()) / passo())); if (agora() < kickoff(R) + DUR_MAX) return R; return R + 1; }
+  var DUR_MAX = (45 + 4 + 15 + 45 + 6) * 60e3;
+  function jogosDaRodada(k, R){
+    var ids = slotsDe(k).map(function(t){ return t.id; }); while (ids.length < LIGA_TAM) ids.push(null);
+    var n = ids.length, rr = R % ((n - 1) * 2), turno = rr >= n - 1, r = rr % (n - 1), resto = ids.slice(1);
+    var rot = resto.slice(resto.length - r).concat(resto.slice(0, resto.length - r)), arr = [ids[0]].concat(rot), out = [];
+    for (var i = 0; i < n / 2; i++) { var a = arr[i], b = arr[n - 1 - i]; if ((i + r) % 2) { var x = a; a = b; b = x; } if (turno) { var y = a; a = b; b = y; } if (a && b) out.push([a, b]); }
+    return out;
+  }
+
+  // ---------- escalação ----------
+  var FORM = { "4-4-2": ["GOL", "LAT", "ZAG", "ZAG", "LAT", "PON", "MEI", "MEI", "PON", "ATA", "ATA"], "4-3-3": ["GOL", "LAT", "ZAG", "ZAG", "LAT", "MEI", "MEI", "MEI", "PON", "ATA", "PON"], "3-5-2": ["GOL", "ZAG", "ZAG", "ZAG", "PON", "MEI", "MEI", "MEI", "PON", "ATA", "ATA"], "4-5-1": ["GOL", "LAT", "ZAG", "ZAG", "LAT", "PON", "MEI", "MEI", "MEI", "PON", "ATA"], "5-3-2": ["GOL", "LAT", "ZAG", "ZAG", "ZAG", "LAT", "MEI", "MEI", "MEI", "ATA", "ATA"] };
+  function nota(j, role){ var h = j.hab || {}; var v = { GOL: h.goleiro * 1.2, ZAG: h.defesa, LAT: h.defesa * 0.6 + h.ala * 0.4, MEI: h.armacao * 0.7 + h.passe * 0.3, PON: h.ala * 0.7 + h.passe * 0.3, ATA: h.finalizacao * 0.8 + h.passe * 0.2 }[role] || 1; return v * (0.85 + (h.forma || 5) * 0.03); }
+  function escAuto(time, form){
+    form = FORM[form] ? form : "4-4-2"; var usados = {}, xi = [];
+    FORM[form].forEach(function(role){ var best = null, bv = -1; (time.elenco || []).forEach(function(j){ if (usados[j.id]) return; var v = nota(j, role); if (v > bv) { bv = v; best = j; } }); if (best) { usados[best.id] = 1; xi.push(best.id); } });
+    return { form: form, xi: xi, subs: [] };
+  }
+  function escValida(e, time){
+    if (!e || !FORM[e.form] || !e.xi || e.xi.length !== 11) return false;
+    var ids = {}; (time.elenco || []).forEach(function(j){ ids[j.id] = 1; }); var vis = {};
+    return e.xi.every(function(id){ if (!ids[id] || vis[id]) return false; vis[id] = 1; return true; });
+  }
+  function escDe(time, R){
+    var E = S.escalacoes[time.id] || {}, ks = Object.keys(E).map(Number).sort(function(a, b){ return a - b; }), k = null;
+    ks.forEach(function(x){ if (x <= R) k = x; }); if (k === null && ks.length) k = ks[0];
+    var e = k !== null ? E[k] : null; return escValida(e, time) ? e : escAuto(time);
+  }
+  function jogPorId(time, id){ var l = time.elenco || []; for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
+  function sobrenome(j){ return j ? ultimaPalavra(j.nome) : "?"; }
+
+  // ---------- simulação da partida (90 min + acréscimos, intervalo de 12, 14 ou 15 min) ----------
+  function tempos(sem){ var r = gerador("tempo:" + sem); return { a1: entre(r, 1, 4), iv: pega(r, [12, 14, 15]), a2: entre(r, 2, 6) }; }
+  function segDoEvento(ev, T){ return ev[0] === 1 ? ev[1] * 60 : (45 + T.a1 + T.iv) * 60 + (ev[1] - 45) * 60; }
+  function duracao(T){ return (45 + T.a1 + T.iv + 45 + T.a2) * 60; }
+  function minutoTxt(h, m){ return h === 1 ? (m > 45 ? "45+" + (m - 45) : m) + "'" : (m > 90 ? "90+" + (m - 90) : m) + "'"; }
+  function condicao(j, m, entrou){ var h = j.hab || {}, f = 0.82 + (h.forma || 5) * 0.03, jog = m - entrou; if (jog > 55) f *= 1 - Math.min(0.25, (jog - 55) / 35 * (0.16 - (h.resistencia || 5) * 0.012)); return f; }
+  function setores(time, campo, m){
+    var s = { meio: 0.5, def: 0.5, atk: 0.5 };
+    Object.keys(campo).forEach(function(id){ var c = campo[id], j = jogPorId(time, id); if (!j) return; var h = j.hab || {}, f = condicao(j, m, c.entrou), r = c.role;
+      s.meio += f * ({ MEI: h.armacao, PON: h.armacao * 0.5, ZAG: h.armacao * 0.15, LAT: h.armacao * 0.2, ATA: h.armacao * 0.25 }[r] || 0);
+      s.def += f * ({ GOL: h.goleiro * 2.5, ZAG: h.defesa, LAT: h.defesa * 0.8, MEI: h.defesa * 0.3, PON: h.defesa * 0.15 }[r] || 0);
+      s.atk += f * ({ ATA: h.finalizacao, PON: h.ala * 0.5 + h.finalizacao * 0.5, MEI: h.passe * 0.5, LAT: h.ala * 0.3 }[r] || 0); });
+    return s;
+  }
+  function sorteiaPeso(r, lista, pesoFn){ var tot = 0, ps = lista.map(function(x){ var p = Math.max(0.01, pesoFn(x)); tot += p; return p; }), v = r() * tot; for (var i = 0; i < lista.length; i++) { v -= ps[i]; if (v <= 0) return lista[i]; } return lista[lista.length - 1]; }
+  var FRASES = {
+    toque: ["{a} toca para {b} no meio-campo.", "{a} gira e abre o jogo para {b}.", "{a} segura a bola e espera o time subir.", "Troca de passes paciente do {t}, a bola passa por {a} e {b}.", "{a} tenta o lançamento longo, mas a bola sai pela lateral.", "O {t} roda a bola de um lado para o outro procurando espaço.", "{a} ganha a dividida no meio e o {t} recupera a posse.",
+      "{a} arrisca a tabela com {b}, mas a defesa corta.", "Falta em {a} no meio-campo. O árbitro marca.", "{a} cobra o lateral rápido para {b}.", "{a} avança pela ponta e cruza, a zaga afasta de cabeça.",
+      "Escanteio para o {t}! {a} cobra e a defesa tira.", "{a} recua para o goleiro, o {t} reorganiza a saída de bola.", "Impedimento de {a}, bandeira levantada.", "{b} carrega a bola, passa por um e é derrubado. Falta!",
+      "Jogo pegado no meio-campo, muitas divididas.", "{a} pede a bola, recebe de {b} e vira o jogo."],
+    torcida: ["A torcida canta alto no {e}!", "Que clima bonito aqui no {e}.", "O público no {e} empurra o {t}."],
+    chance: ["{a} recebe na entrada da área e bate…", "{a} fica cara a cara com o goleiro…", "Cruzamento na área, {a} sobe mais alto e cabeceia…", "{a} dribla o marcador e finaliza de fora da área…", "Contra-ataque rápido do {t}, {a} chuta…"],
+    gol: ["GOOOOOL! É do {t}! {a} manda pro fundo da rede!", "GOOOL! {a} não perdoa e marca para o {t}!", "É GOL! Que finalização de {a}!"],
+    assist: [" Belo passe de {b}.", " Assistência de {b}.", " Jogada construída por {b}."],
+    defesa: [" Grande defesa de {g}!", " {g} espalma para escanteio!", " {g} segura firme."],
+    fora: [" Passou raspando a trave!", " Para fora, por muito pouco.", " Na trave! Que azar!", " {z} trava o chute na hora certa."],
+    amarelo: ["🟨 Cartão amarelo para {a} do {t}, falta dura.", "🟨 {a} reclama demais e leva o amarelo."],
+    vermelho: ["🟥 Segundo amarelo! {a} é expulso e o {t} fica com um a menos.", "🟥 Vermelho direto para {a}! O {t} fica com dez."]
+  };
+  var ultFrase = "";
+  function frase(r, tipo, d){ var f = pega(r, FRASES[tipo]); if (f === ultFrase && FRASES[tipo].length > 1) f = pega(r, FRASES[tipo]); ultFrase = f; return f.replace(/\{(\w)\}/g, function(m, k){ return d[k] == null ? "" : d[k]; }); }
+  function subsDoBot(time, e){
+    var xi = e.xi.slice(), banco = (time.elenco || []).filter(function(j){ return xi.indexOf(j.id) < 0; }), roles = FORM[e.form], subs = [], minutos = [62, 70, 78];
+    ["ATA", "PON", "MEI"].forEach(function(role, n){ var ixs = []; roles.forEach(function(r, i){ if (r === role) ixs.push(i); }); if (!ixs.length) return;
+      var sai = ixs.map(function(i){ return xi[i]; }).sort(function(a, b){ return ((jogPorId(time, a).hab || {}).resistencia || 5) - ((jogPorId(time, b).hab || {}).resistencia || 5); })[0];
+      var entra = banco.filter(function(j){ return j.pos !== "GOL"; }).sort(function(a, b){ return nota(b, role) - nota(a, role); })[0];
+      if (sai && entra) { subs.push({ min: minutos[n], sai: sai, entra: entra.id }); banco.splice(banco.indexOf(entra), 1); } });
+    return subs;
+  }
+  function simular(sem, A, B, eA, eB){
+    var r = gerador("jogo:" + sem), T = tempos(sem), ev = [], g = [0, 0], times = [A, B], escs = [eA, eB];
+    var subs = [eA.subs && eA.subs.length ? eA.subs : (A.bot ? subsDoBot(A, eA) : []), eB.subs && eB.subs.length ? eB.subs : (B.bot ? subsDoBot(B, eB) : [])];
+    var campo = escs.map(function(e){ var c = {}; e.xi.forEach(function(id, i){ c[id] = { role: FORM[e.form][i], entrou: 0 }; }); return c; });
+    var usados = escs.map(function(e){ var u = {}; e.xi.forEach(function(id){ u[id] = 1; }); return u; }), nsubs = [0, 0], amarelos = {}, est = (A.estadio && A.estadio.nome) || ("Estádio " + ultimaPalavra(A.nome));
+    var cap = (A.estadio && A.estadio.cap) || 6000, publico = Math.round(cap * Math.max(0.3, Math.min(1, 0.5 + r() * 0.35 + ((A.nivel || 5) - 5) * 0.03)));
+    function nm(lado, id){ return sobrenome(jogPorId(times[lado], id)); }
+    function add(h, m, tipo, lado, txt){ ev.push([h, m, tipo, lado, txt, g[0], g[1]]); }
+    add(1, 0, "inicio", -1, "🎙️ Boa noite, torcedor! Bem-vindo ao " + est + ", " + publico.toLocaleString("pt-BR") + " pessoas aqui. " + A.nome + " (" + eA.form + ") contra " + B.nome + " (" + eB.form + ").");
+    add(1, 0, "apito", -1, "Apita o árbitro e rola a bola! Começa o jogo!");
+    function jogaMinuto(h, m){
+      [0, 1].forEach(function(l){ subs[l].forEach(function(s){ if (+s.min !== m || s.feito || nsubs[l] >= 5) return; if (!campo[l][s.sai] || usados[l][s.entra] || !jogPorId(times[l], s.entra)) return;
+        campo[l][s.entra] = { role: campo[l][s.sai].role, entrou: m }; delete campo[l][s.sai]; usados[l][s.entra] = 1; nsubs[l]++; s.feito = true;
+        add(h, m, "sub", l, "🔁 Substituição no " + times[l].nome + ": sai " + nm(l, s.sai) + ", entra " + nm(l, s.entra) + "."); }); });
+      var sA = setores(A, campo[0], m), sB = setores(B, campo[1], m); sA.meio *= 1.06;
+      var pA = Math.pow(sA.meio, 1.2) / (Math.pow(sA.meio, 1.2) + Math.pow(sB.meio, 1.2)), x = r();
+      if (x < 0.10) {
+        var l = r() < pA ? 0 : 1, o = 1 - l, at = l ? sB : sA, df = l ? sA : sB, ids = Object.keys(campo[l]);
+        var chuta = sorteiaPeso(r, ids, function(id){ var j = jogPorId(times[l], id); return ({ ATA: 5, PON: 3, MEI: 1.5, LAT: 0.5, ZAG: 0.4, GOL: 0 }[campo[l][id].role] || 0) * ((j.hab || {}).finalizacao || 1); });
+        var passa = sorteiaPeso(r, ids.filter(function(id){ return id !== chuta; }), function(id){ return campo[l][id].role === "GOL" ? 0.01 : ((jogPorId(times[l], id).hab || {}).passe || 1); });
+        var gol = r() < 0.5 * Math.pow(at.atk, 1.4) / (Math.pow(at.atk, 1.4) + Math.pow(df.def * 0.75, 1.4));
+        var goleiro = Object.keys(campo[o]).filter(function(id){ return campo[o][id].role === "GOL"; })[0], zag = Object.keys(campo[o]).filter(function(id){ return campo[o][id].role === "ZAG"; })[0];
+        var d = { a: nm(l, chuta), b: nm(l, passa), t: times[l].nome, g: goleiro ? nm(o, goleiro) : "o goleiro", z: zag ? nm(o, zag) : "a zaga" };
+        if (gol) { g[l]++; add(h, m, "gol", l, "⚽ " + frase(r, "gol", d) + (r() < 0.7 ? frase(r, "assist", d) : "") + " " + A.nome + " " + g[0] + " x " + g[1] + " " + B.nome + "."); }
+        else add(h, m, "chance", l, frase(r, "chance", d) + frase(r, r() < 0.55 ? "defesa" : "fora", d));
+        return;
+      }
+      if (x < 0.14) { var lc = r() < 0.5 ? 0 : 1, cand = Object.keys(campo[lc]).filter(function(id){ return campo[lc][id].role !== "GOL"; }), q = pega(r, cand), key = lc + ":" + q;
+        var direto = r() < 0.06, d2 = { a: nm(lc, q), t: times[lc].nome };
+        if (direto || amarelos[key]) { delete campo[lc][q]; add(h, m, "vermelho", lc, frase(r, "vermelho", d2)); } else { amarelos[key] = 1; add(h, m, "amarelo", lc, frase(r, "amarelo", d2)); }
+        return; }
+      if (x < 0.36) { var lt = r() < pA ? 0 : 1, li = Object.keys(campo[lt]); add(h, m, "texto", lt, r() < 0.15 ? frase(r, "torcida", { e: est, t: times[lt].nome }) : frase(r, "toque", { a: nm(lt, pega(r, li)), b: nm(lt, pega(r, li)), t: times[lt].nome })); }
+    }
+    for (var m = 1; m <= 45 + T.a1; m++) { if (m === 45) add(1, 45, "acr", -1, "⏱️ O quarto árbitro mostra a placa: mais " + T.a1 + " minuto(s) de acréscimo."); jogaMinuto(1, m); }
+    add(1, 45 + T.a1, "fim1", -1, "⏸️ Fim do primeiro tempo! " + A.nome + " " + g[0] + " x " + g[1] + " " + B.nome + ". Intervalo de " + T.iv + " minutos.");
+    add(2, 45, "inicio2", -1, "▶️ Bola rolando para o segundo tempo!");
+    for (m = 46; m <= 90 + T.a2; m++) { if (m === 90) add(2, 90, "acr", -1, "⏱️ Mais " + T.a2 + " minuto(s) de acréscimo no segundo tempo."); jogaMinuto(2, m); }
+    var fim = g[0] > g[1] ? "Vitória do " + A.nome + "!" : g[1] > g[0] ? "Vitória do " + B.nome + " fora de casa!" : "Empate!";
+    add(2, 90 + T.a2, "fim", -1, "🏁 Fim de jogo! " + A.nome + " " + g[0] + " x " + g[1] + " " + B.nome + ". " + fim);
+    function lista(lado){ return escs[lado].xi.map(function(id, i){ return [nm(lado, id), FORM[escs[lado].form][i]]; }); }
+    return { T: T, ev: ev, g: g, publico: publico, renda: publico * 35, estadio: est, xi: [lista(0), lista(1)], form: [eA.form, eB.form] };
+  }
+  // cria as partidas que já começaram e ainda não existem (a primeira pessoa que abrir grava pra todos)
+  var gerando = {};
+  function gerarPendentes(k){
+    if (!inicio() || gerando[k]) return Promise.resolve(); var pr = [], ini = r0(k), fimR = Math.floor((agora() - inicio()) / passo());
+    for (var R = Math.max(ini, fimR - RODADAS * 2); R <= fimR; R++) {
+      if (kickoff(R) > agora()) break;
+      jogosDaRodada(k, R).forEach(function(par, i){
+        if (S.partidas[k] && S.partidas[k][R] && S.partidas[k][R][i]) return;
+        var A = timePorId(k, par[0]), B = timePorId(k, par[1]); if (!A || !B) return;
+        var res = simular(k + ":" + R + ":" + i + ":" + inicio(), A, B, escDe(A, R), escDe(B, R));
+        var rec = { casa: A.id, fora: B.id, nc: A.nome, nf: B.nome, ec: A.escudo, ef: B.escudo, ko: kickoff(R), T: res.T, ev: res.ev, g: res.g, publico: res.publico, renda: res.renda, estadio: res.estadio, xi: res.xi, form: res.form };
+        pr.push(transacao("partidas/" + k + "/" + R + "/" + i, function(cur){ return cur || rec; }));
+      });
+    }
+    if (!pr.length) return Promise.resolve();
+    gerando[k] = 1; return Promise.all(pr).then(function(){ gerando[k] = 0; }, function(){ gerando[k] = 0; });
+  }
+  function partida(k, R, i){ return S.partidas[k] && S.partidas[k][R] && S.partidas[k][R][i] || null; }
+  function acabou(p){ return p && agora() >= p.ko + duracao(p.T) * 1000; }
+  function classificacao(k){
+    var tab = {}, R0 = inicio() ? Math.floor(Math.max(0, Math.floor((agora() - inicio()) / passo())) / RODADAS) * RODADAS : 0;
+    slotsDe(k).forEach(function(t){ tab[t.id] = { t: t, j: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, pts: 0 }; });
+    Object.keys(S.partidas[k] || {}).forEach(function(R){ if (+R < R0) return; var lista = S.partidas[k][R]; Object.keys(lista || {}).forEach(function(i){ var p = lista[i]; if (!acabou(p)) return;
+      [[p.casa, p.g[0], p.g[1]], [p.fora, p.g[1], p.g[0]]].forEach(function(x){ var l = tab[x[0]]; if (!l) return; l.j++; l.gp += x[1]; l.gc += x[2]; if (x[1] > x[2]) { l.v++; l.pts += 3; } else if (x[1] === x[2]) { l.e++; l.pts++; } else l.d++; }); }); });
+    return Object.keys(tab).map(function(id){ return tab[id]; }).sort(function(a, b){ return b.pts - a.pts || (b.gp - b.gc) - (a.gp - a.gc) || b.gp - a.gp || a.t.nome.localeCompare(b.t.nome); });
+  }
+  function caixa(k, t){
+    var v = (t.caixaBase || 0) - (t.gastos || 0), desde = t.desde || 0;
+    Object.keys(S.partidas[k] || {}).forEach(function(R){ var l = S.partidas[k][R] || {}; Object.keys(l).forEach(function(i){ var p = l[i]; if (p && p.casa === t.id && p.ko > desde && acabou(p)) v += p.renda || 0; }); });
+    return v;
+  }
+  var REFORMAS = [[2000, 300000], [5000, 700000], [10000, 1300000]];
+  function reformar(n){
+    var mt = meuTime(); if (!mt) return; var o = REFORMAS[n], t = mt.time, cx = caixa(mt.chave, t);
+    if (cx < o[1]) { alert("Falta dinheiro: a reforma custa " + dinheiro(o[1]) + " e o caixa tem " + dinheiro(cx) + "."); return; }
+    if (!confirm("Reformar o estádio " + ((t.estadio && t.estadio.nome) || "") + ": +" + o[0].toLocaleString("pt-BR") + " lugares por " + dinheiro(o[1]) + "?")) return;
+    var base = "ligas/" + mt.chave + "/" + t.id + "/";
+    Promise.all([gravar(base + "estadio/cap", ((t.estadio && t.estadio.cap) || 6000) + o[0]), gravar(base + "gastos", (t.gastos || 0) + o[1])]).then(redesenhar);
+  }
+  function renomearEstadio(nome){
+    var mt = meuTime(); if (!mt) return; nome = String(nome || "").trim().slice(0, 40); if (nome.length < 2) { alert("Escreva o nome do estádio."); return; }
+    gravar("ligas/" + mt.chave + "/" + mt.time.id + "/estadio/nome", nome).then(redesenhar);
+  }
+
+  // ---------- ações do admin (mercado) ----------
   function addJogadorReal(j){
     if (!admin()) { alert("Só o SixzOwner99OfcGG pode colocar jogadores no mercado."); return Promise.resolve(false); }
     var id = "r" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
@@ -38570,78 +38834,32 @@ if (typeof module !== "undefined") module.exports = Motor;
     return gravar("mercado/" + id, p);
   }
   function removerDoMercado(id){ if (!admin()) return; return gravar("mercado/" + id, null); }
-  function divDoTime(t){ return (t && +t.divisao) || NDIV; }
-  function humanosDiv(d){ return Object.keys(S.times).map(function(k){ return S.times[k]; }).filter(function(t){ return t && divDoTime(t) === d; }); }
-  function botsDiv(d){ var L = S.ligas[d] || {}; return Object.keys(L).map(function(k){ return L[k]; }).filter(function(t){ return t && t.bot; }); }
-  function timesDiv(d){
-    var h = humanosDiv(d).map(function(t){ return { id: t.id, nome: t.nome, escudo: t.escudo, bot: false, dono: t.dono, elenco: t.elenco, divisao: d }; });
-    var b = botsDiv(d).sort(function(x, y){ return (y.nivel || 0) - (x.nivel || 0); });
-    return h.concat(b).slice(0, Math.max(LIGA_TAM, h.length));
-  }
-  function encherDiv(d, r, nomesUsados, livres, promessas){
-    var liga = {}; botsDiv(d).forEach(function(t){ liga[t.id] = t; });
-    var humanos = humanosDiv(d).length, botsIds = Object.keys(liga);
-    while (humanos + botsIds.length > LIGA_TAM && botsIds.length) { var sai = liga[botsIds.pop()]; promessas.push(liberarEscudo(sai.escudoChave, "bot:" + sai.id)); delete liga[sai.id]; }
-    var faltam = LIGA_TAM - humanos - Object.keys(liga).length, feitos = 0;
-    for (var i = 0; i < BOTS.length && faltam > 0; i++) {
-      var nome = BOTS[i]; if (nomesUsados[nome]) continue;
-      var ix = livres.findIndex(function(e){ return e.nome.toLowerCase() === nome.toLowerCase(); }); if (ix < 0) ix = Math.floor(r() * livres.length);
-      var e = livres.splice(ix, 1)[0]; if (!e) break;
-      var id = "bot" + hash(nome).toString(36), nivel = 3 + (NDIV - d) * 2 + Math.floor(r() * 3);
-      liga[id] = { id: id, nome: nome, escudo: e.nome, escudoChave: e.chave, bot: true, divisao: d, cores: CORES_BOT[i % CORES_BOT.length], nivel: nivel, elenco: elencoGerado(id, nivel) };
-      nomesUsados[nome] = 1; faltam--; feitos++;
-      promessas.push(reservarEscudo(e.chave, "bot:" + id));
-    }
-    return { liga: liga, feitos: feitos };
-  }
-  // d = 1..5 enche só essa divisão; d = 0 (ou vazio) enche todas
-  function encherLigaComBots(d){
-    if (!admin()) return Promise.resolve(0);
-    d = +d || 0; var lista = d ? [d] : []; if (!d) for (var k = 1; k <= NDIV; k++) lista.push(k);
-    var nomesUsados = {}; Object.keys(S.times).forEach(function(k){ nomesUsados[S.times[k].nome] = 1; });
-    for (var x = 1; x <= NDIV; x++) botsDiv(x).forEach(function(t){ nomesUsados[t.nome] = 1; });
-    var livres = todosEscudos().filter(function(e){ return !S.escudosUsados[e.chave] && !/^Personalizado/i.test(e.nome); }); // bot não pega escudo personalizado
-    var r = gerador("bots:" + Date.now()), promessas = [], total = 0, novas = {};
-    lista.forEach(function(dv){ var o = encherDiv(dv, r, nomesUsados, livres, promessas); novas[dv] = o.liga; total += o.feitos; });
-    return Promise.all(promessas).then(function(){ return Promise.all(lista.map(function(dv){ return gravar("ligas/" + dv, novas[dv]); })); }).then(function(){ return total; });
-  }
-  function limparBots(){
+  function reiniciarTemporada(minutos){
     if (!admin()) return Promise.resolve();
-    var pr = [];
-    for (var d = 1; d <= NDIV; d++) botsDiv(d).forEach(function(t){ pr.push(liberarEscudo(t.escudoChave, "bot:" + t.id)); });
-    Object.keys(S.liga || {}).forEach(function(k){ var t = S.liga[k]; if (t && t.bot) pr.push(liberarEscudo(t.escudoChave, "bot:" + t.id)); }); // liga antiga (v2.197)
-    return Promise.all(pr).then(function(){ return Promise.all([gravar("ligas", {}), gravar("liga", null)]); });
-  }
-
-  // ---------- meu time (escolha de escudo sem repetir) ----------
-  function criarMeuTime(nome, esc){
-    var nick = meuNick(); if (!nick) { alert("Entre com um nick primeiro."); return Promise.resolve(false); }
-    nome = String(nome || "").trim().slice(0, 28); if (nome.length < 3) { alert("Dê um nome de pelo menos 3 letras pro seu time."); return Promise.resolve(false); }
-    var dono = "nick:" + chaveFB(nick), id = "u_" + chaveFB(nick), antigo = S.times[id];
-    return reservarEscudo(esc.chave, dono).then(function(ok){
-      if (!ok) { alert("Esse escudo acabou de ser escolhido por outro time. Escolha outro."); return false; }
-      var pr = antigo && antigo.escudoChave && antigo.escudoChave !== esc.chave ? liberarEscudo(antigo.escudoChave, dono) : Promise.resolve();
-      var div = antigo && antigo.divisao; if (!div) { div = NDIV; for (var d = NDIV; d >= 1; d--) if (humanosDiv(d).length < LIGA_TAM) { div = d; break; } }
-      return pr.then(function(){ return gravar("times/" + id, { id: id, nome: nome, escudo: esc.nome, escudoChave: esc.chave, dono: nick, divisao: div, criado: (antigo && antigo.criado) || Date.now(), elenco: (antigo && antigo.elenco) || elencoGerado(id, 5) }); }).then(function(){ return true; });
-    });
+    return Promise.all([gravar("partidas", {}), gravar("config/inicio", agora() + minutos * 60e3), gravar("ligasInfo", {})]);
   }
 
   // ---------- telas ----------
-  var ov = null, aba = "time", escolhido = null;
+  var ov = null, aba = "time", escolhido = null, grupoVer = null, rasc = null, rascRodada = null;
   function css(){
     if ($("penalty-css")) return; var st = document.createElement("style"); st.id = "penalty-css";
-    st.textContent = "#penalty-ov{position:fixed;inset:0;z-index:99990;background:#0b1410;color:#e6f0ea;overflow:auto;font-family:system-ui,sans-serif}" +
+    st.textContent = "#penalty-ov button,#pt-tela-jogo button{width:auto;margin:0}#penalty-ov{position:fixed;inset:0;z-index:99990;background:#0b1410;color:#e6f0ea;overflow:auto;font-family:system-ui,sans-serif}" +
       "#penalty-ov .pt-top{position:sticky;top:0;background:linear-gradient(#11402a,#0d2a1c);padding:.7rem 1rem;display:flex;align-items:center;gap:.4rem .6rem;flex-wrap:wrap;z-index:2;box-shadow:0 2px 10px rgba(0,0,0,.4)}" +
       "#penalty-ov h2{margin:0;font-size:1.25rem;letter-spacing:2px;font-weight:900}#penalty-ov .pt-x{margin-left:auto;background:#7a1f1f;border:0;color:#fff;border-radius:8px;padding:.45rem .8rem;font-weight:700}" +
-      "#penalty-ov .pt-abas{display:flex;gap:.3rem;padding:.6rem 1rem;flex-wrap:wrap}#penalty-ov .pt-abas button{flex:1;min-width:90px;padding:.55rem;border-radius:10px;border:1px solid #2c5a40;background:#12261b;color:#cfe;font-weight:700}#penalty-ov .pt-abas button.on{background:#1f7a46;color:#fff}" +
+      "#penalty-ov .pt-abas{display:flex;gap:.3rem;padding:.6rem 1rem;flex-wrap:wrap}#penalty-ov .pt-abas button{flex:1;min-width:84px;padding:.5rem .3rem;border-radius:10px;border:1px solid #2c5a40;background:#12261b;color:#cfe;font-weight:700;font-size:.85rem}#penalty-ov .pt-abas button.on{background:#1f7a46;color:#fff}" +
       "#penalty-ov .pt-c{padding:0 1rem 2rem;max-width:900px;margin:0 auto}#penalty-ov .pt-card{background:#12231a;border:1px solid #23402f;border-radius:12px;padding:.7rem;margin:.5rem 0}" +
       "#penalty-ov .pt-j{display:flex;gap:.7rem;align-items:flex-start}#penalty-ov .pt-bar{height:9px;background:#0a1510;border-radius:5px;overflow:hidden;flex:1}#penalty-ov .pt-bar i{display:block;height:100%;background:linear-gradient(90deg,#2ea043,#9be15d)}" +
       "#penalty-ov .pt-h{display:flex;align-items:center;gap:.4rem;font-size:.78rem;margin:2px 0}#penalty-ov .pt-h span:first-child{width:78px;opacity:.85}#penalty-ov .pt-h b{width:18px;text-align:right}" +
       "#penalty-ov .pt-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:.35rem;max-height:46vh;overflow:auto;padding:.3rem;background:#0a1510;border-radius:10px}" +
       "#penalty-ov .pt-esc{border:2px solid transparent;border-radius:10px;padding:4px;background:#12231a;text-align:center;font-size:.6rem;line-height:1.1}#penalty-ov .pt-esc img{width:44px;height:44px;object-fit:contain;display:block;margin:0 auto 2px}#penalty-ov .pt-esc.on{border-color:#f0c040;background:#2a3a10}" +
-      "#penalty-ov input,#penalty-ov select{padding:.5rem;border-radius:8px;border:1px solid #2c5a40;background:#0a1510;color:#e6f0ea;font-size:.95rem}#penalty-ov .pt-btn{padding:.6rem 1rem;border-radius:10px;border:0;background:#1f7a46;color:#fff;font-weight:800}" +
+      "#penalty-ov input,#penalty-ov select{padding:.5rem;border-radius:8px;border:1px solid #2c5a40;background:#0a1510;color:#e6f0ea;font-size:.95rem;max-width:100%}#penalty-ov .pt-btn{padding:.6rem 1rem;border-radius:10px;border:0;background:#1f7a46;color:#fff;font-weight:800}" +
       "#penalty-ov .pt-tag{font-size:.7rem;padding:2px 6px;border-radius:6px;background:#2a3a55;margin-left:4px}#penalty-ov .pt-real{background:#7a5a10}#penalty-ov .pt-div{font-size:.72rem;padding:2px 7px;border-radius:6px;background:#f0c040;color:#1a1300;font-weight:800;margin-left:4px;white-space:nowrap}" +
-      "#penalty-ov .pt-divs{display:flex;gap:.3rem;flex-wrap:wrap;margin:.4rem 0}#penalty-ov .pt-divs button{flex:1;min-width:92px;padding:.45rem;border-radius:9px;border:1px solid #6b5a1a;background:#1f1a08;color:#f0d890;font-weight:700}#penalty-ov .pt-divs button.on{background:#f0c040;color:#1a1300}";
+      "#penalty-ov .pt-divs{display:flex;gap:.3rem;flex-wrap:wrap;margin:.4rem 0}#penalty-ov .pt-divs button{flex:1;min-width:92px;padding:.45rem;border-radius:9px;border:1px solid #6b5a1a;background:#1f1a08;color:#f0d890;font-weight:700}#penalty-ov .pt-divs button.on{background:#f0c040;color:#1a1300}" +
+      "#penalty-ov table.pt-tab{width:100%;border-collapse:collapse;font-size:.8rem}#penalty-ov .pt-tab td,#penalty-ov .pt-tab th{padding:.3rem .2rem;border-bottom:1px solid #1d3527;text-align:center}#penalty-ov .pt-tab td:nth-child(2){text-align:left}#penalty-ov .pt-tab tr.eu{background:#2a3a10}" +
+      "#penalty-ov .pt-jogo{display:flex;align-items:center;gap:.4rem;padding:.45rem 0;border-bottom:1px solid #1d3527;font-size:.85rem}#penalty-ov .pt-jogo .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#penalty-ov .pt-vivo{color:#ff5a5a;font-weight:800}" +
+      "#pt-tela-jogo{position:fixed;inset:0;z-index:99995;background:#07100b;color:#e6f0ea;overflow:auto;font-family:system-ui,sans-serif}#pt-tela-jogo .pl{position:sticky;top:0;background:linear-gradient(#123d27,#0a2216);padding:.7rem;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.5)}" +
+      "#pt-tela-jogo .pl .lin{display:flex;align-items:center;justify-content:center;gap:.5rem}#pt-tela-jogo .pl .tn{flex:1;font-weight:800;font-size:.9rem}#pt-tela-jogo .pl .pc{font-size:2rem;font-weight:900;min-width:90px}#pt-tela-jogo .rel{font-weight:800;color:#f0c040}" +
+      "#pt-tela-jogo .ev{padding:.45rem .8rem;border-bottom:1px solid #15291d;font-size:.9rem;line-height:1.35}#pt-tela-jogo .ev b{color:#9be15d;margin-right:.35rem}#pt-tela-jogo .ev.gol{background:#1d3a12;font-weight:700}#pt-tela-jogo .ev.fase{background:#1a2333;color:#cfe0ff}";
     document.head.appendChild(st);
   }
   // clube = { nome, div } (time onde ele joga) ou nada (livre no mercado)
@@ -38650,33 +38868,114 @@ if (typeof module !== "undefined") module.exports = Motor;
     return '<div class="pt-card pt-j"><div>' + fotoHTML(j, cores, j.real ? 84 : 64) + '</div><div style="flex:1;min-width:0">' +
       '<div style="font-weight:800">' + esc(j.nome) + (j.real ? '<span class="pt-tag pt-real">⭐ real</span>' : "") + '</div>' +
       '<div style="font-size:.8rem;opacity:.85;margin:2px 0 4px">' + bandeira(j.pais) + " " + esc(j.pais) + " • " + (POS[j.pos] || j.pos) + " • " + j.idade + " anos • nível " + j.nivel + " (" + rotulo(j.nivel) + ")</div>" +
-      '<div style="font-size:.78rem;margin:0 0 4px">' + (clube ? "🏟️ " + esc(clube.nome) + ' <span class="pt-div">🏆 ' + nomeDiv(clube.div) + "</span>" : '🆓 Sem clube (livre no mercado) • vai para a divisão de quem comprar') + "</div>" + linhas +
+      '<div style="font-size:.78rem;margin:0 0 4px">' + (clube ? "🏟️ " + esc(clube.nome) + ' <span class="pt-div">🏆 ' + esc(clube.div) + "</span>" : "🆓 Sem clube (livre no mercado) • vai para a divisão de quem comprar") + "</div>" + linhas +
       '<div style="font-size:.78rem;margin-top:4px">Forma ' + (h.forma || "-") + " • Resistência " + (h.resistencia || "-") + '</div>' +
       '<div style="margin-top:4px;font-weight:800;color:#f0c040">' + dinheiro(j.preco) + ' <span style="font-weight:500;color:#cfe;font-size:.75rem">• salário ' + dinheiro(j.salario) + "/sem</span></div>" + (extra || "") + "</div></div>";
   }
-  function telaTime(){
-    var nick = meuNick(), id = "u_" + chaveFB(nick), t = S.times[id], dono = "nick:" + chaveFB(nick);
+  function estadoJogo(p){
+    if (!p) return { txt: "", vivo: false };
+    var el = (agora() - p.ko) / 1000, T = p.T;
+    if (el < 0) return { txt: dataHora(p.ko), vivo: false, antes: true };
+    if (el >= duracao(T)) return { txt: "Encerrado", vivo: false, fim: true };
+    if (el < (45 + T.a1) * 60) { var m = Math.floor(el / 60) + 1; return { txt: "🔴 " + minutoTxt(1, m) + " 1º tempo", vivo: true }; }
+    if (el < (45 + T.a1 + T.iv) * 60) { var falta = (45 + T.a1 + T.iv) * 60 - el; return { txt: "⏸️ Intervalo (volta em " + Math.floor(falta / 60) + ":" + ("0" + Math.floor(falta % 60)).slice(-2) + ")", vivo: true, intervalo: true }; }
+    var m2 = 45 + Math.floor((el - (45 + T.a1 + T.iv) * 60) / 60) + 1; return { txt: "🔴 " + minutoTxt(2, m2) + " 2º tempo", vivo: true };
+  }
+  function placarAte(p){ var el = (agora() - p.ko) / 1000, g = [0, 0]; p.ev.forEach(function(e){ if (segDoEvento(e, p.T) <= el) { g = [e[5], e[6]]; } }); return g; }
+  function linhaJogo(k, R, i, par){
+    var p = partida(k, R, i), A = timePorId(k, par[0]) || {}, B = timePorId(k, par[1]) || {}, st = estadoJogo(p), mt = meuTime();
+    var meu = mt && (par[0] === mt.time.id || par[1] === mt.time.id), pc = p && !st.antes ? (st.fim ? p.g : placarAte(p)) : null;
+    var antes = !p ? (kickoff(R) > agora() ? dataHora(kickoff(R)) : "preparando…") : st.txt;
+    return '<div class="pt-jogo"' + (meu ? ' style="background:#1d2a10"' : "") + '>' + imgEscudo(A.escudo, 22) + '<span class="n">' + esc(A.nome || "?") + '</span><b style="min-width:42px;text-align:center">' + (pc ? pc[0] + " x " + pc[1] : "x") + '</b><span class="n" style="text-align:right">' + esc(B.nome || "?") + "</span>" + imgEscudo(B.escudo, 22) +
+      '</div><div style="display:flex;justify-content:space-between;align-items:center;font-size:.72rem;opacity:.9;margin:2px 0 6px"><span class="' + (st.vivo ? "pt-vivo" : "") + '">' + esc(antes) + "</span>" + (p && !st.antes ? '<button class="pt-btn" data-ver="' + esc(k + "|" + R + "|" + i) + '" style="padding:.25rem .6rem;font-size:.75rem;background:' + (st.vivo ? "#b3261e" : "#1f4f7a") + '">' + (st.vivo ? "📺 Assistir ao vivo" : "📺 Ver o jogo") + "</button>" : "") + "</div>";
+  }
+  function telaSemTime(){
+    var nick = meuNick(), dono = "nick:" + chaveFB(nick), antigo = S.times[uidMeu()];
     var lista = todosEscudos(), livres = lista.filter(function(e){ var u = S.escudosUsados[e.chave]; return !u || u === dono; });
-    if (!escolhido && t) escolhido = lista.find(function(e){ return e.chave === t.escudoChave; }) || null;
-    var h = '<div class="pt-card"><b>' + (t ? "Seu time: " + imgEscudo(t.escudo, 28) + " " + esc(t.nome) + ' <span class="pt-div">🏆 ' + nomeDiv(divDoTime(t)) + "</span>" : "Crie o seu time") + '</b>' + (t ? "" : '<div style="font-size:.8rem;margin-top:.3rem">Time novo começa na <span class="pt-div">🏆 ' + nomeDiv(NDIV) + "</span> (a mais baixa) e sobe até a Divisão 1.</div>") + '<div style="font-size:.8rem;opacity:.8;margin:.3rem 0">Escolha um escudo. Escudos já usados por outro time (ou por um bot) não aparecem, então ninguém fica com escudo repetido. ' + livres.length + " de " + lista.length + " livres.</div>" +
-      '<input id="pt-nome" maxlength="28" placeholder="Nome do time" value="' + esc(t ? t.nome : "") + '" style="width:100%;margin-bottom:.4rem">' +
+    if (!escolhido && antigo && antigo.escudoChave) escolhido = lista.find(function(e){ return e.chave === antigo.escudoChave; }) || null;
+    return '<div class="pt-card"><b>Crie o seu time</b><div style="font-size:.82rem;margin:.35rem 0;line-height:1.4">Time novo <b>sempre começa na <span class="pt-div">🏆 ' + nomeDiv(NDIV) + "</span></b>, não dá pra escolher divisão. Você entra <b>no lugar de um time bot</b>: fica com os jogadores dele e com o histórico (pontos e jogos), só que com o seu nome e escudo. O sobrenome do time vira o nome do estádio (ex.: Bahia <b>Master</b> → estádio <b>Master</b>), e depois dá pra mudar e reformar.</div>" +
+      '<input id="pt-nome" maxlength="28" placeholder="Nome do time" value="' + esc(antigo && antigo.nome || "") + '" style="width:100%;margin-bottom:.4rem">' +
+      '<div style="font-size:.78rem;opacity:.8;margin:.2rem 0">Escolha um escudo (só aparecem os livres, ninguém repete): ' + livres.length + " de " + lista.length + "</div>" +
       '<div class="pt-grade">' + livres.map(function(e){ return '<div class="pt-esc' + (escolhido && escolhido.chave === e.chave ? " on" : "") + '" data-k="' + esc(e.chave) + '"><img src="' + e.src + '" alt="">' + esc(e.nome) + "</div>"; }).join("") + "</div>" +
-      '<button class="pt-btn" id="pt-salvar" style="margin-top:.5rem;width:100%">' + (t ? "💾 Salvar mudanças" : "✅ Criar time") + "</button></div>";
-    if (t && t.elenco) h += '<h3 style="margin:.8rem 0 .2rem">Elenco (' + t.elenco.length + ') <span class="pt-div">🏆 ' + nomeDiv(divDoTime(t)) + "</span></h3>" + t.elenco.map(function(j){ return cartaoJogador(j, ["#1f7a46", "#ffffff"], "", { nome: t.nome, div: divDoTime(t) }); }).join("");
+      '<button class="pt-btn" id="pt-salvar" style="margin-top:.5rem;width:100%">✅ Entrar na ' + nomeDiv(NDIV) + "</button></div>";
+  }
+  function proximoJogoDe(k, id, Rmin){
+    var R = Rmin != null ? Rmin : rodadaEmFoco(); for (var n = 0; n < RODADAS; n++, R++) { var js = jogosDaRodada(k, R); for (var i = 0; i < js.length; i++) if (js[i][0] === id || js[i][1] === id) return { R: R, i: i, par: js[i] }; }
+    return null;
+  }
+  function telaTime(){
+    var mt = meuTime(); if (!mt) return telaSemTime();
+    var t = mt.time, k = mt.chave, prox = inicio() ? proximoJogoDe(k, t.id) : null, cl = classificacao(k), pos = cl.findIndex(function(l){ return l.t.id === t.id; }) + 1;
+    var h = '<div class="pt-card" style="display:flex;gap:.7rem;align-items:center">' + imgEscudo(t.escudo, 56) + '<div style="flex:1"><div style="font-weight:900;font-size:1.15rem">' + esc(t.nome) + '</div><div style="margin:.2rem 0"><span class="pt-div" style="margin:0">🏆 ' + esc(nomeGrupo(k)) + "</span> " + (pos ? pos + "º lugar" : "") + "</div>" +
+      '<div style="font-size:.8rem;opacity:.85">🏟️ ' + esc((t.estadio && t.estadio.nome) || "") + " • " + ((t.estadio && t.estadio.cap) || 0).toLocaleString("pt-BR") + " lugares • 💰 " + dinheiro(caixa(k, t)) + "</div>" +
+      (t.exBot ? '<div style="font-size:.72rem;opacity:.7;margin-top:.2rem">Entrou no lugar do bot ' + esc(t.exBot) + " e ficou com o histórico dele.</div>" : "") + "</div></div>";
+    if (prox) h += '<div class="pt-card"><b>Próximo jogo</b> <span style="font-size:.75rem;opacity:.8">' + nomeRodada(prox.R) + "</span>" + linhaJogo(k, prox.R, prox.i, prox.par) + "</div>";
+    else if (!inicio()) h += '<div class="pt-card">A temporada vai começar logo. Os jogos são todo dia às 21h (Brasília).</div>';
+    var lista = todosEscudos(), dono = "nick:" + chaveFB(meuNick()), livres = lista.filter(function(e){ var u = S.escudosUsados[e.chave]; return !u || u === dono; });
+    if (!escolhido) escolhido = lista.find(function(e){ return e.chave === t.escudoChave; }) || null;
+    h += '<details class="pt-card"><summary style="cursor:pointer;font-weight:700">✏️ Mudar nome ou escudo do time</summary><input id="pt-nome" maxlength="28" value="' + esc(t.nome) + '" style="width:100%;margin:.4rem 0">' +
+      '<div class="pt-grade">' + livres.map(function(e){ return '<div class="pt-esc' + (escolhido && escolhido.chave === e.chave ? " on" : "") + '" data-k="' + esc(e.chave) + '"><img src="' + e.src + '" alt="">' + esc(e.nome) + "</div>"; }).join("") + "</div>" +
+      '<button class="pt-btn" id="pt-salvar" style="margin-top:.5rem;width:100%">💾 Salvar</button></details>';
+    h += '<h3 style="margin:.8rem 0 .2rem">Elenco (' + (t.elenco || []).length + ') <span class="pt-div">🏆 ' + esc(nomeGrupo(k)) + "</span></h3>" + (t.elenco || []).map(function(j){ return cartaoJogador(j, t.cores || ["#1f7a46", "#ffffff"], "", { nome: t.nome, div: nomeGrupo(k) }); }).join("");
     return h;
   }
-  var divVer = 0;
-  function minhaDiv(){ var t = S.times["u_" + chaveFB(meuNick())]; return t ? divDoTime(t) : 0; }
+  function telaEscalacao(){
+    var mt = meuTime(); if (!mt) return '<div class="pt-card">Crie o seu time primeiro (aba Meu time).</div>';
+    var t = mt.time, k = mt.chave, R = proximaRodada(), prox = inicio() ? proximoJogoDe(k, t.id, R) : null;
+    if (prox) R = prox.R;
+    if (!rasc || rascRodada !== R + ":" + t.id) { var e = escDe(t, R); rasc = JSON.parse(JSON.stringify({ form: e.form, xi: e.xi, subs: e.subs || [] })); rascRodada = R + ":" + t.id; }
+    while (rasc.subs.length < 3) rasc.subs.push({ min: "", sai: "", entra: "" });
+    var adv = prox ? timePorId(k, prox.par[0] === t.id ? prox.par[1] : prox.par[0]) : null, roles = FORM[rasc.form];
+    var opts = function(sel, filtro){ return '<option value="">—</option>' + (t.elenco || []).filter(filtro || function(){ return true; }).map(function(j){ return '<option value="' + j.id + '"' + (j.id === sel ? " selected" : "") + ">" + esc(j.nome) + " (" + j.pos + " " + j.nivel + ")</option>"; }).join(""); };
+    var h = '<div class="pt-card"><b>📋 Escalação</b><div style="font-size:.8rem;opacity:.85;margin:.3rem 0">Vale para a ' + (prox ? nomeRodada(prox.R) + " • " + (prox.par[0] === t.id ? "em casa" : "fora") + " contra <b>" + esc(adv ? adv.nome : "?") + "</b> • " + dataHora(kickoff(prox.R)) : "próximo jogo") + ". Depois que o jogo começa, a escalação fica travada e o que você salvar vale para o jogo seguinte.</div>" +
+      'Esquema: <select id="pt-form">' + Object.keys(FORM).map(function(f){ return "<option" + (f === rasc.form ? " selected" : "") + ">" + f + "</option>"; }).join("") + "</select></div>";
+    h += '<div class="pt-card">' + roles.map(function(role, i){ return '<div style="display:flex;gap:.4rem;align-items:center;margin:.2rem 0"><b style="width:3rem;font-size:.8rem">' + role + '</b><select data-xi="' + i + '" style="flex:1">' + opts(rasc.xi[i]) + "</select></div>"; }).join("") + "</div>";
+    h += '<div class="pt-card"><b>🔁 Substituições programadas</b><div style="font-size:.78rem;opacity:.8;margin:.2rem 0 .4rem">Escolha o minuto (1 a 90) em que o jogador sai e quem entra. O narrador anuncia na hora.</div>' +
+      rasc.subs.map(function(s, n){ return '<div style="display:flex;gap:.3rem;align-items:center;margin:.25rem 0;flex-wrap:wrap"><input data-smin="' + n + '" type="number" min="1" max="90" placeholder="min" value="' + esc(s.min) + '" style="width:4.2rem"><select data-ssai="' + n + '" style="flex:1;min-width:8rem">' + opts(s.sai, function(j){ return rasc.xi.indexOf(j.id) >= 0; }).replace('<option value="">—</option>', '<option value="">sai…</option>') + '</select><select data-sent="' + n + '" style="flex:1;min-width:8rem">' + opts(s.entra, function(j){ return rasc.xi.indexOf(j.id) < 0; }).replace('<option value="">—</option>', '<option value="">entra…</option>') + "</select></div>"; }).join("") + "</div>";
+    h += '<div style="display:flex;gap:.4rem"><button class="pt-btn" id="pt-esc-auto" style="flex:1;background:#2a3a55">🤖 Automática</button><button class="pt-btn" id="pt-esc-salvar" style="flex:2">💾 Salvar escalação</button></div><div id="pt-esc-msg" style="font-size:.8rem;margin:.4rem 0"></div>';
+    return h;
+  }
+  function salvarEscalacao(){
+    var mt = meuTime(); if (!mt) return; var t = mt.time, msg = $("pt-esc-msg");
+    if (rasc.xi.filter(Boolean).length !== 11) { msg.textContent = "⚠️ Escale os 11 titulares."; return; }
+    var e = { form: rasc.form, xi: rasc.xi.slice(), subs: [] };
+    if (!escValida(e, t)) { msg.textContent = "⚠️ Tem jogador repetido na escalação."; return; }
+    var usados = {};
+    for (var n = 0; n < rasc.subs.length; n++) { var s = rasc.subs[n]; if (!s.min && !s.sai && !s.entra) continue;
+      var mi = +s.min; if (!(mi >= 1 && mi <= 90) || !s.sai || !s.entra) { msg.textContent = "⚠️ Substituição " + (n + 1) + ": preencha minuto (1 a 90), quem sai e quem entra."; return; }
+      if (usados[s.entra]) { msg.textContent = "⚠️ O mesmo reserva está entrando duas vezes."; return; } usados[s.entra] = 1;
+      e.subs.push({ min: mi, sai: s.sai, entra: s.entra }); }
+    var R = +rascRodada.split(":")[0];
+    gravar("escalacoes/" + t.id + "/" + R, e).then(function(ok){ var m2 = $("pt-esc-msg"); if (m2) m2.textContent = ok ? "✅ Escalação salva para a " + nomeRodada(R) + "." : "⚠️ Salvo só neste aparelho."; });
+  }
+  function telaEstadio(){
+    var mt = meuTime(); if (!mt) return '<div class="pt-card">Crie o seu time primeiro (aba Meu time).</div>';
+    var t = mt.time, k = mt.chave, e = t.estadio || {}, cx = caixa(k, t), rendas = [];
+    Object.keys(S.partidas[k] || {}).sort(function(a, b){ return b - a; }).forEach(function(R){ var l = S.partidas[k][R] || {}; Object.keys(l).forEach(function(i){ var p = l[i]; if (p && p.casa === t.id && acabou(p) && rendas.length < 5) rendas.push(p); }); });
+    return '<div class="pt-card"><b>🏟️ ' + esc(e.nome || "") + '</b><div style="font-size:.85rem;margin:.3rem 0">Capacidade: <b>' + (e.cap || 0).toLocaleString("pt-BR") + "</b> lugares • Caixa do clube: <b>" + dinheiro(cx) + "</b></div>" +
+      '<div style="font-size:.78rem;opacity:.8">Ingresso: R$ 35. Quanto maior o estádio, mais renda nos jogos em casa.</div></div>' +
+      '<div class="pt-card"><b>✏️ Nome do estádio</b><div style="display:flex;gap:.4rem;margin-top:.4rem"><input id="pt-est-nome" maxlength="40" value="' + esc(e.nome || "") + '" placeholder="Ex.: ' + esc(ultimaPalavra(t.nome)) + ' Stadium" style="flex:1"><button class="pt-btn" id="pt-est-salvar">Salvar</button></div></div>' +
+      '<div class="pt-card"><b>🏗️ Reformar o estádio</b>' + REFORMAS.map(function(o, n){ return '<div style="display:flex;justify-content:space-between;align-items:center;margin:.4rem 0"><span>+' + o[0].toLocaleString("pt-BR") + " lugares • " + dinheiro(o[1]) + '</span><button class="pt-btn" data-ref="' + n + '" style="padding:.35rem .8rem' + (cx < o[1] ? ";opacity:.5" : "") + '">Reformar</button></div>'; }).join("") + "</div>" +
+      (rendas.length ? '<div class="pt-card"><b>💵 Últimas rendas em casa</b>' + rendas.map(function(p){ return '<div style="font-size:.8rem;margin:.25rem 0">' + esc(p.nc) + " " + p.g[0] + " x " + p.g[1] + " " + esc(p.nf) + " • público " + p.publico.toLocaleString("pt-BR") + " • " + dinheiro(p.renda) + "</div>"; }).join("") + "</div>" : "");
+  }
   function telaLiga(){
-    if (!divVer) divVer = minhaDiv() || 1;
-    var lista = timesDiv(divVer), md = minhaDiv();
-    var h = '<div class="pt-card"><b>Liga Penalty</b><div style="font-size:.8rem;opacity:.8">' + NDIV + " divisões de " + LIGA_TAM + " times. A Divisão 1 é a mais forte. Quando não tem gente suficiente, a divisão completa com times bot 🤖.</div>" +
-      '<div class="pt-divs">' + (function(){ var x = ""; for (var d = 1; d <= NDIV; d++) x += '<button data-div="' + d + '"' + (d === divVer ? ' class="on"' : "") + ">" + (d === md ? "⭐ " : "") + nomeDiv(d) + " (" + timesDiv(d).length + "/" + LIGA_TAM + ")</button>"; return x; })() + "</div></div>";
-    h += '<h3 style="margin:.6rem 0 .2rem">🏆 ' + nomeDiv(divVer) + (divVer === md ? " (a sua)" : "") + "</h3>";
-    if (!lista.length) h += '<div class="pt-card">A ' + nomeDiv(divVer) + " ainda não foi montada." + (admin() ? " Use <b>Encher liga com bots</b> no painel do admin." : "") + "</div>";
-    lista.forEach(function(t, i){
-      h += '<details class="pt-card"><summary style="display:flex;align-items:center;gap:.5rem;cursor:pointer;flex-wrap:wrap"><b style="width:1.4rem">' + (i + 1) + "º</b>" + imgEscudo(t.escudo, 34) + "<b>" + esc(t.nome) + "</b>" + (t.bot ? '<span class="pt-tag">🤖 bot</span>' : '<span class="pt-tag">👤 ' + esc(t.dono || "") + "</span>") + '<span class="pt-div">🏆 ' + nomeDiv(divVer) + '</span><span style="margin-left:auto;font-size:.75rem;opacity:.7">' + esc(t.escudo) + "</span></summary>" +
-        (t.elenco ? t.elenco.map(function(j){ return cartaoJogador(j, t.cores, "", { nome: t.nome, div: divVer }); }).join("") : '<div style="font-size:.8rem;opacity:.7;margin-top:.4rem">Elenco do dono do time.</div>') + "</details>"; });
+    var grupos = todosGrupos(), mt = meuTime();
+    if (!grupoVer || grupos.indexOf(grupoVer) < 0) grupoVer = mt ? mt.chave : (grupos[0] || null);
+    var h = '<div class="pt-card"><b>Liga Penalty</b><div style="font-size:.8rem;opacity:.8">' + NDIV + " divisões. A Divisão 1 é a mais forte. Jogos todo dia às 21h (Brasília), 90 minutos + acréscimos, com intervalo.</div>" +
+      '<div class="pt-divs">' + grupos.map(function(k){ return '<button data-grupo="' + esc(k) + '"' + (k === grupoVer ? ' class="on"' : "") + ">" + (mt && mt.chave === k ? "⭐ " : "") + esc(nomeGrupo(k)) + "</button>"; }).join("") + "</div></div>";
+    if (!grupoVer) return h + '<div class="pt-card">A liga ainda não foi montada.' + (admin() ? " Use <b>Encher liga com bots</b> no painel do admin." : " Crie o seu time para entrar na Divisão 5.") + "</div>";
+    var k = grupoVer; gerarPendentes(k);
+    h += '<h3 style="margin:.6rem 0 .2rem">🏆 ' + esc(nomeGrupo(k)) + (mt && mt.chave === k ? " (a sua)" : "") + "</h3>";
+    var cl = classificacao(k);
+    h += '<div class="pt-card" style="overflow:auto"><table class="pt-tab"><tr><th>#</th><th>Time</th><th>P</th><th>J</th><th>V</th><th>E</th><th>D</th><th>SG</th></tr>' + cl.map(function(l, i){ return '<tr' + (mt && mt.time.id === l.t.id ? ' class="eu"' : "") + "><td>" + (i + 1) + "</td><td>" + imgEscudo(l.t.escudo, 18) + " " + esc(l.t.nome) + (l.t.bot ? " 🤖" : "") + "</td><td><b>" + l.pts + "</b></td><td>" + l.j + "</td><td>" + l.v + "</td><td>" + l.e + "</td><td>" + l.d + "</td><td>" + (l.gp - l.gc) + "</td></tr>"; }).join("") + "</table></div>";
+    if (inicio()) {
+      var R = rodadaEmFoco();
+      h += '<div class="pt-card"><b>' + nomeRodada(R) + "</b> • " + dataHora(kickoff(R)) + jogosDaRodada(k, R).map(function(par, i){ return linhaJogo(k, R, i, par); }).join("") + "</div>";
+      if (R > r0(k)) h += '<div class="pt-card"><b>Rodada anterior</b> • ' + nomeRodada(R - 1) + jogosDaRodada(k, R - 1).map(function(par, i){ return linhaJogo(k, R - 1, i, par); }).join("") + "</div>";
+    } else h += '<div class="pt-card">A temporada ainda não começou.</div>';
+    h += '<h3 style="margin:.8rem 0 .2rem">Times</h3>' + slotsDe(k).map(function(t){
+      return '<details class="pt-card"><summary style="display:flex;align-items:center;gap:.5rem;cursor:pointer;flex-wrap:wrap">' + imgEscudo(t.escudo, 34) + "<b>" + esc(t.nome) + "</b>" + (t.bot ? '<span class="pt-tag">🤖 bot</span>' : '<span class="pt-tag">👤 ' + esc(t.dono || "") + "</span>") + '<span class="pt-div">🏆 ' + esc(nomeGrupo(k)) + '</span><span style="margin-left:auto;font-size:.75rem;opacity:.7">🏟️ ' + esc((t.estadio && t.estadio.nome) || "") + "</span></summary>" +
+        (t.elenco || []).map(function(j){ return cartaoJogador(j, t.cores, "", { nome: t.nome, div: nomeGrupo(k) }); }).join("") + "</details>"; }).join("");
     return h;
   }
   function telaMercado(){
@@ -38685,26 +38984,83 @@ if (typeof module !== "undefined") module.exports = Motor;
     ids.forEach(function(k){ var j = S.mercado[k]; h += cartaoJogador(j, null, admin() ? '<button class="pt-btn" data-tirar="' + esc(k) + '" style="background:#7a1f1f;margin-top:.4rem;padding:.35rem .7rem">🗑️ Tirar do mercado</button>' : ""); });
     return h;
   }
+
+  // ---------- tela do jogo ao vivo com narrador ----------
+  var jogoAberto = null, jogoTimer = null, falados = 0;
+  function vozLigada(){ try { return localStorage.getItem("penaltyVoz") === "1"; } catch(e){ return false; } }
+  function falar(txt){
+    try { if (!vozLigada() || !window.speechSynthesis) return; var u = new SpeechSynthesisUtterance(String(txt).replace(/[\u{1F000}-\u{1FFFF}☀-➿️]/gu, "").replace(/x/g, " a ")); u.lang = "pt-BR"; u.rate = 1.08; speechSynthesis.speak(u); } catch(e){}
+  }
+  function fecharJogo(){ if (jogoTimer) clearInterval(jogoTimer); jogoTimer = null; jogoAberto = null; var t = $("pt-tela-jogo"); if (t) t.remove(); try { speechSynthesis.cancel(); } catch(e){} }
+  function abrirJogo(k, R, i){
+    css(); fecharJogo(); var p = partida(k, R, i); if (!p) { gerarPendentes(k).then(function(){ if (partida(k, R, i)) abrirJogo(k, R, i); }); return; }
+    jogoAberto = { k: k, R: R, i: i }; var d = document.createElement("div"); d.id = "pt-tela-jogo"; document.body.appendChild(d);
+    var el0 = (agora() - p.ko) / 1000; falados = p.ev.filter(function(e){ return segDoEvento(e, p.T) <= el0; }).length;
+    d.innerHTML = '<div class="pl"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.3rem"><span style="font-size:.75rem;opacity:.8">' + esc(nomeGrupo(k)) + " • " + nomeRodada(R) + '</span><button id="pt-jogo-x" style="background:#7a1f1f;border:0;color:#fff;border-radius:8px;padding:.35rem .7rem;font-weight:700">✕</button></div>' +
+      '<div class="lin"><div class="tn">' + imgEscudo(p.ec, 40) + "<br>" + esc(p.nc) + '</div><div class="pc" id="pt-jogo-pc">0 x 0</div><div class="tn">' + imgEscudo(p.ef, 40) + "<br>" + esc(p.nf) + "</div></div>" +
+      '<div class="rel" id="pt-jogo-rel"></div><div style="font-size:.72rem;opacity:.8">🏟️ ' + esc(p.estadio) + " • público " + (p.publico || 0).toLocaleString("pt-BR") + '</div><button id="pt-jogo-voz" style="margin-top:.35rem;border:1px solid #2c5a40;background:#0a1510;color:#cfe;border-radius:8px;padding:.3rem .7rem"></button></div>' +
+      '<div id="pt-jogo-ev"></div><div style="padding:.8rem;font-size:.8rem;opacity:.85" id="pt-jogo-xi"></div>';
+    $("pt-jogo-x").onclick = fecharJogo;
+    function rotVoz(){ $("pt-jogo-voz").textContent = vozLigada() ? "🔊 Narrador falando (toque para calar)" : "🔇 Narrador mudo (toque para ouvir)"; }
+    $("pt-jogo-voz").onclick = function(){ try { localStorage.setItem("penaltyVoz", vozLigada() ? "0" : "1"); } catch(e){} if (!vozLigada()) try { speechSynthesis.cancel(); } catch(e){} rotVoz(); };
+    rotVoz();
+    $("pt-jogo-xi").innerHTML = [0, 1].map(function(l){ return "<b>" + esc(l ? p.nf : p.nc) + " (" + esc(p.form[l]) + "):</b> " + p.xi[l].map(function(x){ return esc(x[0]) + " <small>" + x[1] + "</small>"; }).join(", "); }).join("<br><br>");
+    var mostrados = -1;
+    function tick(){
+      if (!$("pt-tela-jogo")) return fecharJogo();
+      var el = (agora() - p.ko) / 1000, st = estadoJogo(p), vis = p.ev.filter(function(e){ return segDoEvento(e, p.T) <= el; });
+      if (st.antes) $("pt-jogo-rel").textContent = "Começa " + dataHora(p.ko);
+      else $("pt-jogo-rel").textContent = st.txt;
+      var g = vis.length ? [vis[vis.length - 1][5], vis[vis.length - 1][6]] : [0, 0]; $("pt-jogo-pc").textContent = g[0] + " x " + g[1];
+      if (vis.length !== mostrados) {
+        mostrados = vis.length;
+        $("pt-jogo-ev").innerHTML = vis.slice().reverse().map(function(e){ var cls = e[2] === "gol" ? "gol" : /inicio|apito|fim|acr/.test(e[2]) ? "fase" : ""; return '<div class="ev ' + cls + '"><b>' + minutoTxt(e[0], e[1]) + "</b>" + esc(e[4]) + "</div>"; }).join("");
+        while (falados < vis.length) { var e2 = vis[falados++]; if (e2[2] !== "texto" || Math.random() < 0.5) falar(e2[4]); }
+      }
+    }
+    tick(); jogoTimer = setInterval(tick, 1000);
+  }
+
   function redesenhar(){
     if (!ov) return;
     var c = $("pt-conteudo"); if (!c) return;
-    c.innerHTML = (S.erro && !S.nuvem ? '<div class="pt-card" style="border-color:#7a4a10">⚠️ A nuvem não respondeu (' + esc(S.erro) + '). Usando a cópia deste aparelho.</div>' : "") + (aba === "time" ? telaTime() : aba === "liga" ? telaLiga() : telaMercado());
+    if (aba === "escalacao" && c.querySelector("#pt-form") && document.activeElement && c.contains(document.activeElement) && /SELECT|INPUT/.test(document.activeElement.tagName)) return; // não atrapalha quem está escalando
+    var y = ov.scrollTop, abertos = []; c.querySelectorAll("details").forEach(function(d, i){ if (d.open) abertos.push(i); });
+    var mt = meuTime();
+    c.innerHTML = (S.erro && !S.nuvem ? '<div class="pt-card" style="border-color:#7a4a10">⚠️ A nuvem não respondeu (' + esc(S.erro) + '). Usando a cópia deste aparelho.</div>' : "") +
+      ({ time: telaTime, escalacao: telaEscalacao, estadio: telaEstadio, liga: telaLiga, mercado: telaMercado }[aba] || telaTime)();
+    c.querySelectorAll("details").forEach(function(d, i){ if (abertos.indexOf(i) >= 0) d.open = true; }); ov.scrollTop = y;
     ov.querySelectorAll(".pt-abas button").forEach(function(b){ b.classList.toggle("on", b.getAttribute("data-a") === aba); });
-    var md = minhaDiv(), tg = $("pt-minhadiv"); if (tg) tg.textContent = md ? "🏆 Seu time: " + nomeDiv(md) : "Sem time ainda";
-    c.querySelectorAll("[data-div]").forEach(function(b){ b.onclick = function(){ divVer = +b.getAttribute("data-div"); redesenhar(); }; });
-    c.querySelectorAll(".pt-esc").forEach(function(d){ d.onclick = function(){ var k = d.getAttribute("data-k"); escolhido = todosEscudos().find(function(e){ return e.chave === k; }); var nm = $("pt-nome") && $("pt-nome").value; redesenhar(); if ($("pt-nome") && nm != null) $("pt-nome").value = nm; }; });
+    var tg = $("pt-minhadiv"); if (tg) tg.textContent = mt ? "🏆 " + nomeGrupo(mt.chave) : "Sem time ainda";
+    c.querySelectorAll("[data-grupo]").forEach(function(b){ b.onclick = function(){ grupoVer = b.getAttribute("data-grupo"); redesenhar(); }; });
+    c.querySelectorAll("[data-ver]").forEach(function(b){ b.onclick = function(){ var x = b.getAttribute("data-ver").split("|"); abrirJogo(x[0], +x[1], +x[2]); }; });
+    c.querySelectorAll(".pt-esc").forEach(function(d){ d.onclick = function(){ var k = d.getAttribute("data-k"); escolhido = todosEscudos().find(function(e){ return e.chave === k; }); c.querySelectorAll(".pt-esc.on").forEach(function(o){ o.classList.remove("on"); }); d.classList.add("on"); }; });
     var sv = $("pt-salvar"); if (sv) sv.onclick = function(){ if (!escolhido) { alert("Escolha um escudo."); return; } sv.disabled = true; criarMeuTime($("pt-nome").value, escolhido).then(function(){ sv.disabled = false; redesenhar(); }); };
     c.querySelectorAll("[data-tirar]").forEach(function(b){ b.onclick = function(){ if (confirm("Tirar esse jogador do mercado?")) removerDoMercado(b.getAttribute("data-tirar")); }; });
+    if ($("pt-form")) {
+      $("pt-form").onchange = function(){ var t = meuTime().time; var e = escAuto(t, this.value); rasc.form = e.form; rasc.xi = e.xi; redesenhar(); };
+      c.querySelectorAll("[data-xi]").forEach(function(s){ s.onchange = function(){ rasc.xi[+s.getAttribute("data-xi")] = s.value; }; });
+      c.querySelectorAll("[data-smin]").forEach(function(s){ s.oninput = function(){ rasc.subs[+s.getAttribute("data-smin")].min = s.value; }; });
+      c.querySelectorAll("[data-ssai]").forEach(function(s){ s.onchange = function(){ rasc.subs[+s.getAttribute("data-ssai")].sai = s.value; }; });
+      c.querySelectorAll("[data-sent]").forEach(function(s){ s.onchange = function(){ rasc.subs[+s.getAttribute("data-sent")].entra = s.value; }; });
+      $("pt-esc-auto").onclick = function(){ var e = escAuto(meuTime().time, rasc.form); rasc.xi = e.xi; redesenhar(); };
+      $("pt-esc-salvar").onclick = salvarEscalacao;
+    }
+    if ($("pt-est-salvar")) $("pt-est-salvar").onclick = function(){ renomearEstadio($("pt-est-nome").value); };
+    c.querySelectorAll("[data-ref]").forEach(function(b){ b.onclick = function(){ reformar(+b.getAttribute("data-ref")); }; });
   }
+  var relogio = null;
   function abrir(){
     css(); ouvir(); if (ov) ov.remove();
     ov = document.createElement("div"); ov.id = "penalty-ov";
     ov.innerHTML = '<div class="pt-top"><span style="font-size:1.6rem">⚽</span><h2>PENALTY</h2><span class="pt-div" id="pt-minhadiv"></span><button class="pt-x">✕ Fechar</button></div>' +
-      '<div class="pt-abas"><button data-a="time">🛡️ Meu time</button><button data-a="liga">🏆 Liga</button><button data-a="mercado">💰 Mercado</button></div><div class="pt-c" id="pt-conteudo"></div>';
+      '<div class="pt-abas"><button data-a="time">🛡️ Meu time</button><button data-a="escalacao">📋 Escalação</button><button data-a="estadio">🏟️ Estádio</button><button data-a="liga">🏆 Liga</button><button data-a="mercado">💰 Mercado</button></div><div class="pt-c" id="pt-conteudo"></div>';
     document.body.appendChild(ov);
-    ov.querySelector(".pt-x").onclick = function(){ ov.remove(); ov = null; };
-    ov.querySelectorAll(".pt-abas button").forEach(function(b){ b.onclick = function(){ aba = b.getAttribute("data-a"); redesenhar(); }; });
+    ov.querySelector(".pt-x").onclick = function(){ ov.remove(); ov = null; fecharJogo(); if (relogio) clearInterval(relogio); relogio = null; };
+    ov.querySelectorAll(".pt-abas button").forEach(function(b){ b.onclick = function(){ aba = b.getAttribute("data-a"); ov.scrollTop = 0; redesenhar(); }; });
     redesenhar();
+    if (relogio) clearInterval(relogio);
+    relogio = setInterval(function(){ if (ov && (aba === "liga" || aba === "time") && !$("pt-tela-jogo")) { var mt = meuTime(); if (mt) gerarPendentes(mt.chave); redesenhar(); } }, 20000);
   }
 
   // ---------- caixa no painel do admin ----------
@@ -38733,7 +39089,7 @@ if (typeof module !== "undefined") module.exports = Motor;
       "</div></div>" +
       '<div style="display:flex;gap:.3rem;flex-wrap:wrap"><button type="button" class="sec" id="adm-pt-outro" style="margin:0">🎲 Outro rosto</button><button type="button" id="adm-pt-add" style="margin:0;background:#238636">➕ Pôr no mercado</button></div>' +
       '<div id="adm-pt-msg" style="font-size:.8rem;margin:.35rem 0"></div>' +
-      '<div style="display:flex;gap:.3rem;flex-wrap:wrap"><select id="adm-pt-div" style="padding:.4rem;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3"><option value="0">Todas as divisões</option>' + (function(){ var x = ""; for (var d = 1; d <= NDIV; d++) x += '<option value="' + d + '">' + nomeDiv(d) + "</option>"; return x; })() + '</select><button type="button" id="adm-pt-bots" style="margin:0;background:#9e6a03">🤖 Encher liga com bots</button><button type="button" class="sec" id="adm-pt-limpar" style="margin:0">🧹 Tirar os bots</button><button type="button" id="adm-pt-abrir" style="margin:0;background:#1f6feb">⚽ Abrir o Penalty</button></div>';
+      '<div style="display:flex;gap:.3rem;flex-wrap:wrap"><select id="adm-pt-div" style="padding:.4rem;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3"><option value="0">Todas as divisões</option>' + (function(){ var x = ""; for (var d = 1; d <= NDIV; d++) x += '<option value="' + d + '">' + nomeDiv(d) + "</option>"; return x; })() + '</select><button type="button" id="adm-pt-bots" style="margin:0;background:#9e6a03">🤖 Encher liga com bots</button><button type="button" class="sec" id="adm-pt-limpar" style="margin:0">🧹 Tirar os bots</button><button type="button" class="sec" id="adm-pt-teste" style="margin:0">⏩ Recomeçar temporada (1º jogo em 2 min, para testar)</button><button type="button" class="sec" id="adm-pt-21h" style="margin:0">🕘 Recomeçar temporada (amanhã 21h)</button><button type="button" id="adm-pt-abrir" style="margin:0;background:#1f6feb">⚽ Abrir o Penalty</button></div>';
     p.appendChild(c);
     var dicas = null, fotoUp = null, ultNome = null;
     // lista de fotos: cartas do NWS 26 com o nome do jogador + foto enviada + rosto desenhado
@@ -38757,14 +39113,18 @@ if (typeof module !== "undefined") module.exports = Motor;
       $("adm-pt-msg").textContent = "Salvando...";
       addJogadorReal(j).then(function(ok){ $("adm-pt-msg").textContent = ok ? "✅ " + nome + " está no mercado do Penalty." : "⚠️ Salvo só neste aparelho (a nuvem não aceitou: " + (S.erro || "sem conexão") + ")."; semForm = "f" + Date.now(); preview(); });
     };
-    $("adm-pt-bots").onclick = function(){ ouvir(); $("adm-pt-msg").textContent = "Montando a liga..."; var dv = +$("adm-pt-div").value; setTimeout(function(){ encherLigaComBots(dv).then(function(n){ $("adm-pt-msg").textContent = n ? "🤖 " + n + " time(s) bot entraram " + (dv ? "na " + nomeDiv(dv) : "nas " + NDIV + " divisões") + " (" + LIGA_TAM + " vagas cada)." : (dv ? "A " + nomeDiv(dv) : "Todas as divisões") + " já está(ão) cheia(s)."; }); }, 400); };
-    $("adm-pt-limpar").onclick = function(){ if (!confirm("Tirar todos os times bot da liga e liberar os escudos deles?")) return; limparBots().then(function(){ $("adm-pt-msg").textContent = "🧹 Bots removidos."; }); };
+    $("adm-pt-bots").onclick = function(){ ouvir(); $("adm-pt-msg").textContent = "Montando a liga..."; var dv = +$("adm-pt-div").value; setTimeout(function(){ encherLigaComBots(dv).then(function(n){ $("adm-pt-msg").textContent = n ? "🤖 " + n + " time(s) bot entraram " + (dv ? "na " + nomeDiv(dv) : "nas " + NDIV + " divisões") + " (" + LIGA_TAM + " vagas por grupo)." : (dv ? "A " + nomeDiv(dv) : "Todas as divisões") + " já está(ão) cheia(s)."; }); }, 400); };
+    $("adm-pt-limpar").onclick = function(){ if (!confirm("Tirar todos os times bot da liga e liberar os escudos deles? Isso muda a tabela de jogos.")) return; limparBots().then(function(){ $("adm-pt-msg").textContent = "🧹 Bots removidos."; }); };
     $("adm-pt-abrir").onclick = function(){ abrir(); };
+    $("adm-pt-teste").onclick = function(){ if (!confirm("Apagar os jogos já feitos e recomeçar a temporada com o 1º jogo daqui a 2 minutos?")) return; reiniciarTemporada(2).then(function(){ $("adm-pt-msg").textContent = "⏩ Temporada recomeçada: 1º jogo daqui a 2 minutos, os seguintes a cada 24h."; }); };
+    $("adm-pt-21h").onclick = function(){ if (!confirm("Apagar os jogos já feitos e recomeçar a temporada amanhã às 21h?")) return; Promise.all([gravar("partidas", {}), gravar("ligasInfo", {}), gravar("config/inicio", proxima21h(agora()))]).then(function(){ $("adm-pt-msg").textContent = "🕘 Temporada começa " + dataHora(inicio()) + "."; }); };
     opcoesFoto(true); preview(); ouvir();
   }
   setInterval(function(){ try { if (admin()) caixaAdmin(); } catch(e){} }, 1500);
 
-  window.__penalty = { abrir: abrir, rostoSVG: rostoSVG, todosEscudos: todosEscudos, addJogadorReal: addJogadorReal, encherLigaComBots: encherLigaComBots, limparBots: limparBots, criarMeuTime: criarMeuTime, precoSugerido: precoSugerido, estado: S, jogadorGerado: jogadorGerado, cartasDe: cartasDe, timesDiv: timesDiv, NDIV: NDIV };
+
+  window.__penalty = { abrir: abrir, abrirJogo: abrirJogo, rostoSVG: rostoSVG, todosEscudos: todosEscudos, addJogadorReal: addJogadorReal, encherLigaComBots: encherLigaComBots, limparBots: limparBots, criarMeuTime: criarMeuTime, precoSugerido: precoSugerido, estado: S, jogadorGerado: jogadorGerado, cartasDe: cartasDe, NDIV: NDIV,
+    simular: simular, escAuto: escAuto, gerarPendentes: gerarPendentes, jogosDaRodada: jogosDaRodada, classificacao: classificacao, slotsDe: slotsDe, meuTime: meuTime, kickoff: kickoff, reiniciarTemporada: reiniciarTemporada, caixa: caixa, partida: partida, rodadaEmFoco: rodadaEmFoco };
 })();
 
 </script>
