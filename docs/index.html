@@ -448,6 +448,10 @@ footer{text-align:center;padding:1.2rem;background:#010409;color:#8b949e;margin-
           <h3>🎮 Switch Loader</h3>
           <p>Conheça a versão especial para Nintendo Switch</p>
         </button>
+        <button type="button" class="menu-btn" id="btn-penalty" style="border-color:#f0c040!important" onclick="if(window.__penalty)window.__penalty.abrir();else alert('O Penalty ainda está carregando, tente de novo.')">
+          <h3>⚽ Penalty</h3>
+          <p>Modo manager: crie seu time, escolha o escudo e suba da Divisão 5 até a 1</p>
+        </button>
         <button type="button" class="menu-btn" id="btn-amigos">
           <h3>👥 Amigos & Chat</h3>
           <p>Pesquisa nick, pedido, convite pra ao vivo e Pokémon</p>
@@ -29791,7 +29795,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.198", DATA_V = "10/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.199", DATA_V = "10/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -38717,7 +38721,7 @@ if (typeof module !== "undefined") module.exports = Motor;
     var opPais = Object.keys(paises()).sort(function(a, b){ return a.localeCompare(b, "pt"); }).map(function(k){ return '<option' + (k === "Brasil" ? " selected" : "") + ">" + esc(k) + "</option>"; }).join("");
     var c = document.createElement("div"); c.id = "admin-penalty"; c.setAttribute("style", "margin-top:.8rem;border-top:1px solid #30363d;padding-top:.6rem");
     var I = "width:100%;padding:.45rem;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;margin-bottom:.35rem";
-    c.innerHTML = '<h4 style="color:#f0883e;margin:0 0 .35rem">⚽ Penalty (modo manager • prévia, só admin vê)</h4>' +
+    c.innerHTML = '<h4 style="color:#f0883e;margin:0 0 .35rem">⚽ Penalty (modo manager • ferramentas do admin)</h4>' +
       '<p style="font-size:.78rem;opacity:.8;margin:0 0 .4rem">Coloque jogadores reais no mercado. Jogador real usa a <b>carta dele do NWS 26</b> (foto de verdade) ou uma <b>foto que você enviar</b>. Rosto desenhado só se não tiver foto.</p>' +
       '<div style="display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.35rem">' + Object.keys(PRESETS).map(function(n){ return '<button type="button" class="sec" data-pre="' + esc(n) + '" style="margin:0;padding:.3rem .55rem;font-size:.75rem">' + esc(n) + "</button>"; }).join("") + "</div>" +
       '<div style="display:flex;gap:.5rem;align-items:flex-start"><div id="adm-pt-rosto"></div><div style="flex:1">' +
