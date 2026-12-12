@@ -58,7 +58,7 @@ C.Times = {
 	{ id = "liverpool", nome = "Liverpool R", sigla = "LIV", camisa = hex("C8102E"), calcao = hex("C8102E"), meiao = hex("C8102E"), goleiro = hex("1E9E4A"), escudoId = 0, camisaId = 0, calcaoId = 0 },
 	{ id = "flamengo", nome = "Flamengo RJ", sigla = "FLA", camisa = hex("E30613"), calcao = hex("FFFFFF"), meiao = hex("E30613"), goleiro = hex("F5D300"), escudoId = 0, camisaId = 0, calcaoId = 0 },
 	{ id = "boca", nome = "Bombonera RB", sigla = "BOC", camisa = hex("0A2A7A"), calcao = hex("0A2A7A"), meiao = hex("0A2A7A"), goleiro = hex("F28C28"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "atlanta", nome = "Atlanta USA", sigla = "ATL", camisa = hex("A6192E"), calcao = hex("111111"), meiao = hex("111111"), goleiro = hex("F5D300"), escudoId = 0, camisaId = 0, calcaoId = 0 },
+	{ id = "atlanta", nome = "Atlanta USA", sigla = "ATL", camisa = hex("D8283A"), calcao = hex("111111"), meiao = hex("111111"), goleiro = hex("F5D300"), escudoId = 0, camisaId = 0, calcaoId = 0 },
 	{ id = "mirassol", nome = "Mirassol Centro FC", sigla = "MIR", camisa = hex("FFF200"), calcao = hex("FFF200"), meiao = hex("FFF200"), goleiro = hex("222222"), escudoId = 0, camisaId = 0, calcaoId = 0 },
 }
 
