@@ -1,0 +1,46 @@
+LEAGUE WORLD FOOTBALL - versao 1
+================================
+
+COMO ABRIR
+1. Abra o Roblox Studio no notebook.
+2. Arquivo > Abrir do arquivo... e escolha League_World_Football.rbxlx
+3. Aperte Play (F5) para testar sozinho.
+   Para testar com mais jogadores: aba Testar > Clientes e Servidores > 2 ou 3 jogadores > Iniciar.
+
+COMO JOGAR
+- Ao entrar, escolha um dos 13 times (aparece quantos membros e quantos online tem cada um).
+- Botao CLUBE: tela do clube com ELENCO X DE 9 (1 goleiro + 8 na linha).
+  ENTRAR COMO GOLEIRO / ENTRAR NA LINHA. Com 3 ou mais na linha aparece BUSCAR PARTIDA.
+  As vagas vazias viram BOTS. Sem goleiro, entra o GOLEIRO BOT.
+- Se nao tiver outro clube buscando, depois de 12 segundos o jogo e contra um time de bots.
+- Partida: 90 minutos (6 segundos = 1 minuto), intervalo, placar no topo e no telao.
+
+CONTROLES
+Celular: joystick do Roblox para correr, e os botoes da direita:
+  CHUTAR (segure para dar forca, solte para chutar; a direcao e para onde a camera olha,
+          camera para cima = bola alta), CHAPEU, ROUBAR, CARRINHO, DRIBLE (arraste),
+  PEDIR (aparece TOCA AQUI! em cima de voce) e TRAVAR (camera travada).
+PC: WASD corre, F ou clique segurado = chutar, E = chapeu, R = roubar, Q = carrinho,
+    Shift = drible, G = pedir, T = travar.
+
+ESCUDOS E UNIFORMES (opcional, mas deixa bonito)
+Sem isso o jogo funciona com as cores dos times e um circulo com a sigla.
+1. No Studio: Exibir > Gerenciador de Ativos (Asset Manager) > Importacao em Massa (Bulk Import).
+2. Escolha as 39 imagens da pasta "imagens" (escudo_*, camisa_*, calcao_*).
+3. Em cada imagem: botao direito > Copiar ID do ativo.
+4. Abra ReplicatedStorage > LWFConfig e cole o numero no time certo:
+   escudoId = escudo_..., camisaId = camisa_..., calcaoId = calcao_...
+(O jogo precisa estar publicado para subir imagens.)
+
+SALVAR MOEDAS E CLUBES
+Depois de publicar: Configuracoes do Jogo > Seguranca > ligar
+"Ativar acesso do Studio aos servicos de API". Sem isso tudo funciona, mas nao salva.
+
+PRIVADO PARA OS AMIGOS
+Arquivo > Publicar no Roblox. Depois, na pagina do jogo, deixe Privado ou use Servidor Privado.
+
+LIMITES DESTA VERSAO
+- A busca de partida junta clubes do MESMO servidor (nao entre servidores diferentes).
+- A bola bate nas paredes invisiveis em volta do campo (sem lateral, escanteio ou impedimento).
+- Os scripts nao foram testados dentro do Roblox Studio (so com checagem de sintaxe).
+  Se aparecer erro na janela Saida (Output), mande print que eu corrijo.

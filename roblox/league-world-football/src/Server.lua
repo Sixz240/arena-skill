@@ -1,0 +1,1375 @@
+-- League World Football - servidor
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local DataStoreService = game:GetService("DataStoreService")
+local Lighting = game:GetService("Lighting")
+
+local C = require(ReplicatedStorage:WaitForChild("LWFConfig"))
+
+Players.CharacterAutoLoads = false
+Lighting.ClockTime = 14
+
+local remote = Instance.new("RemoteEvent")
+remote.Name = "LWFRemote"
+remote.Parent = ReplicatedStorage
+
+local botsFolder = Instance.new("Folder")
+botsFolder.Name = "LWF_Bots"
+botsFolder.Parent = workspace
+
+local HALF_L, HALF_W = C.HALF_L, C.HALF_W
+local CHAO = C.ALTURA_CAMPO
+
+---------------------------------------------------------------------
+-- dados salvos (DataStore). Se nao estiver liberado no Studio, funciona so na memoria.
+---------------------------------------------------------------------
+local store = nil
+pcall(function()
+	store = DataStoreService:GetDataStore("LWF_v1")
+end)
+
+local function dsGet(key)
+	if not store then return nil end
+	local ok, val = pcall(function() return store:GetAsync(key) end)
+	if ok then return val end
+	return nil
+end
+
+local function dsUpdate(key, fn)
+	if not store then return end
+	task.spawn(function()
+		pcall(function() store:UpdateAsync(key, fn) end)
+	end)
+end
+
+-- clubes (um por time)
+local clubs = {}
+for _, t in ipairs(C.Times) do
+	clubs[t.id] = {
+		id = t.id,
+		membros = 0, v = 0, e = 0, d = 0, cofre = 0,
+		gk = nil,          -- Player no gol
+		linha = {},        -- lista de Players na linha
+		buscando = false,
+		buscaDesde = 0,
+	}
+end
+
+task.spawn(function()
+	for _, t in ipairs(C.Times) do
+		local d = dsGet("club_" .. t.id)
+		if type(d) == "table" then
+			local c = clubs[t.id]
+			c.membros = d.membros or 0
+			c.v, c.e, c.d = d.v or 0, d.e or 0, d.d or 0
+			c.cofre = d.cofre or 0
+		end
+	end
+end)
+
+local function salvarClube(id, campo, delta)
+	dsUpdate("club_" .. id, function(old)
+		old = type(old) == "table" and old or {}
+		old[campo] = math.max(0, (old[campo] or 0) + delta)
+		return old
+	end)
+end
+
+local pdata = {} -- [player] = {club=, moedas=}
+
+local function salvarJogador(plr)
+	local d = pdata[plr]
+	if not d then return end
+	local copia = { club = d.club, moedas = d.moedas }
+	dsUpdate("p_" .. plr.UserId, function() return copia end)
+end
+
+---------------------------------------------------------------------
+-- utilidades
+---------------------------------------------------------------------
+local function flat(v)
+	local f = Vector3.new(v.X, 0, v.Z)
+	if f.Magnitude < 1e-3 then return Vector3.new(1, 0, 0) end
+	return f.Unit
+end
+
+local function onlineDoClube(id)
+	local n = 0
+	for _, d in pairs(pdata) do
+		if d.club == id then n = n + 1 end
+	end
+	return n
+end
+
+local function noElenco(c, plr)
+	if c.gk == plr then return "gk" end
+	for i, p in ipairs(c.linha) do
+		if p == plr then return "linha", i end
+	end
+	return nil
+end
+
+local function tirarDoElenco(c, plr)
+	if c.gk == plr then c.gk = nil end
+	for i = #c.linha, 1, -1 do
+		if c.linha[i] == plr then table.remove(c.linha, i) end
+	end
+end
+
+---------------------------------------------------------------------
+-- aparencia: todos com o mesmo boneco simples (cabeca branca com rosto)
+---------------------------------------------------------------------
+local BRANCO = Color3.fromRGB(242, 242, 242)
+
+local function descricaoPadrao()
+	local desc = Instance.new("HumanoidDescription")
+	desc.HeadColor = BRANCO
+	desc.TorsoColor = BRANCO
+	desc.LeftArmColor = BRANCO
+	desc.RightArmColor = BRANCO
+	desc.LeftLegColor = BRANCO
+	desc.RightLegColor = BRANCO
+	return desc
+end
+
+local NOMES = {
+	camisa = { UpperTorso = true, LowerTorso = true, Torso = true, LeftUpperArm = true, RightUpperArm = true,
+		["Left Arm"] = true, ["Right Arm"] = true },
+	pele = { LeftLowerArm = true, RightLowerArm = true, LeftHand = true, RightHand = true, Head = true },
+	calcao = { LeftUpperLeg = true, RightUpperLeg = true, ["Left Leg"] = true, ["Right Leg"] = true },
+	meiao = { LeftLowerLeg = true, RightLowerLeg = true, LeftFoot = true, RightFoot = true },
+}
+
+local function aplicarUniforme(model, time, goleiro)
+	if not model or not time then return end
+	for _, obj in ipairs(model:GetChildren()) do
+		if obj:IsA("Accessory") or obj:IsA("Shirt") or obj:IsA("Pants") or obj:IsA("ShirtGraphic") or obj:IsA("BodyColors") then
+			obj:Destroy()
+		end
+	end
+	local corCamisa = goleiro and time.goleiro or time.camisa
+	for _, p in ipairs(model:GetChildren()) do
+		if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then
+			if NOMES.camisa[p.Name] then
+				p.Color = corCamisa
+			elseif NOMES.calcao[p.Name] then
+				p.Color = goleiro and time.goleiro or time.calcao
+			elseif NOMES.meiao[p.Name] then
+				p.Color = goleiro and time.goleiro or time.meiao
+			elseif NOMES.pele[p.Name] then
+				p.Color = BRANCO
+			end
+		end
+	end
+	if not goleiro and (time.camisaId or 0) > 0 then
+		local s = Instance.new("Shirt")
+		s.ShirtTemplate = "rbxassetid://" .. time.camisaId
+		s.Parent = model
+	end
+	if not goleiro and (time.calcaoId or 0) > 0 then
+		local pa = Instance.new("Pants")
+		pa.PantsTemplate = "rbxassetid://" .. time.calcaoId
+		pa.Parent = model
+	end
+end
+
+---------------------------------------------------------------------
+-- ragdoll (boneco molenga)
+---------------------------------------------------------------------
+local ragdollInfo = {} -- [model] = {motores={}, juntas={}, ate=0}
+
+local function prepararRagdoll(model)
+	if ragdollInfo[model] then return ragdollInfo[model] end
+	local info = { motores = {}, juntas = {}, ate = 0, colisao = {} }
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.BreakJointsOnDeath = false
+		hum.RequiresNeck = false
+	end
+	for _, m in ipairs(model:GetDescendants()) do
+		if m:IsA("Motor6D") and m.Name ~= "Root" and m.Name ~= "RootJoint" and m.Part0 and m.Part1 then
+			local a0 = Instance.new("Attachment")
+			a0.Name = "RagA0"
+			a0.CFrame = m.C0
+			a0.Parent = m.Part0
+			local a1 = Instance.new("Attachment")
+			a1.Name = "RagA1"
+			a1.CFrame = m.C1
+			a1.Parent = m.Part1
+			local bs = Instance.new("BallSocketConstraint")
+			bs.Attachment0 = a0
+			bs.Attachment1 = a1
+			bs.LimitsEnabled = true
+			bs.UpperAngle = 50
+			bs.TwistLimitsEnabled = true
+			bs.TwistLowerAngle = -40
+			bs.TwistUpperAngle = 40
+			bs.Enabled = false
+			bs.Parent = m.Parent
+			table.insert(info.motores, m)
+			table.insert(info.juntas, bs)
+		end
+	end
+	ragdollInfo[model] = info
+	model.AncestryChanged:Connect(function()
+		if not model.Parent then ragdollInfo[model] = nil end
+	end)
+	return info
+end
+
+local function emRagdoll(model)
+	local info = ragdollInfo[model]
+	return info ~= nil and info.ate > os.clock()
+end
+
+local function definirRagdoll(model, ligar)
+	local info = prepararRagdoll(model)
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	for _, m in ipairs(info.motores) do
+		if m.Parent then m.Enabled = not ligar end
+	end
+	for _, j in ipairs(info.juntas) do
+		if j.Parent then j.Enabled = ligar end
+	end
+	for _, p in ipairs(model:GetChildren()) do
+		if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then
+			if ligar then
+				if info.colisao[p] == nil then info.colisao[p] = p.CanCollide end
+				p.CanCollide = true
+			elseif info.colisao[p] ~= nil then
+				p.CanCollide = info.colisao[p]
+			end
+		end
+	end
+	if not ligar then info.colisao = {} end
+	local plr = Players:GetPlayerFromCharacter(model)
+	if plr then
+		remote:FireClient(plr, "ragdoll", ligar)
+	elseif hum then
+		hum:ChangeState(ligar and Enum.HumanoidStateType.Physics or Enum.HumanoidStateType.GettingUp)
+	end
+end
+
+local function derrubar(model, segundos)
+	local info = prepararRagdoll(model)
+	local fim = os.clock() + segundos
+	local jaCaido = info.ate > os.clock()
+	info.ate = math.max(info.ate, fim)
+	if not jaCaido then definirRagdoll(model, true) end
+	task.delay(segundos + 0.05, function()
+		if ragdollInfo[model] and ragdollInfo[model].ate <= os.clock() + 0.01 and model.Parent then
+			definirRagdoll(model, false)
+		end
+	end)
+end
+
+---------------------------------------------------------------------
+-- bola
+---------------------------------------------------------------------
+local bola = Instance.new("Part")
+bola.Name = "Bola"
+bola.Shape = Enum.PartType.Ball
+bola.Size = Vector3.new(2.2, 2.2, 2.2)
+bola.Color = Color3.fromRGB(250, 250, 250)
+bola.Material = Enum.Material.SmoothPlastic
+bola.CustomPhysicalProperties = PhysicalProperties.new(0.35, 0.35, 0.55, 1, 1)
+bola.Position = Vector3.new(0, 30, 0)
+bola.Anchored = true
+bola.Parent = workspace
+do
+	-- destaque para enxergar a bola de longe
+	local hl = Instance.new("Highlight")
+	hl.FillTransparency = 1
+	hl.OutlineColor = Color3.fromRGB(20, 20, 20)
+	hl.OutlineTransparency = 0.3
+	hl.DepthMode = Enum.HighlightDepthMode.Occluded
+	hl.Parent = bola
+end
+
+local dono = nil          -- model que esta com a bola
+local donoDesde = 0
+local ultimoChute = {}     -- [model] = tempo
+local protecaoDrible = {}  -- [model] = ate
+
+local function soltarBola(vel, spin)
+	dono = nil
+	bola.Anchored = false
+	bola.CanCollide = true
+	bola.AssemblyLinearVelocity = vel or Vector3.zero
+	bola.AssemblyAngularVelocity = spin or Vector3.zero
+	pcall(function() bola:SetNetworkOwner(nil) end)
+end
+
+local function colocarBola(pos)
+	dono = nil
+	bola.Anchored = true
+	bola.CanCollide = true
+	bola.CFrame = CFrame.new(pos)
+	bola.AssemblyLinearVelocity = Vector3.zero
+end
+
+---------------------------------------------------------------------
+-- partida
+---------------------------------------------------------------------
+local fila = {}        -- lista de ids de clubes buscando
+local partida = nil
+local participantes = {} -- [model] = {lado=1|2, gk=bool, bot=bool, player=Player|nil, slot=n, time=}
+
+-- formacao 3-3-2 para o lado que defende o gol em -X (lado 1). Lado 2 espelha.
+local FORM = {
+	{ -0.62, -0.55 }, { -0.66, 0 }, { -0.62, 0.55 },
+	{ -0.32, -0.6 }, { -0.36, 0 }, { -0.32, 0.6 },
+	{ -0.08, -0.3 }, { -0.08, 0.3 },
+}
+
+local function golX(lado) -- gol que o lado DEFENDE
+	return lado == 1 and -HALF_L or HALF_L
+end
+
+local function posicaoBase(lado, slot, gk)
+	local s = (lado == 1) and 1 or -1
+	if gk then
+		return Vector3.new(-s * (HALF_L - 4), CHAO + 3, 0)
+	end
+	local f = FORM[slot] or FORM[1]
+	return Vector3.new(f[1] * HALF_L * s, CHAO + 3, f[2] * HALF_W)
+end
+
+local function placarInfo()
+	if not partida then return nil end
+	local ta, tb = C.PorId[partida.a], C.PorId[partida.b]
+	return {
+		a = partida.a, b = partida.b,
+		siglaA = ta.sigla, siglaB = tb.sigla,
+		nomeA = ta.nome, nomeB = tb.nome,
+		ga = partida.gols[1], gb = partida.gols[2],
+		minuto = partida.minuto,
+		estado = partida.estado,
+	}
+end
+
+local function enviarPlacar()
+	remote:FireAllClients("placar", placarInfo())
+	-- telao
+	local info = placarInfo()
+	for _, nome in ipairs({ "TelaoNorte", "TelaoSul" }) do
+		local tel = workspace:FindFirstChild(nome, true)
+		if tel then
+			local gui = tel:FindFirstChild("PlacarGui")
+			local txt = gui and gui:FindFirstChild("Texto")
+			if txt then
+				if info then
+					txt.Text = string.format("%s  %d  x  %d  %s\n%d'", info.siglaA, info.ga, info.gb, info.siglaB, info.minuto)
+				else
+					txt.Text = C.NOME_JOGO
+				end
+			end
+		end
+	end
+end
+
+local function charsDoLado(lado)
+	local t = {}
+	for m, info in pairs(participantes) do
+		if info.lado == lado and m.Parent then table.insert(t, m) end
+	end
+	return t
+end
+
+local function raiz(m)
+	return m and m:FindFirstChild("HumanoidRootPart")
+end
+
+local function levarPara(model, pos, olharX)
+	local r = raiz(model)
+	if not r then return end
+	local alvo = Vector3.new(olharX, pos.Y, pos.Z)
+	model:PivotTo(CFrame.lookAt(pos, alvo))
+	r.AssemblyLinearVelocity = Vector3.zero
+end
+
+local function posicionarTodos()
+	for m, info in pairs(participantes) do
+		if m.Parent then
+			if emRagdoll(m) then
+				ragdollInfo[m].ate = 0
+				definirRagdoll(m, false)
+			end
+			local p = posicaoBase(info.lado, info.slot, info.gk)
+			levarPara(m, p, 0)
+		end
+	end
+end
+
+local function congelar(sim)
+	for m, info in pairs(participantes) do
+		local hum = m:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.WalkSpeed = sim and 0 or (info.bot and 18 or 20)
+			hum.JumpPower = sim and 0 or 40
+		end
+	end
+end
+
+local function criarBot(time, lado, slot, gk, numero)
+	local desc = descricaoPadrao()
+	local ok, rig = pcall(function()
+		return Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
+	end)
+	if not ok or not rig then return nil end
+	rig.Name = (gk and "Goleiro Bot " or "Bot ") .. numero
+	local hum = rig:FindFirstChildOfClass("Humanoid")
+	hum.DisplayName = rig.Name
+	hum.WalkSpeed = 18
+	hum.UseJumpPower = true
+	hum.JumpPower = 40
+	rig.Parent = botsFolder
+	aplicarUniforme(rig, time, gk)
+	prepararRagdoll(rig)
+	for _, p in ipairs(rig:GetDescendants()) do
+		if p:IsA("BasePart") then
+			pcall(function() p:SetNetworkOwner(nil) end)
+		end
+	end
+	participantes[rig] = { lado = lado, gk = gk, bot = true, slot = slot, time = time, numero = numero }
+	return rig
+end
+
+local function pegarBolaPorGoleiro(m)
+	dono = m
+	donoDesde = os.clock()
+end
+
+local function novoChute(m, vel)
+	ultimoChute[m] = os.clock()
+	soltarBola(vel, Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 10)
+end
+
+local function chutar(m, power, dir)
+	if dono ~= m then return false end
+	power = math.clamp(power, 0, 1)
+	local r = raiz(m)
+	if not r then return false end
+	local d = dir
+	if d.Magnitude < 1e-3 then d = r.CFrame.LookVector end
+	d = d.Unit
+	local y = math.clamp(d.Y, 0, 0.9)
+	local f = flat(d)
+	d = (f + Vector3.new(0, y, 0)).Unit
+	local vel = d * (35 + 95 * power)
+	bola.CFrame = CFrame.new(r.Position + f * 3 + Vector3.new(0, -1.6, 0))
+	novoChute(m, vel)
+	return true
+end
+
+local function chapeu(m)
+	if dono ~= m then return false end
+	local r = raiz(m)
+	local f = flat(r.CFrame.LookVector)
+	bola.CFrame = CFrame.new(r.Position + f * 2.5 + Vector3.new(0, -1.4, 0))
+	novoChute(m, f * 26 + Vector3.new(0, 52, 0))
+	return true
+end
+
+local function adversarioPerto(m, raio)
+	local info = participantes[m]
+	local r = raiz(m)
+	if not info or not r then return nil end
+	local melhor, md = nil, raio
+	for o, oi in pairs(participantes) do
+		if oi.lado ~= info.lado and o.Parent then
+			local ro = raiz(o)
+			if ro then
+				local d = (ro.Position - r.Position).Magnitude
+				if d < md then melhor, md = o, d end
+			end
+		end
+	end
+	return melhor, md
+end
+
+local ultimoRoubo = {}
+local function roubar(m, chance)
+	if dono == nil or dono == m then return false end
+	local info, infoDono = participantes[m], participantes[dono]
+	if not info or not infoDono or info.lado == infoDono.lado then return false end
+	if infoDono.gk then return false end -- goleiro com a bola na mao nao pode ser roubado
+	if (ultimoRoubo[m] or 0) > os.clock() - 0.9 then return false end
+	ultimoRoubo[m] = os.clock()
+	if (protecaoDrible[dono] or 0) > os.clock() then return false end
+	local r, rd = raiz(m), raiz(dono)
+	if not r or not rd then return false end
+	if (r.Position - rd.Position).Magnitude > 6.5 then return false end
+	if math.random() < chance then
+		dono = m
+		donoDesde = os.clock()
+		return true
+	end
+	return false
+end
+
+local deslizando = {} -- [model] = {ate=, acertados={}}
+local ultimoCarrinho = {}
+local function carrinho(m)
+	if (ultimoCarrinho[m] or 0) > os.clock() - 1.6 then return false end
+	if emRagdoll(m) then return false end
+	ultimoCarrinho[m] = os.clock()
+	if dono == m then
+		-- quem esta com a bola solta ela ao dar carrinho
+		local r = raiz(m)
+		novoChute(m, flat(r.CFrame.LookVector) * 30)
+	end
+	deslizando[m] = { ate = os.clock() + 0.6, acertados = {} }
+	local info = participantes[m]
+	if info and info.bot then
+		local r = raiz(m)
+		if r then
+			local att = r:FindFirstChild("LWFAtt") or Instance.new("Attachment")
+			att.Name = "LWFAtt"
+			att.Parent = r
+			local lv = Instance.new("LinearVelocity")
+			lv.Attachment0 = att
+			lv.RelativeTo = Enum.ActuatorRelativeTo.World
+			lv.MaxForce = 60000
+			lv.VectorVelocity = flat(r.CFrame.LookVector) * 50
+			lv.Parent = r
+			game:GetService("Debris"):AddItem(lv, 0.35)
+		end
+	end
+	derrubar(m, 0.9)
+	return true
+end
+
+local pedidos = {} -- [model] = ate
+local function pedirBola(m)
+	pedidos[m] = os.clock() + 3
+	local head = m:FindFirstChild("Head")
+	if not head then return end
+	local old = head:FindFirstChild("TocaAqui")
+	if old then old:Destroy() end
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "TocaAqui"
+	bb.Size = UDim2.fromOffset(110, 30)
+	bb.StudsOffset = Vector3.new(0, 3.2, 0)
+	bb.AlwaysOnTop = true
+	local tl = Instance.new("TextLabel")
+	tl.Size = UDim2.fromScale(1, 1)
+	tl.BackgroundColor3 = Color3.fromRGB(16, 24, 38)
+	tl.TextColor3 = Color3.fromRGB(242, 183, 5)
+	tl.Font = Enum.Font.GothamBlack
+	tl.TextScaled = true
+	tl.Text = "TOCA AQUI!"
+	tl.Parent = bb
+	local cr = Instance.new("UICorner")
+	cr.CornerRadius = UDim.new(0, 6)
+	cr.Parent = tl
+	bb.Parent = head
+	game:GetService("Debris"):AddItem(bb, 3)
+end
+
+local function enviarPosse()
+	local uid = nil
+	if dono then
+		local p = Players:GetPlayerFromCharacter(dono)
+		uid = p and p.UserId or nil
+	end
+	remote:FireAllClients("posse", uid)
+end
+
+local ultimoDonoEnviado = false
+local function verificarPosse()
+	if dono ~= ultimoDonoEnviado then
+		ultimoDonoEnviado = dono
+		enviarPosse()
+	end
+end
+
+---------------------------------------------------------------------
+-- IA dos bots
+---------------------------------------------------------------------
+local function passarPara(m, alvo)
+	local r, ra = raiz(m), raiz(alvo)
+	if not r or not ra then return false end
+	local delta = ra.Position + ra.AssemblyLinearVelocity * 0.4 - r.Position
+	local dist = flat(delta).Magnitude
+	local f = flat(delta)
+	local y = 0.04
+	local _, dAdv = adversarioPerto(m, 14)
+	if dAdv and dAdv < 9 then y = 0.32 end
+	local power = math.clamp((dist * 1.05 + 18 - 35) / 95, 0.05, 0.85)
+	return chutar(m, power, f + Vector3.new(0, y, 0))
+end
+
+local function companheiroLivre(m)
+	local info = participantes[m]
+	local r = raiz(m)
+	local melhor, nota = nil, -math.huge
+	local ataqueX = info.lado == 1 and 1 or -1
+	for o, oi in pairs(participantes) do
+		if o ~= m and oi.lado == info.lado and not oi.gk and o.Parent then
+			local ro = raiz(o)
+			if ro then
+				local dist = (ro.Position - r.Position).Magnitude
+				if dist > 12 and dist < 110 then
+					local _, dAdv = adversarioPerto(o, 30)
+					local livre = dAdv or 30
+					local avanco = (ro.Position.X - r.Position.X) * ataqueX
+					local n = livre * 1.5 + avanco * 0.6 - dist * 0.15
+					if pedidos[o] and pedidos[o] > os.clock() then n = n + 40 end
+					if n > nota then melhor, nota = o, n end
+				end
+			end
+		end
+	end
+	return melhor
+end
+
+local proximaDecisao = {}
+local function iaBot(m, info, dt)
+	local hum = m:FindFirstChildOfClass("Humanoid")
+	local r = raiz(m)
+	if not hum or not r or emRagdoll(m) then return end
+	local agora = os.clock()
+	local bp = bola.Position
+	local ataqueX = info.lado == 1 and 1 or -1
+	local golAdv = Vector3.new(ataqueX * HALF_L, CHAO, 0)
+
+	if info.gk then
+		local gx = golX(info.lado)
+		if dono == m then
+			if agora - donoDesde > 1.0 then
+				local alvo = companheiroLivre(m)
+				if alvo then
+					passarPara(m, alvo)
+				else
+					chutar(m, 0.8, Vector3.new(ataqueX, 0.45, (math.random() - 0.5)))
+				end
+			end
+			hum:MoveTo(r.Position)
+			return
+		end
+		local dBola = (Vector3.new(bp.X, 0, bp.Z) - Vector3.new(gx, 0, 0)).Magnitude
+		local alvo
+		if dBola < 34 and math.abs(bp.Z) < 30 then
+			alvo = Vector3.new(bp.X, CHAO, bp.Z)
+		else
+			alvo = Vector3.new(gx + ataqueX * 4, CHAO, math.clamp(bp.Z * 0.35, -C.GOAL_W / 2 + 2, C.GOAL_W / 2 - 2))
+		end
+		hum:MoveTo(alvo)
+		return
+	end
+
+	if dono == m then
+		local dGol = (golAdv - r.Position).Magnitude
+		proximaDecisao[m] = proximaDecisao[m] or 0
+		if agora >= proximaDecisao[m] then
+			proximaDecisao[m] = agora + 0.35
+			if dGol < 60 and agora - donoDesde > 0.3 then
+				local z = (math.random() - 0.5) * (C.GOAL_W - 6)
+				local alvo = Vector3.new(golAdv.X, 0, z) - r.Position
+				chutar(m, 0.75 + math.random() * 0.25, flat(alvo) + Vector3.new(0, 0.05 + math.random() * 0.12, 0))
+				return
+			end
+			local adv, dAdv = adversarioPerto(m, 12)
+			if adv and dAdv < 8 and agora - donoDesde > 0.4 then
+				local alvo = companheiroLivre(m)
+				if alvo and math.random() < 0.75 then
+					passarPara(m, alvo)
+					return
+				elseif math.random() < 0.25 then
+					chapeu(m)
+					return
+				end
+			end
+			if math.random() < 0.06 then
+				local alvo = companheiroLivre(m)
+				if alvo then passarPara(m, alvo) return end
+			end
+		end
+		local desvio = math.sin(agora * 1.3 + (info.numero or 1)) * 14
+		hum:MoveTo(Vector3.new(golAdv.X, CHAO, math.clamp(desvio, -HALF_W + 5, HALF_W - 5)))
+		return
+	end
+
+	-- quem do time esta mais perto da bola vai nela
+	local meuLado = info.lado
+	local maisPerto, md = nil, math.huge
+	for o, oi in pairs(participantes) do
+		if oi.lado == meuLado and not oi.gk and o.Parent and not emRagdoll(o) then
+			local ro = raiz(o)
+			if ro then
+				local d = (ro.Position - bp).Magnitude
+				-- humanos tem prioridade: bots nao "roubam" a jogada de um humano perto
+				if not oi.bot then d = d - 6 end
+				if d < md then maisPerto, md = o, d end
+			end
+		end
+	end
+	local donoInfo = dono and participantes[dono]
+	local timeTemBola = donoInfo and donoInfo.lado == meuLado
+
+	if maisPerto == m and not timeTemBola then
+		local alvo = bp
+		if dono then
+			local rd = raiz(dono)
+			if rd then alvo = rd.Position + rd.AssemblyLinearVelocity * 0.25 end
+			local dist = (r.Position - alvo).Magnitude
+			if dist < 6 then
+				if math.random() < 0.12 and (ultimoCarrinho[m] or 0) < agora - 4 then
+					carrinho(m)
+				else
+					roubar(m, 0.35)
+				end
+			end
+		end
+		hum:MoveTo(Vector3.new(alvo.X, CHAO, alvo.Z))
+		return
+	end
+
+	-- posicao tatica
+	local base = posicaoBase(info.lado, info.slot, false)
+	local avancoBola = math.clamp(bp.X, -HALF_L, HALF_L) * 0.5
+	local x = base.X + avancoBola + (timeTemBola and ataqueX * 18 or -ataqueX * 4)
+	local z = base.Z + bp.Z * 0.25
+	x = math.clamp(x, -HALF_L + 8, HALF_L - 8)
+	z = math.clamp(z, -HALF_W + 6, HALF_W - 6)
+	hum:MoveTo(Vector3.new(x, CHAO, z))
+end
+
+---------------------------------------------------------------------
+-- fluxo da partida
+---------------------------------------------------------------------
+local function mensagem(texto, seg)
+	remote:FireAllClients("msg", texto, seg or 3)
+end
+
+local function pontapeInicial(ladoSaida)
+	partida.estado = "saida"
+	colocarBola(Vector3.new(0, CHAO + 1.2, 0))
+	posicionarTodos()
+	congelar(true)
+	enviarPlacar()
+	task.delay(2.5, function()
+		if not partida or partida.estado ~= "saida" then return end
+		congelar(false)
+		soltarBola(Vector3.zero)
+		partida.estado = "jogando"
+		enviarPlacar()
+	end)
+end
+
+local enviarEstadoTodos -- definido mais abaixo
+
+local function terminarPartida()
+	if not partida then return end
+	partida.estado = "fim"
+	enviarPlacar()
+	local ga, gb = partida.gols[1], partida.gols[2]
+	local ta, tb = C.PorId[partida.a], C.PorId[partida.b]
+	mensagem(string.format("FIM DE JOGO\n%s %d x %d %s", ta.nome, ga, gb, tb.nome), 6)
+	local function resultado(lado)
+		local meu, deles = partida.gols[lado], partida.gols[3 - lado]
+		if meu > deles then return "v" elseif meu == deles then return "e" end
+		return "d"
+	end
+	for lado, idc in ipairs({ partida.a, partida.b }) do
+		if not (lado == 2 and partida.contraBots) then
+			local res = resultado(lado)
+			local c = clubs[idc]
+			c[res] = c[res] + 1
+			salvarClube(idc, res, 1)
+			if res == "v" then
+				c.cofre = c.cofre + C.COFRE_VITORIA
+				salvarClube(idc, "cofre", C.COFRE_VITORIA)
+			end
+		end
+	end
+	for m, info in pairs(participantes) do
+		if info.player and pdata[info.player] then
+			local res = resultado(info.lado)
+			local ganho = res == "v" and C.MOEDAS_VITORIA or (res == "e" and C.MOEDAS_EMPATE or C.MOEDAS_DERROTA)
+			pdata[info.player].moedas = pdata[info.player].moedas + ganho
+			salvarJogador(info.player)
+			remote:FireClient(info.player, "msg", "+" .. ganho .. " moedas", 4)
+		end
+	end
+	task.delay(6, function()
+		for m, info in pairs(participantes) do
+			if info.bot then
+				m:Destroy()
+			elseif info.player and m.Parent then
+				if emRagdoll(m) then ragdollInfo[m].ate = 0 definirRagdoll(m, false) end
+				local hum = m:FindFirstChildOfClass("Humanoid")
+				if hum then hum.WalkSpeed = 20 hum.JumpPower = 40 end
+				levarPara(m, C.LOBBY + Vector3.new(math.random(-12, 12), 0, math.random(-8, 8)), 0)
+				local d = pdata[info.player]
+				if d and d.club then aplicarUniforme(m, C.PorId[d.club], false) end
+			end
+		end
+		participantes = {}
+		partida = nil
+		colocarBola(Vector3.new(0, CHAO + 1.2, 0))
+		enviarPlacar()
+		enviarEstadoTodos()
+	end)
+end
+
+local function gol(ladoQueFez)
+	if not partida or partida.estado ~= "jogando" then return end
+	partida.gols[ladoQueFez] = partida.gols[ladoQueFez] + 1
+	partida.estado = "gol"
+	local t = C.PorId[ladoQueFez == 1 and partida.a or partida.b]
+	local autor = partida.ultimoToque
+	local nomeAutor = ""
+	if autor and autor.Parent then
+		local hum = autor:FindFirstChildOfClass("Humanoid")
+		nomeAutor = hum and hum.DisplayName or autor.Name
+	end
+	mensagem("GOOOL DO " .. string.upper(t.nome) .. "!\n" .. nomeAutor, 3.5)
+	enviarPlacar()
+	task.delay(4, function()
+		if partida and partida.estado == "gol" then
+			pontapeInicial(3 - ladoQueFez)
+		end
+	end)
+end
+
+local function iniciarPartida(idA, idB, contraBots)
+	partida = {
+		a = idA, b = idB, contraBots = contraBots,
+		gols = { 0, 0 }, minuto = 0, acumulado = 0,
+		estado = "saida", intervaloFeito = false,
+	}
+	participantes = {}
+	local numeroBot = 0
+	for lado, idc in ipairs({ idA, idB }) do
+		local time = C.PorId[idc]
+		local c = clubs[idc]
+		c.buscando = false
+		local humanosLinha = {}
+		local gkPlayer = nil
+		if not (lado == 2 and contraBots) then
+			gkPlayer = c.gk
+			for _, p in ipairs(c.linha) do table.insert(humanosLinha, p) end
+		end
+		-- goleiro
+		if gkPlayer and gkPlayer.Character then
+			participantes[gkPlayer.Character] = { lado = lado, gk = true, bot = false, player = gkPlayer, slot = 0, time = time }
+			aplicarUniforme(gkPlayer.Character, time, true)
+			prepararRagdoll(gkPlayer.Character)
+		else
+			numeroBot = numeroBot + 1
+			criarBot(time, lado, 0, true, numeroBot)
+		end
+		-- linha: humanos primeiro, bots completam ate 8
+		for slot = 1, C.MAX_LINHA do
+			local p = humanosLinha[slot]
+			if p and p.Character then
+				participantes[p.Character] = { lado = lado, gk = false, bot = false, player = p, slot = slot, time = time }
+				aplicarUniforme(p.Character, time, false)
+				prepararRagdoll(p.Character)
+			else
+				numeroBot = numeroBot + 1
+				criarBot(time, lado, slot, false, numeroBot)
+			end
+		end
+	end
+	for m, info in pairs(participantes) do
+		if info.player then
+			remote:FireClient(info.player, "entrouPartida", info.lado, info.gk)
+		end
+	end
+	local ta, tb = C.PorId[idA], C.PorId[idB]
+	mensagem(ta.nome .. "  x  " .. tb.nome, 3)
+	pontapeInicial(1)
+	enviarEstadoTodos()
+end
+
+---------------------------------------------------------------------
+-- estado para os clientes
+---------------------------------------------------------------------
+local function rosterInfo(c)
+	local function pinfo(p)
+		return { nome = p.DisplayName, userId = p.UserId }
+	end
+	local linha = {}
+	for _, p in ipairs(c.linha) do table.insert(linha, pinfo(p)) end
+	return { gk = c.gk and pinfo(c.gk) or nil, linha = linha }
+end
+
+local function estadoPara(plr)
+	local d = pdata[plr]
+	local times = {}
+	for _, t in ipairs(C.Times) do
+		local c = clubs[t.id]
+		table.insert(times, { id = t.id, membros = c.membros, online = onlineDoClube(t.id) })
+	end
+	local clube = nil
+	if d and d.club then
+		local c = clubs[d.club]
+		local membrosOnline = {}
+		for p, pd in pairs(pdata) do
+			if pd.club == d.club then table.insert(membrosOnline, p.DisplayName) end
+		end
+		clube = {
+			id = d.club, membros = c.membros, online = onlineDoClube(d.club),
+			v = c.v, e = c.e, d = c.d, cofre = c.cofre,
+			elenco = rosterInfo(c), buscando = c.buscando, fila = #fila,
+			emPartida = partida ~= nil and (partida.a == d.club or partida.b == d.club),
+			partidaRolando = partida ~= nil,
+			membrosOnline = membrosOnline,
+		}
+	end
+	return { moedas = d and d.moedas or 0, club = d and d.club or nil, times = times, clube = clube, carregado = d ~= nil }
+end
+
+local pendente = false
+enviarEstadoTodos = function()
+	if pendente then return end
+	pendente = true
+	task.delay(0.15, function()
+		pendente = false
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if pdata[plr] then
+				remote:FireClient(plr, "estado", estadoPara(plr))
+			end
+		end
+	end)
+end
+
+local function tirarDaFila(id)
+	for i = #fila, 1, -1 do
+		if fila[i] == id then table.remove(fila, i) end
+	end
+	clubs[id].buscando = false
+end
+
+---------------------------------------------------------------------
+-- jogadores
+---------------------------------------------------------------------
+local function carregarPersonagem(plr)
+	local ok = pcall(function()
+		plr:LoadCharacterWithHumanoidDescription(descricaoPadrao())
+	end)
+	if not ok then pcall(function() plr:LoadCharacter() end) end
+end
+
+local function aoPersonagem(plr, char)
+	local hum = char:WaitForChild("Humanoid", 10)
+	if not hum then return end
+	hum.WalkSpeed = 20
+	hum.UseJumpPower = true
+	hum.JumpPower = 40
+	local function reaplicar()
+		local d = pdata[plr]
+		if not d or not d.club or not char.Parent then return end
+		local info = participantes[char]
+		if info then
+			aplicarUniforme(char, info.time, info.gk)
+		else
+			aplicarUniforme(char, C.PorId[d.club], false)
+		end
+	end
+	task.wait(0.1)
+	reaplicar()
+	task.delay(1, reaplicar)
+	prepararRagdoll(char)
+	hum.Died:Connect(function()
+		task.delay(2, function()
+			if plr.Parent then carregarPersonagem(plr) end
+		end)
+	end)
+	-- se estava numa partida, volta pro lugar
+	if partida then
+		for m, info in pairs(participantes) do
+			if info.player == plr and m ~= char then
+				participantes[m] = nil
+				participantes[char] = info
+				aplicarUniforme(char, info.time, info.gk)
+				task.wait(0.2)
+				levarPara(char, posicaoBase(info.lado, info.slot, info.gk), 0)
+				break
+			end
+		end
+	end
+end
+
+Players.PlayerAdded:Connect(function(plr)
+	plr.CharacterAdded:Connect(function(char) aoPersonagem(plr, char) end)
+	local salvo = dsGet("p_" .. plr.UserId)
+	local d = { club = nil, moedas = 0 }
+	if type(salvo) == "table" then
+		if salvo.club and C.PorId[salvo.club] then d.club = salvo.club end
+		d.moedas = tonumber(salvo.moedas) or 0
+	end
+	pdata[plr] = d
+	carregarPersonagem(plr)
+	enviarEstadoTodos()
+end)
+
+for _, plr in ipairs(Players:GetPlayers()) do
+	task.spawn(function()
+		if not pdata[plr] then
+			plr.CharacterAdded:Connect(function(char) aoPersonagem(plr, char) end)
+			pdata[plr] = { club = nil, moedas = 0 }
+			carregarPersonagem(plr)
+			enviarEstadoTodos()
+		end
+	end)
+end
+
+Players.PlayerRemoving:Connect(function(plr)
+	local d = pdata[plr]
+	if d and d.club then
+		local c = clubs[d.club]
+		tirarDoElenco(c, plr)
+		if c.buscando and #c.linha < C.MIN_LINHA then tirarDaFila(d.club) end
+	end
+	salvarJogador(plr)
+	pdata[plr] = nil
+	for m, info in pairs(participantes) do
+		if info.player == plr then participantes[m] = nil end
+	end
+	enviarEstadoTodos()
+end)
+
+---------------------------------------------------------------------
+-- acoes vindas do cliente
+---------------------------------------------------------------------
+local acoes = {}
+
+function acoes.escolherTime(plr, id)
+	local d = pdata[plr]
+	if not d or type(id) ~= "string" or not C.PorId[id] then return end
+	if d.club == id then return end
+	if partida and participantes[plr.Character] then return end
+	if d.club then
+		local antigo = clubs[d.club]
+		tirarDoElenco(antigo, plr)
+		if antigo.buscando and #antigo.linha < C.MIN_LINHA then tirarDaFila(d.club) end
+		antigo.membros = math.max(0, antigo.membros - 1)
+		salvarClube(d.club, "membros", -1)
+	end
+	d.club = id
+	clubs[id].membros = clubs[id].membros + 1
+	salvarClube(id, "membros", 1)
+	salvarJogador(plr)
+	if plr.Character then aplicarUniforme(plr.Character, C.PorId[id], false) end
+	enviarEstadoTodos()
+end
+
+function acoes.sairClube(plr)
+	local d = pdata[plr]
+	if not d or not d.club then return end
+	if partida and participantes[plr.Character] then return end
+	local c = clubs[d.club]
+	tirarDoElenco(c, plr)
+	if c.buscando and #c.linha < C.MIN_LINHA then tirarDaFila(d.club) end
+	c.membros = math.max(0, c.membros - 1)
+	salvarClube(d.club, "membros", -1)
+	d.club = nil
+	salvarJogador(plr)
+	enviarEstadoTodos()
+end
+
+function acoes.entrarElenco(plr, papel)
+	local d = pdata[plr]
+	if not d or not d.club then return end
+	local c = clubs[d.club]
+	if partida and (partida.a == d.club or partida.b == d.club) then return end
+	if c.buscando then tirarDaFila(d.club) end
+	tirarDoElenco(c, plr)
+	if papel == "gk" then
+		if c.gk == nil then c.gk = plr end
+	else
+		if #c.linha < C.MAX_LINHA then table.insert(c.linha, plr) end
+	end
+	enviarEstadoTodos()
+end
+
+function acoes.sairElenco(plr)
+	local d = pdata[plr]
+	if not d or not d.club then return end
+	local c = clubs[d.club]
+	if partida and (partida.a == d.club or partida.b == d.club) then return end
+	tirarDoElenco(c, plr)
+	if c.buscando and #c.linha < C.MIN_LINHA then tirarDaFila(d.club) end
+	enviarEstadoTodos()
+end
+
+function acoes.buscar(plr)
+	local d = pdata[plr]
+	if not d or not d.club then return end
+	local c = clubs[d.club]
+	if not noElenco(c, plr) then return end
+	if #c.linha < C.MIN_LINHA or c.buscando then return end
+	if partida and (partida.a == d.club or partida.b == d.club) then return end
+	c.buscando = true
+	c.buscaDesde = os.clock()
+	table.insert(fila, d.club)
+	enviarEstadoTodos()
+end
+
+function acoes.cancelar(plr)
+	local d = pdata[plr]
+	if not d or not d.club then return end
+	tirarDaFila(d.club)
+	enviarEstadoTodos()
+end
+
+local function meuModelo(plr)
+	local m = plr.Character
+	if m and participantes[m] and partida and partida.estado == "jogando" then return m end
+	return nil
+end
+
+function acoes.chutar(plr, power, dir)
+	local m = meuModelo(plr)
+	if not m or type(power) ~= "number" or typeof(dir) ~= "Vector3" then return end
+	if power ~= power or dir.X ~= dir.X then return end
+	if chutar(m, power, dir) then partida.ultimoToque = m end
+end
+
+function acoes.chapeu(plr)
+	local m = meuModelo(plr)
+	if m and chapeu(m) then partida.ultimoToque = m end
+end
+
+function acoes.roubar(plr)
+	local m = meuModelo(plr)
+	if m then roubar(m, 0.65) end
+end
+
+function acoes.carrinho(plr)
+	local m = meuModelo(plr)
+	if m then carrinho(m) end
+end
+
+function acoes.drible(plr)
+	local m = meuModelo(plr)
+	if m and dono == m then protecaoDrible[m] = os.clock() + 0.45 end
+end
+
+function acoes.pedir(plr)
+	local m = meuModelo(plr)
+	if m then pedirBola(m) end
+end
+
+remote.OnServerEvent:Connect(function(plr, acao, ...)
+	local f = type(acao) == "string" and acoes[acao]
+	if f then
+		local ok, err = pcall(f, plr, ...)
+		if not ok then warn("[LWF] erro na acao " .. tostring(acao) .. ": " .. tostring(err)) end
+	end
+end)
+
+---------------------------------------------------------------------
+-- laco principal
+---------------------------------------------------------------------
+local tIA = 0
+local tEstado = 0
+local tFila = 0
+
+RunService.Heartbeat:Connect(function(dt)
+	local agora = os.clock()
+
+	-- bola grudada no pe de quem esta com ela
+	if dono then
+		local r = raiz(dono)
+		local info = participantes[dono]
+		if not r or not dono.Parent or not info or emRagdoll(dono) then
+			soltarBola(r and r.AssemblyLinearVelocity or Vector3.zero)
+		else
+			local f = flat(r.CFrame.LookVector)
+			local pos = r.Position + f * (info.gk and 1.8 or 2.6) + Vector3.new(0, info.gk and 0 or -1.9, 0)
+			if pos.Y < CHAO + 1.1 then pos = Vector3.new(pos.X, CHAO + 1.1, pos.Z) end
+			bola.Anchored = true
+			bola.CanCollide = false
+			bola.CFrame = CFrame.new(pos) * bola.CFrame.Rotation * CFrame.Angles(-r.AssemblyLinearVelocity.Magnitude * dt * 0.4, 0, 0)
+			if partida then partida.ultimoToque = dono end
+		end
+	elseif partida and partida.estado == "jogando" then
+		-- alguem pega a bola solta
+		local bp = bola.Position
+		local vel = bola.AssemblyLinearVelocity.Magnitude
+		local melhor, md = nil, math.huge
+		for m, info in pairs(participantes) do
+			if m.Parent and not emRagdoll(m) and (ultimoChute[m] or 0) < agora - 0.35 then
+				local r = raiz(m)
+				if r then
+					local dh = Vector3.new(bp.X - r.Position.X, 0, bp.Z - r.Position.Z).Magnitude
+					local alturaBola = bp.Y - CHAO
+					local raio, alturaMax = 3.6, 4
+					if info.gk then
+						local naArea = math.abs(bp.Z) < 40 and math.abs(bp.X - golX(info.lado)) < 36
+						if naArea then raio, alturaMax = 6, 11 end
+					end
+					if dh < raio and alturaBola < alturaMax and (vel < 75 or info.gk) and dh < md then
+						melhor, md = m, dh
+					end
+				end
+			end
+		end
+		if melhor then
+			dono = melhor
+			donoDesde = agora
+			partida.ultimoToque = melhor
+		end
+
+	end
+	if partida and partida.estado == "jogando" then
+		-- carrinhos acertando
+		for m, s in pairs(deslizando) do
+			if s.ate < agora or not m.Parent then
+				deslizando[m] = nil
+			else
+				local r = raiz(m)
+				local info = participantes[m]
+				if r and info then
+					for o, oi in pairs(participantes) do
+						if oi.lado ~= info.lado and not s.acertados[o] and o.Parent then
+							local ro = raiz(o)
+							if ro and (ro.Position - r.Position).Magnitude < 5 then
+								s.acertados[o] = true
+								if dono == o then
+									novoChute(o, flat(r.CFrame.LookVector) * 32 + Vector3.new(0, 6, 0))
+									partida.ultimoToque = m
+								end
+								derrubar(o, 1.6)
+							end
+						end
+					end
+					-- carrinho na bola solta tambem tira ela
+					if not dono and not s.tocouBola and (bola.Position - r.Position).Magnitude < 4.5 then
+						s.tocouBola = true
+						novoChute(m, flat(r.CFrame.LookVector) * 40 + Vector3.new(0, 5, 0))
+						partida.ultimoToque = m
+					end
+				end
+			end
+		end
+
+		local bp = bola.Position
+		-- gol?
+		if math.abs(bp.X) > HALF_L + 1.2 and math.abs(bp.Z) < C.GOAL_W / 2 and bp.Y < CHAO + C.GOAL_H then
+			if dono then soltarBola(Vector3.zero) end
+			gol(bp.X > 0 and 1 or 2)
+		end
+		-- bola fora do estadio: volta pro meio
+		if bp.Y < -20 or math.abs(bp.X) > HALF_L + 30 or math.abs(bp.Z) > HALF_W + 30 or bp.Y > 400 then
+			colocarBola(Vector3.new(0, CHAO + 8, 0))
+			soltarBola(Vector3.zero)
+		end
+	end
+	verificarPosse()
+
+	-- relogio
+	if partida and partida.estado == "jogando" then
+		partida.acumulado = partida.acumulado + dt
+		if partida.acumulado >= C.SEG_POR_MINUTO then
+			partida.acumulado = partida.acumulado - C.SEG_POR_MINUTO
+			partida.minuto = partida.minuto + 1
+			if partida.minuto == 45 and not partida.intervaloFeito then
+				partida.intervaloFeito = true
+				partida.estado = "intervalo"
+				mensagem("INTERVALO", C.INTERVALO_SEG)
+				task.delay(C.INTERVALO_SEG, function()
+					if partida and partida.estado == "intervalo" then pontapeInicial(2) end
+				end)
+			elseif partida.minuto >= 90 then
+				terminarPartida()
+			end
+			enviarPlacar()
+		end
+	end
+
+	-- IA
+	tIA = tIA + dt
+	if tIA >= 0.15 and partida and (partida.estado == "jogando") then
+		for m, info in pairs(participantes) do
+			if info.bot and m.Parent then
+				local ok, err = pcall(iaBot, m, info, tIA)
+				if not ok then warn("[LWF] IA: " .. tostring(err)) end
+			end
+		end
+		tIA = 0
+	end
+
+	-- fila de partidas
+	tFila = tFila + dt
+	if tFila >= 1 then
+		tFila = 0
+		if not partida then
+			-- confere se os clubes da fila ainda tem gente suficiente
+			for i = #fila, 1, -1 do
+				local c = clubs[fila[i]]
+				if #c.linha < C.MIN_LINHA then
+					c.buscando = false
+					table.remove(fila, i)
+				end
+			end
+			if #fila >= 2 then
+				local a, b = table.remove(fila, 1), table.remove(fila, 1)
+				iniciarPartida(a, b, false)
+			elseif #fila == 1 and agora - clubs[fila[1]].buscaDesde >= C.ESPERA_BOT_SEG then
+				local a = table.remove(fila, 1)
+				local opcoes = {}
+				for _, t in ipairs(C.Times) do
+					if t.id ~= a then table.insert(opcoes, t.id) end
+				end
+				iniciarPartida(a, opcoes[math.random(1, #opcoes)], true)
+			end
+		end
+	end
+
+	tEstado = tEstado + dt
+	if tEstado >= 3 then
+		tEstado = 0
+		enviarEstadoTodos()
+	end
+end)
+
+-- telao: texto inicial
+task.defer(function()
+	for _, nome in ipairs({ "TelaoNorte", "TelaoSul" }) do
+		local tel = workspace:FindFirstChild(nome, true)
+		if tel and tel:IsA("BasePart") then
+			local gui = Instance.new("SurfaceGui")
+			gui.Name = "PlacarGui"
+			gui.Face = Enum.NormalId.Front
+			gui.CanvasSize = Vector2.new(800, 280)
+			local txt = Instance.new("TextLabel")
+			txt.Name = "Texto"
+			txt.Size = UDim2.fromScale(1, 1)
+			txt.BackgroundColor3 = Color3.fromRGB(16, 24, 38)
+			txt.TextColor3 = Color3.fromRGB(255, 255, 255)
+			txt.Font = Enum.Font.GothamBlack
+			txt.TextScaled = true
+			txt.Text = C.NOME_JOGO
+			txt.Parent = gui
+			gui.Parent = tel
+		end
+	end
+	local placa = workspace:FindFirstChild("PlacaLobby", true)
+	if placa and placa:IsA("BasePart") then
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = Enum.NormalId.Front
+		gui.CanvasSize = Vector2.new(1000, 250)
+		local txt = Instance.new("TextLabel")
+		txt.Size = UDim2.fromScale(1, 1)
+		txt.BackgroundColor3 = Color3.fromRGB(16, 24, 38)
+		txt.TextColor3 = Color3.fromRGB(242, 183, 5)
+		txt.Font = Enum.Font.GothamBlack
+		txt.TextScaled = true
+		txt.Text = "LEAGUE WORLD FOOTBALL"
+		txt.Parent = gui
+		gui.Parent = placa
+	end
+	colocarBola(Vector3.new(0, CHAO + 1.2, 0))
+end)
+
+game:BindToClose(function()
+	for _, plr in ipairs(Players:GetPlayers()) do salvarJogador(plr) end
+	task.wait(2)
+end)
