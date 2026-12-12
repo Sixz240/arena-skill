@@ -632,6 +632,7 @@ local function roubar(m, chance)
 	if (ultimoRoubo[m] or 0) > os.clock() - 0.9 then return false end
 	ultimoRoubo[m] = os.clock()
 	if (protecaoDrible[dono] or 0) > os.clock() then return false end
+	if partida and partida.cobranca and partida.cobranca.m == dono then return false end
 	local r, rd = raiz(m), raiz(dono)
 	if not r or not rd then return false end
 	if (r.Position - rd.Position).Magnitude > 6.5 then return false end
@@ -880,6 +881,7 @@ end
 
 local function pontapeInicial(ladoSaida)
 	partida.estado = "saida"
+	partida.cobranca = nil
 	colocarBola(Vector3.new(0, CHAO + 1.2, 0))
 	posicionarTodos()
 	congelar(true)
@@ -968,6 +970,130 @@ local function gol(ladoQueFez)
 			pontapeInicial(3 - ladoQueFez)
 		end
 	end)
+end
+
+
+---------------------------------------------------------------------
+-- lateral, escanteio e tiro de meta
+-- a bola vai para o time que NAO tocou por ultimo, e o jogo escolhe
+-- um jogador desse time para cobrar.
+---------------------------------------------------------------------
+local function maisPerto(lado, pos, soGoleiro)
+	local melhor, md = nil, math.huge
+	for m, info in pairs(participantes) do
+		if info.lado == lado and m.Parent and (info.gk == (soGoleiro == true) or (not soGoleiro and not info.gk)) then
+			local r = raiz(m)
+			if r then
+				local d = (r.Position - pos).Magnitude
+				if d < md then melhor, md = m, d end
+			end
+		end
+	end
+	return melhor
+end
+
+local function bolaFora(bp, pelaLinhaDeFundo)
+	if not partida or partida.estado ~= "jogando" then return end
+	local ultimo = partida.ultimoToque
+	local infoUlt = ultimo and participantes[ultimo]
+	local ladoUlt = infoUlt and infoUlt.lado or math.random(1, 2)
+	local ladoCobra = 3 - ladoUlt
+	local tipo, spot, olhar
+	local sz = bp.Z >= 0 and 1 or -1
+	if not pelaLinhaDeFundo then
+		tipo = "LATERAL"
+		spot = Vector3.new(math.clamp(bp.X, -HALF_L + 3, HALF_L - 3), CHAO + 1.1, sz * (HALF_W - 0.8))
+		olhar = Vector3.new(0, 0, -sz)
+	else
+		local sx = bp.X >= 0 and 1 or -1
+		local defensor = (sx > 0) and 2 or 1 -- quem defende esse gol
+		if ladoUlt == defensor then
+			tipo = "ESCANTEIO"
+			ladoCobra = 3 - defensor
+			spot = Vector3.new(sx * (HALF_L - 1.2), CHAO + 1.1, sz * (HALF_W - 1.2))
+			olhar = (Vector3.new(sx * (HALF_L - 12), 0, 0) - Vector3.new(spot.X, 0, spot.Z)).Unit
+		else
+			tipo = "TIRO DE META"
+			ladoCobra = defensor
+			spot = Vector3.new(sx * (HALF_L - 9), CHAO + 1.1, 0)
+			olhar = Vector3.new(-sx, 0, 0)
+		end
+	end
+
+	local cobrador
+	if tipo == "TIRO DE META" then cobrador = maisPerto(ladoCobra, spot, true) end
+	cobrador = cobrador or maisPerto(ladoCobra, spot, false) or maisPerto(ladoCobra, spot, true)
+	if not cobrador then return end
+
+	partida.estado = "bolaParada"
+	soltarBola(Vector3.zero)
+	colocarBola(spot)
+	local info = participantes[cobrador]
+	if emRagdoll(cobrador) then
+		ragdollInfo[cobrador].ate = 0
+		definirRagdoll(cobrador, false)
+	end
+	local dist = info.gk and 1.8 or 2.6
+	local posCob = Vector3.new(spot.X, CHAO + 3, spot.Z) - olhar * dist
+	cobrador:PivotTo(CFrame.lookAt(posCob, posCob + olhar))
+	local rc = raiz(cobrador)
+	if rc then rc.AssemblyLinearVelocity = Vector3.zero end
+	-- afasta os adversarios
+	for m, oi in pairs(participantes) do
+		if oi.lado ~= ladoCobra and m.Parent then
+			local r = raiz(m)
+			if r then
+				local d = Vector3.new(r.Position.X - spot.X, 0, r.Position.Z - spot.Z)
+				if d.Magnitude < 10 then
+					local dir = d.Magnitude > 0.1 and d.Unit or Vector3.new(-math.sign(spot.X) + 0.01, 0, -sz).Unit
+					local novo = Vector3.new(spot.X, r.Position.Y, spot.Z) + dir * 11
+					novo = Vector3.new(math.clamp(novo.X, -HALF_L + 2, HALF_L - 2), novo.Y, math.clamp(novo.Z, -HALF_W + 2, HALF_W - 2))
+					m:PivotTo(CFrame.new(novo) * r.CFrame.Rotation)
+				end
+			end
+		end
+	end
+	dono = cobrador
+	donoDesde = os.clock()
+	partida.ultimoToque = cobrador
+	partida.cobranca = { m = cobrador, ate = os.clock() + (info.bot and 2.2 or 9), tipo = tipo }
+	local hum = cobrador:FindFirstChildOfClass("Humanoid")
+	if hum then hum.WalkSpeed = 0 end
+	local t = C.PorId[ladoCobra == 1 and partida.a or partida.b]
+	local nome = hum and hum.DisplayName or cobrador.Name
+	mensagem(tipo .. " PARA O " .. string.upper(t.nome) .. "\n" .. nome .. " cobra", 2)
+	if info.player then
+		remote:FireClient(info.player, "msg", "VOCÊ COBRA O " .. tipo .. "!\nMire com a câmera e CHUTE (ou PASSE)", 3)
+	end
+	enviarPlacar()
+	task.delay(1.2, function()
+		if partida and partida.estado == "bolaParada" then
+			partida.estado = "jogando"
+		end
+	end)
+end
+
+local function atualizarCobranca(agora)
+	local cb = partida and partida.cobranca
+	if not cb then return end
+	local m = cb.m
+	local info = participantes[m]
+	if dono ~= m or not m.Parent or not info then
+		-- ja cobrou: solta o cobrador
+		partida.cobranca = nil
+		local hum = m.Parent and m:FindFirstChildOfClass("Humanoid")
+		if hum and info then hum.WalkSpeed = info.bot and 18 or 20 end
+		return
+	end
+	if partida.estado == "jogando" and agora > cb.ate then
+		-- demorou: o jogo passa a bola sozinho
+		local alvo = companheiroLivre(m)
+		if not (alvo and passarPara(m, alvo)) then
+			local r = raiz(m)
+			local frente = r and flat(r.CFrame.LookVector) or Vector3.new(1, 0, 0)
+			chutar(m, 0.55, frente + Vector3.new(0, 0.35, 0))
+		end
+	end
 end
 
 local function iniciarPartida(idA, idB, contraBots)
@@ -1380,7 +1506,8 @@ RunService.Heartbeat:Connect(function(dt)
 					for o, oi in pairs(participantes) do
 						if oi.lado ~= info.lado and not s.acertados[o] and o.Parent then
 							local ro = raiz(o)
-							if ro and (ro.Position - r.Position).Magnitude < 5 then
+							local cobrador = partida.cobranca and partida.cobranca.m == o
+							if ro and not cobrador and (ro.Position - r.Position).Magnitude < 5 then
 								s.acertados[o] = true
 								if dono == o then
 									novoChute(o, flat(r.CFrame.LookVector) * 32 + Vector3.new(0, 6, 0))
@@ -1406,12 +1533,22 @@ RunService.Heartbeat:Connect(function(dt)
 			if dono then soltarBola(Vector3.zero) end
 			gol(bp.X > 0 and 1 or 2)
 		end
+		-- lateral / linha de fundo (gol tem prioridade acima)
+		if partida.estado == "jogando" and not partida.cobranca then
+			local foraLado = math.abs(bp.Z) > HALF_W + 0.6
+			local naBoca = math.abs(bp.Z) < C.GOAL_W / 2 and bp.Y < CHAO + C.GOAL_H
+			local foraFundo = math.abs(bp.X) > HALF_L + 0.6 and not naBoca
+			if foraLado or foraFundo then
+				bolaFora(bp, foraFundo and not foraLado or (foraFundo and math.abs(bp.X) - HALF_L > math.abs(bp.Z) - HALF_W))
+			end
+		end
 		-- bola fora do estadio: volta pro meio
 		if bp.Y < -20 or math.abs(bp.X) > HALF_L + 30 or math.abs(bp.Z) > HALF_W + 30 or bp.Y > 400 then
 			colocarBola(Vector3.new(0, CHAO + 8, 0))
 			soltarBola(Vector3.zero)
 		end
 	end
+	if partida then atualizarCobranca(agora) end
 	verificarPosse()
 
 	-- relogio

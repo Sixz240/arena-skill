@@ -47,6 +47,10 @@ Arquivo > Publicar no Roblox. Depois, na pagina do jogo, deixe Privado ou use Se
 
 LIMITES DESTA VERSAO
 - A busca de partida junta clubes do MESMO servidor (nao entre servidores diferentes).
-- A bola bate nas paredes invisiveis em volta do campo (sem lateral, escanteio ou impedimento).
+- LATERAL, ESCANTEIO e TIRO DE META: quando a bola sai, ela vai para o time que NAO tocou por ultimo.
+  O jogo escolhe o jogador mais perto desse time (no tiro de meta, o goleiro) e coloca a bola no pe dele.
+  Ele fica parado ate cobrar: mire com a camera e CHUTE. Os adversarios ficam a 10 passos.
+  Se demorar (9 s para gente, 2 s para bot), o jogo passa a bola sozinho.
+  A lateral e cobrada com o pe (nao tem animacao de arremesso com as maos). Ainda sem impedimento.
 - Os scripts nao foram testados dentro do Roblox Studio (so com checagem de sintaxe).
   Se aparecer erro na janela Saida (Output), mande print que eu corrijo.
