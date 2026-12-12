@@ -998,6 +998,16 @@ local function direcaoChute()
 	return (f + Vector3.new(0, elev, 0)).Unit, elev
 end
 
+-- esconde MENU/CLUBE/TIMES quando alguma tela esta aberta ou em partida
+local function atualizarBarra()
+	barraLobby.Visible = not emPartida and not (telaTimes.Visible or telaClube.Visible
+		or telaMenu.Visible or telaLiga.Visible or telaInter.Visible)
+end
+for _, t in ipairs({ telaTimes, telaClube, telaMenu, telaLiga, telaInter }) do
+	t:GetPropertyChangedSignal("Visible"):Connect(atualizarBarra)
+end
+atualizarBarra()
+
 remote.OnClientEvent:Connect(function(acao, a, b)
 	if acao == "estado" then
 		local primeira = (estado == nil)
@@ -1025,7 +1035,7 @@ remote.OnClientEvent:Connect(function(acao, a, b)
 		else
 			emPartida = false
 			hud.Visible = false
-			barraLobby.Visible = true
+			atualizarBarra()
 			travado = false
 			modoInter = false
 			bTrocar.Visible = false
@@ -1040,7 +1050,7 @@ remote.OnClientEvent:Connect(function(acao, a, b)
 		telaMenu.Visible = false
 		telaLiga.Visible = false
 		telaInter.Visible = false
-		barraLobby.Visible = false
+		atualizarBarra()
 		hud.Visible = true
 		atualizarBotoes()
 	elseif acao == "controle" then
