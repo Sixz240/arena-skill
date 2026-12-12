@@ -1,0 +1,65 @@
+LEAGUE WORLD FOOTBALL - versao 2 (menu + liga + 20 times)
+================================
+
+COMO ABRIR
+1. Abra o Roblox Studio no notebook.
+2. Arquivo > Abrir do arquivo... e escolha League_World_Football.rbxlx
+3. Aperte Play (F5) para testar sozinho.
+   Para testar com mais jogadores: aba Testar > Clientes e Servidores > 2 ou 3 jogadores > Iniciar.
+
+COMO JOGAR
+- Ao entrar, escolha um dos 20 times (aparece quantos membros e quantos online tem cada um).
+- Botao CLUBE: tela do clube com ELENCO X DE 9 (1 goleiro + 8 na linha).
+  ENTRAR COMO GOLEIRO / ENTRAR NA LINHA. Com 3 ou mais na linha aparece BUSCAR PARTIDA.
+  As vagas vazias viram BOTS. Sem goleiro, entra o GOLEIRO BOT.
+- Se nao tiver outro clube buscando, depois de 12 segundos o jogo e contra um time de bots.
+- MENU (botao verde no lobby): JOGAR abre a LIGA, CLUBE, TIMES.
+- LIGA: tabela com os 20 times (P J V E D GP GC SG).
+  Vitoria = 3 pontos, empate = 1, derrota = 0. Cada jogo conta (2 vitorias = +6 pontos).
+  Jogo contra time de bots so conta para o seu time.
+  A temporada dura 7 dias. No fim, o 1o lugar ganha +1 TITULO e 1000 moedas no cofre,
+  e a tabela zera para a proxima temporada.
+- INTERCONTINENTAL DE CLUBES (MENU > botao dourado): modo especial com 6 campeoes:
+  Palmeira de Sao Paulo, Toluca RGB, Paris Saint, Ahli-Jida, Sundowns Gauteng e Auckland BB.
+  Voce escolhe um time e controla o TIME INTEIRO (os outros sao bots com apelidos).
+  Voce joga com quem esta com a bola: passou, vira quem recebeu. Sem a bola, TROCAR [C]
+  pega o jogador mais perto da bola. A seta amarela mostra quem voce controla.
+  Chave: Ahli-Jida x Auckland BB -> vencedor x Sundowns Gauteng; Palmeira x Toluca (Derby);
+  Copa Challenger; Final contra o Paris Saint. Empate = penaltis (sorteados).
+  Os jogos que nao sao do seu time sao simulados. Campeao ganha 500 moedas.
+  So da para jogar quando o campo esta livre (sem partida da liga rolando no servidor).
+- Partida: 90 minutos (6 segundos = 1 minuto), intervalo, placar no topo e no telao.
+
+CONTROLES
+Celular: joystick do Roblox para correr, e os botoes da direita:
+  CHUTAR (segure para dar forca, solte para chutar; a direcao e para onde a camera olha,
+          camera para cima = bola alta), CHAPEU, ROUBAR, CARRINHO, DRIBLE (arraste),
+  PEDIR (aparece TOCA AQUI! em cima de voce) e TRAVAR (camera travada).
+PC: WASD corre, F ou clique segurado = chutar, E = chapeu, R = roubar, Q = carrinho,
+    Shift = drible, G = pedir, T = travar.
+
+ESCUDOS E UNIFORMES (opcional, mas deixa bonito)
+Sem isso o jogo funciona com as cores dos times e um circulo com a sigla.
+1. No Studio: Exibir > Gerenciador de Ativos (Asset Manager) > Importacao em Massa (Bulk Import).
+2. Escolha as 69 imagens da pasta "imagens" (escudo_*, camisa_*, calcao_*).
+3. Em cada imagem: botao direito > Copiar ID do ativo.
+4. Abra ReplicatedStorage > LWFConfig e cole o numero no time certo:
+   escudoId = escudo_..., camisaId = camisa_..., calcaoId = calcao_...
+(O jogo precisa estar publicado para subir imagens.)
+
+SALVAR MOEDAS E CLUBES
+Depois de publicar: Configuracoes do Jogo > Seguranca > ligar
+"Ativar acesso do Studio aos servicos de API". Sem isso tudo funciona, mas nao salva.
+
+PRIVADO PARA OS AMIGOS
+Arquivo > Publicar no Roblox. Depois, na pagina do jogo, deixe Privado ou use Servidor Privado.
+
+LIMITES DESTA VERSAO
+- A busca de partida junta clubes do MESMO servidor (nao entre servidores diferentes).
+- LATERAL, ESCANTEIO e TIRO DE META: quando a bola sai, ela vai para o time que NAO tocou por ultimo.
+  O jogo escolhe o jogador mais perto desse time (no tiro de meta, o goleiro) e coloca a bola no pe dele.
+  Ele fica parado ate cobrar: mire com a camera e CHUTE. Os adversarios ficam a 10 passos.
+  Se demorar (9 s para gente, 2 s para bot), o jogo passa a bola sozinho.
+  A lateral e cobrada com o pe (nao tem animacao de arremesso com as maos). Ainda sem impedimento.
+- Os scripts nao foram testados dentro do Roblox Studio (so com checagem de sintaxe).
+  Se aparecer erro na janela Saida (Output), mande print que eu corrijo.
