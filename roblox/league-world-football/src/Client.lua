@@ -87,10 +87,11 @@ end
 
 local function escudo(time, tamanho, pai)
 	local holder = mk("Frame", { Size = UDim2.fromOffset(tamanho, tamanho), BackgroundTransparency = 1 }, pai)
-	if (time.escudoId or 0) > 0 then
+	local idEscudo = ReplicatedStorage:GetAttribute("escudo_" .. time.id) or time.escudoId or 0
+	if idEscudo > 0 then
 		mk("ImageLabel", {
 			Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
-			Image = "rbxassetid://" .. time.escudoId, ScaleType = Enum.ScaleType.Fit,
+			Image = "rbxassetid://" .. idEscudo, ScaleType = Enum.ScaleType.Fit,
 		}, holder)
 	else
 		local c = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = time.camisa }, holder)

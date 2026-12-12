@@ -7,6 +7,35 @@ local Lighting = game:GetService("Lighting")
 
 local C = require(ReplicatedStorage:WaitForChild("LWFConfig"))
 
+-- As imagens enviadas como "Decal" tem um ID de decal; camisas e escudos precisam
+-- do ID da imagem. Aqui o servidor descobre o ID certo (InsertService) e avisa os clientes.
+local InsertService = game:GetService("InsertService")
+local function idDaImagem(id)
+	id = tonumber(id) or 0
+	if id <= 0 then return 0 end
+	local ok, modelo = pcall(function() return InsertService:LoadAsset(id) end)
+	if ok and modelo then
+		local d = modelo:FindFirstChildWhichIsA("Decal", true)
+		local tex = d and d.Texture or ""
+		modelo:Destroy()
+		local n = tonumber(string.match(tex, "(%d+)%s*$"))
+		if n then return n end
+	end
+	return id -- ja era ID de imagem (ou nao deu para converter)
+end
+task.spawn(function()
+	local listas = { C.Times, C.TimesInter or {} }
+	for _, lista in ipairs(listas) do
+		for _, t in ipairs(lista) do
+			t.camisaId = idDaImagem(t.camisaId)
+			t.calcaoId = idDaImagem(t.calcaoId)
+			local e = idDaImagem(t.escudoId)
+			t.escudoId = e
+			if e > 0 then ReplicatedStorage:SetAttribute("escudo_" .. t.id, e) end
+		end
+	end
+end)
+
 Players.CharacterAutoLoads = false
 Lighting.ClockTime = 14
 
