@@ -404,7 +404,29 @@ local function descricaoPadrao()
 	desc.RightArmColor = BRANCO
 	desc.LeftLegColor = BRANCO
 	desc.RightLegColor = BRANCO
+	-- estilo "boneco de ragdoll": corpo fino e cabeca grande
+	desc.WidthScale = 0.6
+	desc.DepthScale = 0.6
+	desc.HeightScale = 1
+	desc.HeadScale = 1.45
+	desc.BodyTypeScale = 0
+	desc.ProportionScale = 0
 	return desc
+end
+
+-- cabeca branca redonda com rostinho simples (olhos e boca)
+local function estilizarBoneco(model)
+	local head = model:FindFirstChild("Head")
+	if not head then return end
+	head.Color = BRANCO
+	for _, d in ipairs(head:GetChildren()) do
+		if d:IsA("Decal") then d:Destroy() end
+	end
+	local rosto = Instance.new("Decal")
+	rosto.Name = "face"
+	rosto.Face = Enum.NormalId.Front
+	rosto.Texture = "rbxasset://textures/face.png"
+	rosto.Parent = head
 end
 
 local NOMES = {
@@ -700,6 +722,7 @@ local function criarBot(time, lado, slot, gk, numero)
 	hum.JumpPower = 40
 	rig.Parent = botsFolder
 	aplicarUniforme(rig, time, gk)
+	estilizarBoneco(rig)
 	prepararRagdoll(rig)
 	for _, p in ipairs(rig:GetDescendants()) do
 		if p:IsA("BasePart") then
@@ -1815,6 +1838,7 @@ local function aoPersonagem(plr, char)
 	task.wait(0.1)
 	reaplicar()
 	task.delay(1, reaplicar)
+	estilizarBoneco(char)
 	prepararRagdoll(char)
 	hum.Died:Connect(function()
 		task.delay(2, function()
