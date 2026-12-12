@@ -24,6 +24,9 @@ T={
  'boca':dict(base='0A2A7A',trim='F5C400',pat='hband',band='F5C400',shorts='0A2A7A',socks='0A2A7A',crest='boca'),
  'atlanta':dict(base='E3C77D',trim='8A6D2A',pat='stripes',c2='D8283A',n=7,shorts='111111',socks='111111',crest='atlanta'),
  'mirassol':dict(base='FFF200',trim='007A3D',pat='plain',shorts='FFF200',socks='FFF200',crest='mirassol'),
+ 'ahli':dict(base='008456',trim='FFFFFF',pat='plain',shorts='FFFFFF',socks='008456',crest='ahli'),
+ 'sundowns':dict(base='FFE000',trim='1F8A3C',pat='plain',shorts='1A3FA0',socks='FFFFFF',crest='sundowns'),
+ 'auckland':dict(base='0C1F5E',trim='2B4FB8',pat='stripes',c2='050505',n=7,shorts='050505',socks='050505',crest='auckland'),
 }
 TORSO={'U':(231,8,128,64),'F':(231,74,128,128),'D':(231,204,128,64),'L':(165,74,64,128),'R':(361,74,64,128),'B':(427,74,128,128)}
 ARMS=[(217,289,64,64,'U'),(217,485,64,64,'D'),(19,355,64,128,'S'),(85,355,64,128,'S'),(151,355,64,128,'S'),(217,355,64,128,'S'),

@@ -68,4 +68,44 @@ for i, t in ipairs(C.Times) do
 	C.PorId[t.id] = t
 end
 
+---------------------------------------------------------------------
+-- modo especial: INTERCONTINENTAL DE CLUBES
+---------------------------------------------------------------------
+-- times que so aparecem nesse modo (nao entram na liga)
+C.TimesInter = {
+	{ id = "ahli", nome = "Ahli-Jidá", sigla = "AHL", camisa = hex("008456"), calcao = hex("FFFFFF"), meiao = hex("008456"), goleiro = hex("222222"), escudoId = 0, camisaId = 0, calcaoId = 0 },
+	{ id = "sundowns", nome = "Sundowns Gauteng", sigla = "SUN", camisa = hex("FFE000"), calcao = hex("1A3FA0"), meiao = hex("FFFFFF"), goleiro = hex("222222"), escudoId = 0, camisaId = 0, calcaoId = 0 },
+	{ id = "auckland", nome = "Auckland BB", sigla = "AUC", camisa = hex("0C1F5E"), calcao = hex("050505"), meiao = hex("050505"), goleiro = hex("F5D300"), escudoId = 0, camisaId = 0, calcaoId = 0 },
+}
+for i, t in ipairs(C.TimesInter) do
+	t.ordem = 100 + i
+	t.soInter = true
+	C.PorId[t.id] = t
+end
+
+-- os 6 participantes, na ordem da tela
+C.INTER_TIMES = { "palmeira", "toluca", "paris", "ahli", "sundowns", "auckland" }
+-- forca de cada time nos jogos simulados (0 a 100)
+C.INTER_FORCA = { paris = 90, palmeira = 83, toluca = 79, ahli = 79, sundowns = 76, auckland = 62 }
+-- chave: quem ganha o jogo 1 enfrenta o Sundowns; o vencedor pega o
+-- vencedor do Derby na Challenger; quem ganha a Challenger enfrenta o Paris na final.
+C.INTER_CHAVE = {
+	{ chave = "j1", nome = "COPA ÁFRICA-ÁSIA-PACÍFICO • 1ª FASE", a = "ahli", b = "auckland" },
+	{ chave = "j2", nome = "COPA ÁFRICA-ÁSIA-PACÍFICO • FINAL", a = "@j1", b = "sundowns" },
+	{ chave = "j3", nome = "DERBY DAS AMÉRICAS", a = "palmeira", b = "toluca" },
+	{ chave = "j4", nome = "COPA CHALLENGER", a = "@j2", b = "@j3" },
+	{ chave = "j5", nome = "FINAL", a = "paris", b = "@j4" },
+}
+C.INTER_PREMIO_CAMPEAO = 500
+
+-- elencos (apelidos). [1] = goleiro, depois 3 zagueiros, 3 meias, 2 atacantes
+C.Elencos = {
+	palmeira = { "Carlos Migel", "Gomes", "Murillo", "Piquerés", "Andréas", "Marlon Freita", "Ariaz", "V. Roke", "Flako López" },
+	toluca = { "Luiz Garcia", "B. Mendaz", "Pereyra", "Galardo", "Marcel Ruis", "Romeiro", "Angullo", "Vegas", "Paulinhô" },
+	paris = { "Chevalié", "Marquinho", "Hakimy", "Nuno Mendez", "Vitinho", "João Neve", "Fabiano", "Dembelê", "Kvaro" },
+	ahli = { "Mendhy", "Demirol", "Ibanhes", "Hawsawy", "Atangano", "Spertsian", "Abu Shamat", "Tony", "Galenno" },
+	sundowns = { "Wiliams", "Mudao", "Ndamani", "Modibah", "Mokoen", "Nuno Santo", "Allendi", "Arthur Salles", "Rayner" },
+	auckland = { "Masson", "den Heijen", "Robinsen", "Mourdoukas", "Norman", "Baylis", "Carrey", "Fauld", "Fergusson" },
+}
+
 return C

@@ -19,6 +19,15 @@ COMO JOGAR
   Jogo contra time de bots so conta para o seu time.
   A temporada dura 7 dias. No fim, o 1o lugar ganha +1 TITULO e 1000 moedas no cofre,
   e a tabela zera para a proxima temporada.
+- INTERCONTINENTAL DE CLUBES (MENU > botao dourado): modo especial com 6 campeoes:
+  Palmeira de Sao Paulo, Toluca RGB, Paris Saint, Ahli-Jida, Sundowns Gauteng e Auckland BB.
+  Voce escolhe um time e controla o TIME INTEIRO (os outros sao bots com apelidos).
+  Voce joga com quem esta com a bola: passou, vira quem recebeu. Sem a bola, TROCAR [C]
+  pega o jogador mais perto da bola. A seta amarela mostra quem voce controla.
+  Chave: Ahli-Jida x Auckland BB -> vencedor x Sundowns Gauteng; Palmeira x Toluca (Derby);
+  Copa Challenger; Final contra o Paris Saint. Empate = penaltis (sorteados).
+  Os jogos que nao sao do seu time sao simulados. Campeao ganha 500 moedas.
+  So da para jogar quando o campo esta livre (sem partida da liga rolando no servidor).
 - Partida: 90 minutos (6 segundos = 1 minuto), intervalo, placar no topo e no telao.
 
 CONTROLES
@@ -32,7 +41,7 @@ PC: WASD corre, F ou clique segurado = chutar, E = chapeu, R = roubar, Q = carri
 ESCUDOS E UNIFORMES (opcional, mas deixa bonito)
 Sem isso o jogo funciona com as cores dos times e um circulo com a sigla.
 1. No Studio: Exibir > Gerenciador de Ativos (Asset Manager) > Importacao em Massa (Bulk Import).
-2. Escolha as 60 imagens da pasta "imagens" (escudo_*, camisa_*, calcao_*).
+2. Escolha as 69 imagens da pasta "imagens" (escudo_*, camisa_*, calcao_*).
 3. Em cada imagem: botao direito > Copiar ID do ativo.
 4. Abra ReplicatedStorage > LWFConfig e cole o numero no time certo:
    escudoId = escudo_..., camisaId = camisa_..., calcaoId = calcao_...

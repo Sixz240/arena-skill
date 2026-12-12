@@ -500,16 +500,17 @@ local txtMenuClube = texto({ Size = UDim2.new(1, -60, 0, 24), Position = UDim2.f
 	TextColor3 = COR.texto, Font = Enum.Font.Gotham, Max = 20 }, telaMenu)
 
 local function botaoMenu(y, titulo, sub, cor, acao)
-	local b = botao({ Size = UDim2.fromOffset(440, 84), Position = UDim2.new(0.5, -220, 0, y), Text = "", BackgroundColor3 = cor }, telaMenu, acao)
-	texto({ Size = UDim2.new(1, -30, 0, 40), Position = UDim2.fromOffset(15, 10), Text = titulo, TextColor3 = COR.fundo, Font = Enum.Font.GothamBlack, Max = 36 }, b)
-	texto({ Size = UDim2.new(1, -30, 0, 20), Position = UDim2.fromOffset(15, 52), Text = sub, TextColor3 = COR.fundo, Font = Enum.Font.GothamBold, Max = 16 }, b)
+	local b = botao({ Size = UDim2.fromOffset(460, 70), Position = UDim2.new(0.5, -230, 0, y), Text = "", BackgroundColor3 = cor }, telaMenu, acao)
+	texto({ Size = UDim2.new(1, -30, 0, 34), Position = UDim2.fromOffset(15, 7), Text = titulo, TextColor3 = COR.fundo, Font = Enum.Font.GothamBlack, Max = 30 }, b)
+	texto({ Size = UDim2.new(1, -30, 0, 18), Position = UDim2.fromOffset(15, 44), Text = sub, TextColor3 = COR.fundo, Font = Enum.Font.GothamBold, Max = 15 }, b)
 	return b
 end
 
-local abrirLiga -- definido abaixo
-botaoMenu(184, "▶  JOGAR", "LIGA, TABELA E BUSCAR PARTIDA", COR.verde, function() abrirLiga() end)
-botaoMenu(282, "CLUBE", "ELENCO 9 X 9, MEMBROS, UNIFORMES E COFRE", COR.ouro, function() telaMenu.Visible = false abrirClube() end)
-botaoMenu(380, "TIMES", "ESCOLHER OU TROCAR DE TIME", COR.ciano, function() telaMenu.Visible = false abrirTimes() end)
+local abrirLiga, abrirInter, telaInter -- definidos abaixo
+botaoMenu(174, "▶  JOGAR", "LIGA, TABELA E BUSCAR PARTIDA", COR.verde, function() abrirLiga() end)
+botaoMenu(252, "🏆  INTERCONTINENTAL DE CLUBES", "MODO ESPECIAL: 6 CAMPEÕES, MATA-MATA", COR.ouro, function() abrirInter() end)
+botaoMenu(330, "CLUBE", "ELENCO 9 X 9, MEMBROS, UNIFORMES E COFRE", COR.texto, function() telaMenu.Visible = false abrirClube() end)
+botaoMenu(408, "TIMES", "ESCOLHER OU TROCAR DE TIME", COR.ciano, function() telaMenu.Visible = false abrirTimes() end)
 local btnFecharMenu = botao({ Size = UDim2.fromOffset(200, 40), Position = UDim2.new(0.5, -100, 1, -64), Text = "ANDAR NO LOBBY", BackgroundColor3 = COR.texto }, telaMenu)
 btnFecharMenu.Activated:Connect(function() telaMenu.Visible = false end)
 
@@ -703,6 +704,7 @@ end
 
 abrirMenu = function()
 	if emPartida then return end
+	if telaInter then telaInter.Visible = false end
 	telaClube.Visible = false
 	telaTimes.Visible = false
 	telaLiga.Visible = false
@@ -717,6 +719,139 @@ task.spawn(function()
 		if telaMenu.Visible then atualizarMenu() end
 	end
 end)
+
+
+---------------------------------------------------------------------
+-- tela: INTERCONTINENTAL DE CLUBES
+---------------------------------------------------------------------
+local interEstado = nil
+telaInter = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false }, palco)
+local topoInter = mk("Frame", { Size = UDim2.new(1, 0, 0, 52), BackgroundColor3 = COR.fundo }, telaInter)
+canto(topoInter, 10)
+borda(topoInter, COR.ouro, 2)
+texto({ Size = UDim2.fromOffset(560, 30), Position = UDim2.fromOffset(18, 11), Text = "🏆 INTERCONTINENTAL DE CLUBES", TextColor3 = COR.ouro,
+	Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left, Max = 26 }, topoInter)
+local btnVoltarInter = botao({ Size = UDim2.fromOffset(120, 36), Position = UDim2.new(1, -136, 0, 8), Text = "VOLTAR", BackgroundColor3 = COR.texto }, topoInter)
+btnVoltarInter.Activated:Connect(function() telaInter.Visible = false abrirMenu() end)
+
+-- escolha do time
+local escolhaInter = mk("Frame", { Size = UDim2.new(1, 0, 1, -64), Position = UDim2.fromOffset(0, 64), BackgroundColor3 = COR.painel }, telaInter)
+canto(escolhaInter, 10)
+texto({ Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 10), Text = "ESCOLHA O SEU TIME. VOCÊ JOGA COM QUEM ESTÁ COM A BOLA.",
+	Max = 18 }, escolhaInter)
+for i, id in ipairs(C.INTER_TIMES) do
+	local t = C.PorId[id]
+	local col, lin = (i - 1) % 3, math.floor((i - 1) / 3)
+	local card = botao({ Size = UDim2.fromOffset(300, 200), Position = UDim2.fromOffset(28 + col * 318, 46 + lin * 216), Text = "",
+		BackgroundColor3 = COR.painel2 }, escolhaInter, function()
+		remote:FireServer("interEscolher", id)
+	end)
+	local slot = mk("Frame", { Size = UDim2.fromOffset(110, 110), Position = UDim2.new(0.5, -55, 0, 12), BackgroundTransparency = 1 }, card)
+	escudo(t, 110, slot)
+	local faixa = mk("Frame", { Size = UDim2.new(1, -20, 0, 34), Position = UDim2.fromOffset(10, 130), BackgroundColor3 = t.camisa }, card)
+	canto(faixa, 6)
+	texto({ Size = UDim2.new(1, -10, 1, -6), Position = UDim2.fromOffset(5, 3), Text = string.upper(t.nome), TextColor3 = contraste(t.camisa),
+		Font = Enum.Font.GothamBlack, Max = 18 }, faixa)
+	texto({ Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 172), Text = "FORÇA " .. (C.INTER_FORCA[id] or 75),
+		TextColor3 = COR.apagado, Max = 14 }, card)
+end
+
+-- chave
+local chaveInter = mk("Frame", { Size = UDim2.new(1, 0, 1, -64), Position = UDim2.fromOffset(0, 64), BackgroundTransparency = 1, Visible = false }, telaInter)
+local listaJogos = mk("Frame", { Size = UDim2.new(0.66, -8, 1, 0), BackgroundColor3 = COR.painel }, chaveInter)
+canto(listaJogos, 10)
+local linhasInter = {}
+for i = 1, #C.INTER_CHAVE do
+	local f = mk("Frame", { Size = UDim2.new(1, -20, 0, 82), Position = UDim2.fromOffset(10, 10 + (i - 1) * 94), BackgroundColor3 = COR.painel2 }, listaJogos)
+	canto(f, 8)
+	local st = mk("UIStroke", { Color = COR.ouro, Thickness = 3, Enabled = false }, f)
+	local fase = texto({ Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(10, 4), Text = "", TextColor3 = COR.ouro, Max = 14 }, f)
+	local escA = mk("Frame", { Size = UDim2.fromOffset(44, 44), Position = UDim2.fromOffset(12, 28), BackgroundTransparency = 1 }, f)
+	local escB = mk("Frame", { Size = UDim2.fromOffset(44, 44), Position = UDim2.new(1, -56, 0, 28), BackgroundTransparency = 1 }, f)
+	local nA = texto({ Size = UDim2.new(0.5, -110, 0, 30), Position = UDim2.fromOffset(62, 34), Text = "", TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.GothamBlack, Max = 17 }, f)
+	local nB = texto({ Size = UDim2.new(0.5, -110, 0, 30), Position = UDim2.new(0.5, 48, 0, 34), Text = "", TextXAlignment = Enum.TextXAlignment.Right, Font = Enum.Font.GothamBlack, Max = 17 }, f)
+	local pl = texto({ Size = UDim2.fromOffset(96, 34), Position = UDim2.new(0.5, -48, 0, 26), Text = "", TextColor3 = COR.ouro, Font = Enum.Font.GothamBlack, Max = 26 }, f)
+	local pen = texto({ Size = UDim2.fromOffset(120, 14), Position = UDim2.new(0.5, -60, 0, 62), Text = "", TextColor3 = COR.apagado, Max = 12 }, f)
+	linhasInter[i] = { stroke = st, fase = fase, escA = escA, escB = escB, nA = nA, nB = nB, pl = pl, pen = pen }
+end
+
+local ladoInter = mk("Frame", { Size = UDim2.new(0.34, -8, 1, 0), Position = UDim2.new(0.66, 8, 0, 0), BackgroundColor3 = COR.painel }, chaveInter)
+canto(ladoInter, 10)
+local escMeuInter = mk("Frame", { Size = UDim2.fromOffset(110, 110), Position = UDim2.new(0.5, -55, 0, 14), BackgroundTransparency = 1 }, ladoInter)
+local txtMeuInter = texto({ Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 130), Text = "", Font = Enum.Font.GothamBlack, Max = 20 }, ladoInter)
+local txtStatusInter = texto({ Size = UDim2.new(1, -20, 0, 70), Position = UDim2.fromOffset(10, 160), Text = "", TextColor3 = COR.ouro,
+	Font = Enum.Font.GothamBlack, TextWrapped = true, Max = 18 }, ladoInter)
+texto({ Size = UDim2.new(1, -20, 0, 90), Position = UDim2.fromOffset(10, 234), TextWrapped = true, TextColor3 = COR.apagado, Font = Enum.Font.Gotham, Max = 13,
+	Text = "Você controla o jogador com a seta ▼.\nPassou a bola? Você vira quem recebeu.\nSem a bola: TROCAR [C] pega o jogador mais perto dela.\nEmpate no mata-mata vai para os pênaltis." }, ladoInter)
+local btnInterJogar = botao({ Size = UDim2.new(1, 0, 0, 58), Position = UDim2.new(0, 0, 1, -58), Text = "▶  JOGAR", BackgroundColor3 = COR.verde, Max = 22 }, ladoInter)
+local btnInterNovo = botao({ Size = UDim2.new(1, -24, 0, 36), Position = UDim2.new(0, 12, 1, -104), Text = "TROCAR DE TIME / RECOMEÇAR", BackgroundColor3 = COR.texto, Max = 14 }, ladoInter)
+btnInterNovo.Activated:Connect(function() remote:FireServer("interSair") end)
+
+local function limpar(f) for _, c in ipairs(f:GetChildren()) do if not c:IsA("UIStroke") then c:Destroy() end end end
+
+local function atualizarInter()
+	local e = interEstado
+	escolhaInter.Visible = (e == nil)
+	chaveInter.Visible = (e ~= nil)
+	if not e then return end
+	local meu = C.PorId[e.meu]
+	limpar(escMeuInter)
+	escudo(meu, 110, escMeuInter)
+	txtMeuInter.Text = string.upper(meu.nome)
+	for i, j in ipairs(e.jogos) do
+		local L = linhasInter[i]
+		L.fase.Text = j.nome
+		L.stroke.Enabled = j.proximo
+		limpar(L.escA) limpar(L.escB)
+		local ta, tb = j.a and C.PorId[j.a], j.b and C.PorId[j.b]
+		if ta then escudo(ta, 44, L.escA) end
+		if tb then escudo(tb, 44, L.escB) end
+		L.nA.Text = ta and ta.nome or "A DEFINIR"
+		L.nB.Text = tb and tb.nome or "A DEFINIR"
+		L.nA.TextColor3 = (j.a == e.meu) and COR.verde or COR.texto
+		L.nB.TextColor3 = (j.b == e.meu) and COR.verde or COR.texto
+		L.pl.Text = j.ga and (j.ga .. " x " .. j.gb) or "x"
+		L.pen.Text = j.pa and ("pênaltis " .. j.pa .. " x " .. j.pb) or ""
+	end
+	if e.fim then
+		local c = e.campeao and C.PorId[e.campeao]
+		if e.campeao == e.meu then
+			txtStatusInter.Text = "🏆 CAMPEÃO DO INTERCONTINENTAL DE CLUBES! +" .. C.INTER_PREMIO_CAMPEAO .. " MOEDAS"
+		else
+			txtStatusInter.Text = (e.eliminado and "ELIMINADO.\n" or "") .. "CAMPEÃO: " .. (c and string.upper(c.nome) or "-")
+		end
+		btnInterJogar.Text = "NOVO TORNEIO"
+		btnInterJogar.BackgroundColor3 = COR.ouro
+	else
+		local prox
+		for _, j in ipairs(e.jogos) do if j.proximo then prox = j end end
+		if prox then
+			local adv = (prox.a == e.meu) and prox.b or prox.a
+			txtStatusInter.Text = "PRÓXIMO: " .. prox.nome .. "\nCONTRA " .. string.upper(C.PorId[adv].nome)
+		end
+		btnInterJogar.Text = e.campoLivre and "▶  JOGAR" or "▶  JOGAR (CAMPO OCUPADO)"
+		btnInterJogar.BackgroundColor3 = COR.verde
+	end
+end
+
+btnInterJogar.Activated:Connect(function()
+	if interEstado and interEstado.fim then
+		remote:FireServer("interSair")
+	else
+		remote:FireServer("interJogar")
+	end
+end)
+
+abrirInter = function()
+	if emPartida then return end
+	telaMenu.Visible = false
+	telaClube.Visible = false
+	telaTimes.Visible = false
+	telaLiga.Visible = false
+	telaInter.Visible = true
+	atualizarInter()
+	remote:FireServer("interVer")
+end
 
 ---------------------------------------------------------------------
 -- HUD da partida
@@ -784,6 +919,11 @@ local bRoubar = botaoAcao("ROUBAR", "R", 76, UDim2.fromOffset(88, 26), COR.texto
 local bCarrinho = botaoAcao("CARRINHO", "Q", 76, UDim2.fromOffset(0, 230), COR.texto)
 local bPedir = botaoAcao("PEDIR", "G", 50, UDim2.fromOffset(200, -40), COR.texto)
 local bTravar = botaoAcao("TRAVAR", "T", 50, UDim2.fromOffset(256, -40), COR.texto)
+local bTrocar = botaoAcao("TROCAR", "C", 64, UDim2.fromOffset(100, 236), COR.ouro)
+bTrocar.Visible = false
+local modoInter = false
+local txtControle = texto({ Size = UDim2.fromOffset(320, 22), Position = UDim2.new(0.5, -160, 0, 54), Text = "", TextColor3 = COR.ouro,
+	TextStrokeTransparency = 0.3, Font = Enum.Font.GothamBlack, Max = 18 }, hud)
 
 -- pad de drible
 local padDrible = mk("Frame", { Size = UDim2.fromOffset(96, 96), Position = UDim2.fromOffset(168, 150), BackgroundColor3 = COR.fundo, BackgroundTransparency = 0.45 }, acoesF)
@@ -886,6 +1026,9 @@ remote.OnClientEvent:Connect(function(acao, a, b)
 			hud.Visible = false
 			barraLobby.Visible = true
 			travado = false
+			modoInter = false
+			bTrocar.Visible = false
+			txtControle.Text = ""
 		end
 	elseif acao == "entrouPartida" then
 		emPartida = true
@@ -895,9 +1038,26 @@ remote.OnClientEvent:Connect(function(acao, a, b)
 		telaTimes.Visible = false
 		telaMenu.Visible = false
 		telaLiga.Visible = false
+		telaInter.Visible = false
 		barraLobby.Visible = false
 		hud.Visible = true
 		atualizarBotoes()
+	elseif acao == "controle" then
+		modoInter = true
+		souGoleiro = a
+		bTrocar.Visible = true
+		txtControle.Text = "VOCÊ: " .. tostring(b)
+		caido = false
+		task.defer(function()
+			local _, hum = meuBoneco()
+			if hum then camera.CameraSubject = hum end
+		end)
+	elseif acao == "inter" then
+		interEstado = a
+		atualizarInter()
+		if not emPartida and not telaMenu.Visible and not telaLiga.Visible and not telaClube.Visible and not telaTimes.Visible then
+			telaInter.Visible = true
+		end
 	elseif acao == "posse" then
 		possuoBola = (a ~= nil and a == player.UserId)
 		atualizarBotoes()
@@ -1012,6 +1172,7 @@ ligarBotao(bRoubar, fazerRoubar)
 ligarBotao(bCarrinho, fazerCarrinho)
 ligarBotao(bPedir, fazerPedir)
 ligarBotao(bTravar, alternarTravar)
+ligarBotao(bTrocar, function() if modoInter then remote:FireServer("trocar") end end)
 
 -- pad de drible
 local entradaPad = nil
@@ -1073,6 +1234,8 @@ UserInputService.InputBegan:Connect(function(input, processado)
 		fazerPedir()
 	elseif k == Enum.KeyCode.T then
 		alternarTravar()
+	elseif k == Enum.KeyCode.C and modoInter then
+		remote:FireServer("trocar")
 	elseif k == Enum.KeyCode.LeftShift then
 		local _, hum = meuBoneco()
 		fazerDrible(hum and hum.MoveDirection or Vector3.zero)
@@ -1103,7 +1266,11 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 
-player.CharacterAdded:Connect(function()
+player.CharacterAdded:Connect(function(ch)
+	task.defer(function()
+		local hum = ch:FindFirstChildOfClass("Humanoid")
+		if hum then camera.CameraSubject = hum end
+	end)
 	caido = false
 	travado = false
 	atualizarBotoes()

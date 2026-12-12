@@ -566,6 +566,7 @@ local function criarBot(time, lado, slot, gk, numero)
 			pcall(function() p:SetNetworkOwner(nil) end)
 		end
 	end
+	rig:SetAttribute("LWFBot", true)
 	participantes[rig] = { lado = lado, gk = gk, bot = true, slot = slot, time = time, numero = numero }
 	return rig
 end
@@ -897,8 +898,10 @@ end
 
 local enviarEstadoTodos -- definido mais abaixo
 
+local terminarInter -- modo Intercontinental (definido mais abaixo)
 local function terminarPartida()
 	if not partida then return end
+	if partida.modo == "inter" then return terminarInter() end
 	partida.estado = "fim"
 	enviarPlacar()
 	local ga, gb = partida.gols[1], partida.gols[2]
@@ -1150,6 +1153,304 @@ end
 ---------------------------------------------------------------------
 -- estado para os clientes
 ---------------------------------------------------------------------
+
+---------------------------------------------------------------------
+-- MODO INTERCONTINENTAL DE CLUBES
+-- 1 pessoa controla o time inteiro: joga com quem esta com a bola.
+-- Os outros jogos da chave sao simulados.
+---------------------------------------------------------------------
+local carregarPersonagem -- definido mais abaixo
+local torneios = {} -- [plr] = { meu=id, jogos={[chave]={a,b,ga,gb,pa,pb,venc}}, prox=indice|nil, fim=bool, campeao=id, eliminado=bool }
+
+local function nomeTime(id) return C.PorId[id] and C.PorId[id].nome or id end
+
+local function resolverId(t, ref)
+	if string.sub(ref, 1, 1) == "@" then
+		local j = t.jogos[string.sub(ref, 2)]
+		return j and j.venc or nil
+	end
+	return ref
+end
+
+local function golsSimulados(forcaMinha, forcaDeles)
+	local media = math.clamp(1.3 + (forcaMinha - forcaDeles) * 0.04, 0.25, 3.2)
+	local g = 0
+	for _ = 1, 8 do
+		if math.random() < media / 8 then g = g + 1 end
+	end
+	return g
+end
+
+local function penaltis()
+	local pa, pb = 0, 0
+	for i = 1, 5 do
+		if math.random() < 0.75 then pa = pa + 1 end
+		if math.random() < 0.75 then pb = pb + 1 end
+	end
+	while pa == pb do
+		local ka, kb = math.random() < 0.75, math.random() < 0.75
+		if ka then pa = pa + 1 end
+		if kb then pb = pb + 1 end
+	end
+	return pa, pb
+end
+
+local function registrarJogo(t, idx, ga, gb, pa, pb)
+	local def = C.INTER_CHAVE[idx]
+	local a, b = resolverId(t, def.a), resolverId(t, def.b)
+	local venc
+	if ga ~= gb then
+		venc = ga > gb and a or b
+	else
+		if not pa then pa, pb = penaltis() end
+		venc = pa > pb and a or b
+	end
+	t.jogos[def.chave] = { a = a, b = b, ga = ga, gb = gb, pa = ga == gb and pa or nil, pb = ga == gb and pb or nil, venc = venc }
+end
+
+-- simula os jogos ate o proximo jogo do time da pessoa (ou ate o fim)
+local function avancarTorneio(t)
+	t.prox = nil
+	for idx, def in ipairs(C.INTER_CHAVE) do
+		if not t.jogos[def.chave] then
+			local a, b = resolverId(t, def.a), resolverId(t, def.b)
+			if (a == t.meu or b == t.meu) and not t.eliminado then
+				t.prox = idx
+				return
+			end
+			local fa, fb = C.INTER_FORCA[a] or 75, C.INTER_FORCA[b] or 75
+			registrarJogo(t, idx, golsSimulados(fa, fb), golsSimulados(fb, fa))
+		end
+	end
+	t.fim = true
+	t.campeao = t.jogos.j5 and t.jogos.j5.venc
+end
+
+local function estadoTorneio(plr)
+	local t = torneios[plr]
+	if not t then return nil end
+	local lista = {}
+	for idx, def in ipairs(C.INTER_CHAVE) do
+		local j = t.jogos[def.chave]
+		local a, b = resolverId(t, def.a), resolverId(t, def.b)
+		table.insert(lista, {
+			nome = def.nome, a = a, b = b,
+			ga = j and j.ga, gb = j and j.gb, pa = j and j.pa, pb = j and j.pb,
+			venc = j and j.venc, proximo = (t.prox == idx),
+		})
+	end
+	return { meu = t.meu, jogos = lista, fim = t.fim == true, campeao = t.campeao, eliminado = t.eliminado == true,
+		campoLivre = partida == nil }
+end
+
+local function enviarTorneio(plr)
+	remote:FireClient(plr, "inter", estadoTorneio(plr))
+end
+
+local marcadores = {}
+local function marcar(m)
+	for _, g in ipairs(marcadores) do g:Destroy() end
+	marcadores = {}
+	local r = raiz(m)
+	if not r then return end
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "LWFControle"
+	bb.Size = UDim2.fromOffset(40, 40)
+	bb.StudsOffset = Vector3.new(0, 4.6, 0)
+	bb.AlwaysOnTop = true
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundTransparency = 1
+	t.Text = "▼"
+	t.TextScaled = true
+	t.Font = Enum.Font.GothamBlack
+	t.TextColor3 = Color3.fromRGB(242, 183, 5)
+	t.TextStrokeTransparency = 0.2
+	t.Parent = bb
+	bb.Parent = r
+	table.insert(marcadores, bb)
+end
+
+local function donoDeRede(m, plr)
+	for _, p in ipairs(m:GetDescendants()) do
+		if p:IsA("BasePart") then
+			pcall(function() p:SetNetworkOwner(plr) end)
+		end
+	end
+end
+
+-- a pessoa passa a controlar o boneco m (um bot do time dela)
+local function possuir(plr, m)
+	if not partida or partida.modo ~= "inter" or not m or not m.Parent then return end
+	local info = participantes[m]
+	if not info or info.lado ~= partida.ladoHumano then return end
+	local antigo = plr.Character
+	if antigo == m then return end
+	if antigo and participantes[antigo] then
+		local ia = participantes[antigo]
+		ia.bot = true
+		ia.player = nil
+		donoDeRede(antigo, nil)
+		local h = antigo:FindFirstChildOfClass("Humanoid")
+		if h then
+			h.WalkSpeed = (partida.estado == "jogando" and not (partida.cobranca and partida.cobranca.m == antigo)) and 18 or h.WalkSpeed
+			h.AutoRotate = true
+			h:Move(Vector3.zero)
+		end
+	end
+	info.bot = false
+	info.player = plr
+	plr.Character = m
+	donoDeRede(m, plr)
+	local hum = m:FindFirstChildOfClass("Humanoid")
+	if hum and partida.estado == "jogando" and not (partida.cobranca and partida.cobranca.m == m) then
+		hum.WalkSpeed = 20
+	end
+	if partida.cobranca and partida.cobranca.m == m then
+		partida.cobranca.ate = os.clock() + 9
+	end
+	marcar(m)
+	remote:FireClient(plr, "controle", info.gk, hum and hum.DisplayName or m.Name)
+	if antigo and not participantes[antigo] then
+		antigo:Destroy() -- o boneco do lobby (volta no fim do jogo)
+	end
+end
+
+local function iniciarInter(plr, idx)
+	local t = torneios[plr]
+	local def = C.INTER_CHAVE[idx]
+	local idA, idB = resolverId(t, def.a), resolverId(t, def.b)
+	partida = {
+		modo = "inter", humano = plr, idx = idx,
+		a = idA, b = idB, contraBots = true,
+		ladoHumano = (idA == t.meu) and 1 or 2,
+		gols = { 0, 0 }, minuto = 0, acumulado = 0,
+		estado = "saida", intervaloFeito = false,
+	}
+	participantes = {}
+	local numero = 0
+	for lado, idc in ipairs({ idA, idB }) do
+		local time = C.PorId[idc]
+		local elenco = C.Elencos[idc] or {}
+		for slot = 0, C.MAX_LINHA do
+			numero = numero + 1
+			local rig = criarBot(time, lado, slot, slot == 0, numero)
+			if rig then
+				local nome = elenco[slot + 1] or ("Jogador " .. (slot + 1))
+				rig.Name = nome
+				local h = rig:FindFirstChildOfClass("Humanoid")
+				if h then
+					h.DisplayName = nome
+					h.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Viewer
+					h.NameDisplayDistance = 60
+				end
+			end
+		end
+	end
+	-- comeca controlando o centroavante
+	local inicial
+	for m, info in pairs(participantes) do
+		if info.lado == partida.ladoHumano and info.slot == 7 then inicial = m end
+	end
+	remote:FireClient(plr, "entrouPartida", partida.ladoHumano, false)
+	possuir(plr, inicial)
+	mensagem(def.nome .. "\n" .. nomeTime(idA) .. "  x  " .. nomeTime(idB), 3.5)
+	pontapeInicial(1)
+	enviarEstadoTodos()
+end
+
+terminarInter = function()
+	local plr = partida.humano
+	local t = plr and torneios[plr]
+	partida.estado = "fim"
+	enviarPlacar()
+	local ga, gb = partida.gols[1], partida.gols[2]
+	local idx = partida.idx
+	local texto = string.format("FIM DE JOGO\n%s %d x %d %s", nomeTime(partida.a), ga, gb, nomeTime(partida.b))
+	if t then
+		registrarJogo(t, idx, ga, gb)
+		local j = t.jogos[C.INTER_CHAVE[idx].chave]
+		if j.pa then
+			texto = texto .. string.format("\nPÊNALTIS: %d x %d", j.pa, j.pb)
+		end
+		local ganhou = j.venc == t.meu
+		if not ganhou then t.eliminado = true end
+		texto = texto .. (ganhou and "\nCLASSIFICADO!" or "\nELIMINADO")
+		if plr and pdata[plr] then
+			local ganho = ganhou and C.MOEDAS_VITORIA or C.MOEDAS_DERROTA
+			pdata[plr].moedas = pdata[plr].moedas + ganho
+			salvarJogador(plr)
+		end
+	end
+	mensagem(texto, 6)
+	task.delay(6, function()
+		if plr and plr.Parent then carregarPersonagem(plr) end
+		for m in pairs(participantes) do
+			if m.Parent then m:Destroy() end
+		end
+		for _, g in ipairs(marcadores) do g:Destroy() end
+		marcadores = {}
+		participantes = {}
+		partida = nil
+		colocarBola(Vector3.new(0, CHAO + 1.2, 0))
+		enviarPlacar()
+		if t and plr.Parent then
+			avancarTorneio(t)
+			if t.fim and t.campeao == t.meu and pdata[plr] then
+				pdata[plr].moedas = pdata[plr].moedas + C.INTER_PREMIO_CAMPEAO
+				salvarJogador(plr)
+				mensagem("🏆 " .. string.upper(nomeTime(t.meu)) .. " É CAMPEÃO DO INTERCONTINENTAL DE CLUBES!", 6)
+			end
+			task.wait(1)
+			enviarTorneio(plr)
+		end
+		enviarEstadoTodos()
+	end)
+end
+
+-- troca pro companheiro mais perto da bola
+local function trocarJogador(plr)
+	if not partida or partida.modo ~= "inter" or partida.humano ~= plr then return end
+	local atual = plr.Character
+	local bp = bola.Position
+	local melhor, md = nil, math.huge
+	for m, info in pairs(participantes) do
+		if info.lado == partida.ladoHumano and not info.gk and m ~= atual and m.Parent and not emRagdoll(m) then
+			local r = raiz(m)
+			if r then
+				local d = (r.Position - bp).Magnitude
+				if d < md then melhor, md = m, d end
+			end
+		end
+	end
+	if melhor then possuir(plr, melhor) end
+end
+
+-- chamado no laco principal: quem do meu time pega a bola vira o meu jogador
+local function controleAutomatico()
+	if not partida or partida.modo ~= "inter" then return end
+	local plr = partida.humano
+	if not plr or not plr.Parent then return end
+	if dono and dono ~= plr.Character then
+		local info = participantes[dono]
+		if info and info.lado == partida.ladoHumano and info.bot then
+			possuir(plr, dono)
+		end
+	end
+end
+
+local function sairInterNoMeio(plr)
+	if partida and partida.modo == "inter" and partida.humano == plr then
+		for m in pairs(participantes) do
+			if m.Parent then m:Destroy() end
+		end
+		participantes = {}
+		partida = nil
+		colocarBola(Vector3.new(0, CHAO + 1.2, 0))
+		enviarPlacar()
+	end
+end
+
 local function rosterInfo(c)
 	local function pinfo(p)
 		return { nome = p.DisplayName, userId = p.UserId }
@@ -1224,7 +1525,7 @@ end
 ---------------------------------------------------------------------
 -- jogadores
 ---------------------------------------------------------------------
-local function carregarPersonagem(plr)
+carregarPersonagem = function(plr)
 	local ok = pcall(function()
 		plr:LoadCharacterWithHumanoidDescription(descricaoPadrao())
 	end)
@@ -1232,6 +1533,7 @@ local function carregarPersonagem(plr)
 end
 
 local function aoPersonagem(plr, char)
+	if char:GetAttribute("LWFBot") then return end -- modo Intercontinental: controlando um bot
 	local hum = char:WaitForChild("Humanoid", 10)
 	if not hum then return end
 	hum.WalkSpeed = 20
@@ -1276,7 +1578,7 @@ Players.PlayerAdded:Connect(function(plr)
 	local salvo = dsGet("p_" .. plr.UserId)
 	local d = { club = nil, moedas = 0 }
 	if type(salvo) == "table" then
-		if salvo.club and C.PorId[salvo.club] then d.club = salvo.club end
+		if salvo.club and C.PorId[salvo.club] and not C.PorId[salvo.club].soInter then d.club = salvo.club end
 		d.moedas = tonumber(salvo.moedas) or 0
 	end
 	pdata[plr] = d
@@ -1296,6 +1598,8 @@ for _, plr in ipairs(Players:GetPlayers()) do
 end
 
 Players.PlayerRemoving:Connect(function(plr)
+	sairInterNoMeio(plr)
+	torneios[plr] = nil
 	local d = pdata[plr]
 	if d and d.club then
 		local c = clubs[d.club]
@@ -1317,7 +1621,7 @@ local acoes = {}
 
 function acoes.escolherTime(plr, id)
 	local d = pdata[plr]
-	if not d or type(id) ~= "string" or not C.PorId[id] then return end
+	if not d or type(id) ~= "string" or not C.PorId[id] or C.PorId[id].soInter then return end
 	if d.club == id then return end
 	if partida and participantes[plr.Character] then return end
 	if d.club then
@@ -1392,6 +1696,46 @@ function acoes.cancelar(plr)
 	if not d or not d.club then return end
 	tirarDaFila(d.club)
 	enviarEstadoTodos()
+end
+
+function acoes.trocar(plr)
+	trocarJogador(plr)
+end
+
+function acoes.interEscolher(plr, id)
+	if type(id) ~= "string" or not C.Elencos[id] then return end
+	if partida and partida.modo == "inter" and partida.humano == plr then return end
+	local t = { meu = id, jogos = {} }
+	torneios[plr] = t
+	avancarTorneio(t)
+	enviarTorneio(plr)
+end
+
+function acoes.interVer(plr)
+	enviarTorneio(plr)
+end
+
+function acoes.interSair(plr)
+	if partida and partida.modo == "inter" and partida.humano == plr then return end
+	torneios[plr] = nil
+	enviarTorneio(plr)
+end
+
+function acoes.interJogar(plr)
+	local t = torneios[plr]
+	if not t or not t.prox or t.fim then return end
+	if partida then
+		remote:FireClient(plr, "msg", "O CAMPO ESTÁ OCUPADO\nEspere a partida que está rolando acabar", 3)
+		return
+	end
+	local d = pdata[plr]
+	if d and d.club then
+		local c = clubs[d.club]
+		if c and c.buscando then
+			tirarDaFila(d.club)
+		end
+	end
+	iniciarInter(plr, t.prox)
 end
 
 local function meuModelo(plr)
@@ -1549,6 +1893,7 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 	if partida then atualizarCobranca(agora) end
+	controleAutomatico()
 	verificarPosse()
 
 	-- relogio
