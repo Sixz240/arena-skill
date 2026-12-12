@@ -646,6 +646,7 @@ local function roubar(m, chance)
 end
 
 local deslizando = {} -- [model] = {ate=, acertados={}}
+local faltaPendente = nil
 local ultimoCarrinho = {}
 local function carrinho(m)
 	if (ultimoCarrinho[m] or 0) > os.clock() - 1.6 then return false end
@@ -771,8 +772,18 @@ local function iaBot(m, info, dt)
 	local ataqueX = info.lado == 1 and 1 or -1
 	local golAdv = Vector3.new(ataqueX * HALF_L, CHAO, 0)
 
+	local cbIA = partida and partida.cobranca
+	if cbIA and cbIA.penalti and cbIA.m == m then
+		hum:MoveTo(r.Position)
+		return
+	end
 	if info.gk then
 		local gx = golX(info.lado)
+		if cbIA and cbIA.penalti and dono == cbIA.m and cbIA.lado ~= info.lado then
+			-- penalti: fica na linha, mexendo um pouco
+			hum:MoveTo(Vector3.new(gx + ataqueX * 1.5, CHAO, math.sin(agora * 2.2) * 3))
+			return
+		end
 		if dono == m then
 			if agora - donoDesde > 1.0 then
 				local alvo = companheiroLivre(m)
@@ -995,6 +1006,7 @@ local function maisPerto(lado, pos, soGoleiro)
 	return melhor
 end
 
+local montarCobranca -- definido logo abaixo
 local function bolaFora(bp, pelaLinhaDeFundo)
 	if not partida or partida.estado ~= "jogando" then return end
 	local ultimo = partida.ultimoToque
@@ -1027,7 +1039,12 @@ local function bolaFora(bp, pelaLinhaDeFundo)
 	if tipo == "TIRO DE META" then cobrador = maisPerto(ladoCobra, spot, true) end
 	cobrador = cobrador or maisPerto(ladoCobra, spot, false) or maisPerto(ladoCobra, spot, true)
 	if not cobrador then return end
+	montarCobranca(cobrador, ladoCobra, tipo, spot, olhar)
+end
 
+montarCobranca = function(cobrador, ladoCobra, tipo, spot, olhar)
+	local sz = spot.Z >= 0 and 1 or -1
+	local penalti = (tipo == "PÊNALTI")
 	partida.estado = "bolaParada"
 	soltarBola(Vector3.zero)
 	colocarBola(spot)
@@ -1041,9 +1058,41 @@ local function bolaFora(bp, pelaLinhaDeFundo)
 	cobrador:PivotTo(CFrame.lookAt(posCob, posCob + olhar))
 	local rc = raiz(cobrador)
 	if rc then rc.AssemblyLinearVelocity = Vector3.zero end
+	if penalti then
+		-- todo mundo sai da area; o goleiro fica na linha do gol
+		local sx = spot.X >= 0 and 1 or -1
+		local gxp = sx * HALF_L
+		for m, oi in pairs(participantes) do
+			if m ~= cobrador and m.Parent then
+				if emRagdoll(m) then
+					ragdollInfo[m].ate = 0
+					definirRagdoll(m, false)
+				end
+				local r = raiz(m)
+				if r then
+					if oi.gk and oi.lado ~= ladoCobra then
+						local p = Vector3.new(gxp - sx * 1.5, CHAO + 3, 0)
+						m:PivotTo(CFrame.lookAt(p, p - Vector3.new(sx, 0, 0)))
+					elseif math.abs(r.Position.X - gxp) < 40 and math.abs(r.Position.Z) < 44 then
+						local z = math.clamp(r.Position.Z, -HALF_W + 3, HALF_W - 3)
+						local p = Vector3.new(gxp - sx * (42 + math.random() * 6), CHAO + 3, z)
+						m:PivotTo(CFrame.lookAt(p, Vector3.new(gxp, CHAO + 3, 0)))
+					end
+					r.AssemblyLinearVelocity = Vector3.zero
+				end
+			end
+		end
+		congelar(true)
+		for m, oi in pairs(participantes) do
+			if oi.gk and oi.lado ~= ladoCobra then
+				local h = m:FindFirstChildOfClass("Humanoid")
+				if h then h.WalkSpeed = 14 end -- goleiro pode se mexer na linha
+			end
+		end
+	end
 	-- afasta os adversarios
 	for m, oi in pairs(participantes) do
-		if oi.lado ~= ladoCobra and m.Parent then
+		if oi.lado ~= ladoCobra and m.Parent and not penalti then
 			local r = raiz(m)
 			if r then
 				local d = Vector3.new(r.Position.X - spot.X, 0, r.Position.Z - spot.Z)
@@ -1059,14 +1108,21 @@ local function bolaFora(bp, pelaLinhaDeFundo)
 	dono = cobrador
 	donoDesde = os.clock()
 	partida.ultimoToque = cobrador
-	partida.cobranca = { m = cobrador, ate = os.clock() + (info.bot and 2.2 or 9), tipo = tipo }
+	partida.cobranca = { m = cobrador, ate = os.clock() + (info.bot and (penalti and 2.8 or 2.2) or 9), tipo = tipo, penalti = penalti, lado = ladoCobra }
 	local hum = cobrador:FindFirstChildOfClass("Humanoid")
 	if hum then hum.WalkSpeed = 0 end
 	local t = C.PorId[ladoCobra == 1 and partida.a or partida.b]
 	local nome = hum and hum.DisplayName or cobrador.Name
-	mensagem(tipo .. " PARA O " .. string.upper(t.nome) .. "\n" .. nome .. " cobra", 2)
+	mensagem(tipo .. " PARA O " .. string.upper(t.nome) .. "\n" .. nome .. " cobra", penalti and 3 or 2)
 	if info.player then
-		remote:FireClient(info.player, "msg", "VOCÊ COBRA O " .. tipo .. "!\nMire com a câmera e CHUTE (ou PASSE)", 3)
+		if penalti then
+			remote:FireClient(info.player, "msg", "VOCÊ BATE O PÊNALTI!\nMire no canto com a câmera e CHUTE", 3)
+		else
+			remote:FireClient(info.player, "msg", "VOCÊ COBRA O " .. tipo .. "!\nMire com a câmera e CHUTE (ou PASSE)", 3)
+		end
+	end
+	if penalti and partida.modo == "inter" and partida.humano and ladoCobra ~= partida.ladoHumano then
+		remote:FireClient(partida.humano, "msg", "PÊNALTI CONTRA!\nAperte TROCAR [C] para controlar o goleiro", 3)
 	end
 	enviarPlacar()
 	task.delay(1.2, function()
@@ -1074,6 +1130,43 @@ local function bolaFora(bp, pelaLinhaDeFundo)
 			partida.estado = "jogando"
 		end
 	end)
+end
+
+
+-- FALTA e PÊNALTI
+local function marcarFalta(autor, vitima, pos)
+	if not partida or partida.estado ~= "jogando" or partida.cobranca then return end
+	local ia, iv = participantes[autor], participantes[vitima]
+	if not ia or not iv then return end
+	local gx = golX(ia.lado) -- gol que o autor defende
+	local sx = gx >= 0 and 1 or -1
+	local naArea = math.abs(pos.X - gx) <= 36 and math.abs(pos.Z) <= 40
+	local hA = autor:FindFirstChildOfClass("Humanoid")
+	local nomeAutor = hA and hA.DisplayName or autor.Name
+	if naArea then
+		local cobrador = (not iv.gk) and vitima or maisPerto(iv.lado, pos, false)
+		if not cobrador then return end
+		mensagem("PÊNALTI!\nFalta de " .. nomeAutor, 2)
+		local spot = Vector3.new(gx - sx * 24, CHAO + 1.1, 0)
+		task.delay(1.2, function()
+			if partida and partida.estado == "jogando" and not partida.cobranca then
+				montarCobranca(cobrador, iv.lado, "PÊNALTI", spot, Vector3.new(sx, 0, 0))
+			end
+		end)
+	else
+		local spot = Vector3.new(math.clamp(pos.X, -HALF_L + 3, HALF_L - 3), CHAO + 1.1, math.clamp(pos.Z, -HALF_W + 3, HALF_W - 3))
+		-- cobra olhando para o gol adversario
+		local alvo = Vector3.new(-golX(iv.lado), 0, 0)
+		local olhar = flat(alvo - spot)
+		if olhar.Magnitude < 0.1 then olhar = Vector3.new(-sx, 0, 0) end
+		mensagem("FALTA de " .. nomeAutor .. "!", 1.5)
+		task.delay(1.0, function()
+			if partida and partida.estado == "jogando" and not partida.cobranca then
+				local cob = vitima.Parent and vitima or maisPerto(iv.lado, spot, false)
+				if cob then montarCobranca(cob, iv.lado, "FALTA", spot, olhar.Unit) end
+			end
+		end)
+	end
 end
 
 local function atualizarCobranca(agora)
@@ -1084,8 +1177,21 @@ local function atualizarCobranca(agora)
 	if dono ~= m or not m.Parent or not info then
 		-- ja cobrou: solta o cobrador
 		partida.cobranca = nil
+		if cb.penalti then
+			congelar(false)
+		end
 		local hum = m.Parent and m:FindFirstChildOfClass("Humanoid")
 		if hum and info then hum.WalkSpeed = info.bot and 18 or 20 end
+		return
+	end
+	if cb.penalti and partida.estado == "jogando" and agora > cb.ate then
+		-- bot (ou quem demorou) bate no canto
+		local r = raiz(m)
+		local sx = bola.Position.X >= 0 and 1 or -1
+		local canto = (math.random() < 0.5 and -1 or 1) * (4 + math.random() * 6.5)
+		local alvo = Vector3.new(sx * (HALF_L + 2), 0, canto)
+		local d = r and flat(alvo - r.Position) or Vector3.new(sx, 0, 0)
+		chutar(m, 0.6 + math.random() * 0.25, d + Vector3.new(0, 0.03 + math.random() * 0.12, 0))
 		return
 	end
 	if partida.estado == "jogando" and agora > cb.ate then
@@ -1293,7 +1399,12 @@ local function possuir(plr, m)
 		donoDeRede(antigo, nil)
 		local h = antigo:FindFirstChildOfClass("Humanoid")
 		if h then
-			h.WalkSpeed = (partida.estado == "jogando" and not (partida.cobranca and partida.cobranca.m == antigo)) and 18 or h.WalkSpeed
+			local pen = partida.cobranca and partida.cobranca.penalti
+			if pen then
+				h.WalkSpeed = ia.gk and 14 or 0
+			elseif partida.estado == "jogando" and not (partida.cobranca and partida.cobranca.m == antigo) then
+				h.WalkSpeed = 18
+			end
 			h.AutoRotate = true
 			h:Move(Vector3.zero)
 		end
@@ -1303,7 +1414,9 @@ local function possuir(plr, m)
 	plr.Character = m
 	donoDeRede(m, plr)
 	local hum = m:FindFirstChildOfClass("Humanoid")
-	if hum and partida.estado == "jogando" and not (partida.cobranca and partida.cobranca.m == m) then
+	if hum and partida.cobranca and partida.cobranca.penalti then
+		hum.WalkSpeed = (info.gk and partida.cobranca.m ~= m) and 14 or 0
+	elseif hum and partida.estado == "jogando" and not (partida.cobranca and partida.cobranca.m == m) then
 		hum.WalkSpeed = 20
 	end
 	if partida.cobranca and partida.cobranca.m == m then
@@ -1412,6 +1525,16 @@ end
 local function trocarJogador(plr)
 	if not partida or partida.modo ~= "inter" or partida.humano ~= plr then return end
 	local atual = plr.Character
+	local cb = partida.cobranca
+	if cb and cb.penalti and cb.lado ~= partida.ladoHumano then
+		-- penalti contra: TROCAR pega o goleiro
+		for m, info in pairs(participantes) do
+			if info.gk and info.lado == partida.ladoHumano and m ~= atual then
+				possuir(plr, m)
+				return
+			end
+		end
+	end
 	local bp = bola.Position
 	local melhor, md = nil, math.huge
 	for m, info in pairs(participantes) do
@@ -1853,6 +1976,11 @@ RunService.Heartbeat:Connect(function(dt)
 							local cobrador = partida.cobranca and partida.cobranca.m == o
 							if ro and not cobrador and (ro.Position - r.Position).Magnitude < 5 then
 								s.acertados[o] = true
+								-- falta: acertou quem estava sem a bola, ou chegou por tras
+								local porTras = flat(r.CFrame.LookVector):Dot(flat(ro.CFrame.LookVector)) > 0.55
+								if not s.tocouBola and not faltaPendente and (dono ~= o or porTras) then
+									faltaPendente = { autor = m, vitima = o, pos = ro.Position }
+								end
 								if dono == o then
 									novoChute(o, flat(r.CFrame.LookVector) * 32 + Vector3.new(0, 6, 0))
 									partida.ultimoToque = m
@@ -1869,6 +1997,12 @@ RunService.Heartbeat:Connect(function(dt)
 					end
 				end
 			end
+		end
+
+		if faltaPendente then
+			local f = faltaPendente
+			faltaPendente = nil
+			marcarFalta(f.autor, f.vitima, f.pos)
 		end
 
 		local bp = bola.Position

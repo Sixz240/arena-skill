@@ -56,6 +56,13 @@ Arquivo > Publicar no Roblox. Depois, na pagina do jogo, deixe Privado ou use Se
 
 LIMITES DESTA VERSAO
 - A busca de partida junta clubes do MESMO servidor (nao entre servidores diferentes).
+- FALTA: carrinho que acerta um adversario SEM a bola, ou que chega POR TRAS em quem esta com a bola,
+  e falta (carrinho de frente em quem tem a bola continua valendo). A falta e cobrada no lugar,
+  por quem sofreu, olhando para o gol adversario, com os adversarios a 10 passos.
+- PENALTI: falta dentro da grande area. A bola vai para a marca do penalti, todo mundo sai da area
+  e fica parado; so o goleiro pode se mexer na linha. Quem sofreu bate: mire no canto e CHUTE.
+  Depois do chute o jogo continua (rebote vale). No Intercontinental, penalti contra:
+  aperte TROCAR [C] para controlar o goleiro.
 - LATERAL, ESCANTEIO e TIRO DE META: quando a bola sai, ela vai para o time que NAO tocou por ultimo.
   O jogo escolhe o jogador mais perto desse time (no tiro de meta, o goleiro) e coloca a bola no pe dele.
   Ele fica parado ate cobrar: mire com a camera e CHUTE. Os adversarios ficam a 10 passos.
