@@ -128,10 +128,11 @@ local txtMoedas = texto({ Size = UDim2.new(1, -48, 1, -10), Position = UDim2.fro
 	TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.GothamBlack, Max = 26 }, caixaMoedas)
 
 -- botoes do lobby (canto superior esquerdo, abaixo dos botoes do Roblox)
-local barraLobby = mk("Frame", { Size = UDim2.fromOffset(260, 46), Position = UDim2.fromOffset(14, 64), BackgroundTransparency = 1 }, gui)
+local barraLobby = mk("Frame", { Size = UDim2.fromOffset(400, 46), Position = UDim2.fromOffset(14, 64), BackgroundTransparency = 1 }, gui)
 mk("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8) }, barraLobby)
 
-local abrirClube, abrirTimes -- definidos abaixo
+local abrirClube, abrirTimes, abrirMenu -- definidos abaixo
+botao({ Size = UDim2.fromOffset(120, 44), Text = "MENU", BackgroundColor3 = COR.verde }, barraLobby, function() abrirMenu() end)
 botao({ Size = UDim2.fromOffset(120, 44), Text = "CLUBE" }, barraLobby, function() abrirClube() end)
 botao({ Size = UDim2.fromOffset(120, 44), Text = "TIMES", BackgroundColor3 = COR.ciano }, barraLobby, function() abrirTimes() end)
 
@@ -239,7 +240,7 @@ texto({ Size = UDim2.fromOffset(220, 30), Position = UDim2.fromOffset(18, 11), T
 	TextXAlignment = Enum.TextXAlignment.Left, Max = 28 }, topo)
 local tagTemp = mk("Frame", { Size = UDim2.fromOffset(140, 32), Position = UDim2.fromOffset(420, 10), BackgroundColor3 = COR.ouro }, topo)
 canto(tagTemp, 6)
-texto({ Size = UDim2.new(1, -10, 1, -8), Position = UDim2.fromOffset(5, 4), Text = "TEMPORADA 1", TextColor3 = COR.fundo, Font = Enum.Font.GothamBlack, Max = 18 }, tagTemp)
+local txtTagTemp = texto({ Size = UDim2.new(1, -10, 1, -8), Position = UDim2.fromOffset(5, 4), Text = "TEMPORADA 1", TextColor3 = COR.fundo, Font = Enum.Font.GothamBlack, Max = 18 }, tagTemp)
 local btnVoltar = botao({ Size = UDim2.fromOffset(120, 36), Position = UDim2.new(1, -136, 0, 8), Text = "VOLTAR", BackgroundColor3 = COR.texto }, topo)
 btnVoltar.Activated:Connect(function() telaClube.Visible = false end)
 
@@ -381,7 +382,7 @@ local function atualizarClube()
 	end
 	txtNomeClube.Text = string.upper(time.nome)
 	txtMembros.Text = string.format("%d MEMBROS, %d ONLINE", cl.membros, cl.online)
-	txtCampanha.Text = string.format("V %d, E %d, D %d", cl.v, cl.e, cl.d)
+	txtCampanha.Text = string.format("V %d, E %d, D %d   •   TÍTULOS %d", cl.v, cl.e, cl.d, cl.titulos or 0)
 	txtMembrosQtd.Text = string.format("%d, %d ONLINE", cl.membros, cl.online)
 	txtMembrosOnline.Text = table.concat(cl.membrosOnline or {}, "\n")
 	txtCofre.Text = tostring(cl.cofre) .. " moedas"
@@ -469,6 +470,253 @@ abrirClube = function()
 	telaClube.Visible = true
 	atualizarClube()
 end
+
+
+---------------------------------------------------------------------
+-- relogio da temporada
+---------------------------------------------------------------------
+local fimRecebido, fimEm = 0, 0
+local function textoFimTemporada()
+	local resta = math.max(0, fimEm - (os.clock() - fimRecebido))
+	local dias = math.floor(resta / 86400)
+	local horas = math.floor((resta % 86400) / 3600)
+	local mins = math.floor((resta % 3600) / 60)
+	if dias > 0 then return string.format("TERMINA EM %d D %d H", dias, horas) end
+	if horas > 0 then return string.format("TERMINA EM %d H %d MIN", horas, mins) end
+	return string.format("TERMINA EM %d MIN", mins)
+end
+
+---------------------------------------------------------------------
+-- tela: menu principal
+---------------------------------------------------------------------
+local telaMenu = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = COR.fundo, BackgroundTransparency = 0.05, Visible = false }, palco)
+canto(telaMenu, 14)
+borda(telaMenu, COR.ouro, 2)
+texto({ Size = UDim2.new(1, -60, 0, 70), Position = UDim2.fromOffset(30, 40), Text = "LEAGUE WORLD FOOTBALL", TextColor3 = COR.ouro,
+	Font = Enum.Font.GothamBlack, Max = 60 }, telaMenu)
+local txtMenuTemp = texto({ Size = UDim2.new(1, -60, 0, 26), Position = UDim2.fromOffset(30, 112), Text = "TEMPORADA 1",
+	TextColor3 = COR.apagado, Max = 22 }, telaMenu)
+local txtMenuClube = texto({ Size = UDim2.new(1, -60, 0, 24), Position = UDim2.fromOffset(30, 140), Text = "",
+	TextColor3 = COR.texto, Font = Enum.Font.Gotham, Max = 20 }, telaMenu)
+
+local function botaoMenu(y, titulo, sub, cor, acao)
+	local b = botao({ Size = UDim2.fromOffset(440, 84), Position = UDim2.new(0.5, -220, 0, y), Text = "", BackgroundColor3 = cor }, telaMenu, acao)
+	texto({ Size = UDim2.new(1, -30, 0, 40), Position = UDim2.fromOffset(15, 10), Text = titulo, TextColor3 = COR.fundo, Font = Enum.Font.GothamBlack, Max = 36 }, b)
+	texto({ Size = UDim2.new(1, -30, 0, 20), Position = UDim2.fromOffset(15, 52), Text = sub, TextColor3 = COR.fundo, Font = Enum.Font.GothamBold, Max = 16 }, b)
+	return b
+end
+
+local abrirLiga -- definido abaixo
+botaoMenu(184, "▶  JOGAR", "LIGA, TABELA E BUSCAR PARTIDA", COR.verde, function() abrirLiga() end)
+botaoMenu(282, "CLUBE", "ELENCO 9 X 9, MEMBROS, UNIFORMES E COFRE", COR.ouro, function() telaMenu.Visible = false abrirClube() end)
+botaoMenu(380, "TIMES", "ESCOLHER OU TROCAR DE TIME", COR.ciano, function() telaMenu.Visible = false abrirTimes() end)
+local btnFecharMenu = botao({ Size = UDim2.fromOffset(200, 40), Position = UDim2.new(0.5, -100, 1, -64), Text = "ANDAR NO LOBBY", BackgroundColor3 = COR.texto }, telaMenu)
+btnFecharMenu.Activated:Connect(function() telaMenu.Visible = false end)
+
+---------------------------------------------------------------------
+-- tela: liga (tabela com os 20 times)
+---------------------------------------------------------------------
+local telaLiga = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false }, palco)
+local topoLiga = mk("Frame", { Size = UDim2.new(1, 0, 0, 52), BackgroundColor3 = COR.fundo }, telaLiga)
+canto(topoLiga, 10)
+texto({ Size = UDim2.fromOffset(120, 30), Position = UDim2.fromOffset(18, 11), Text = "LIGA", Font = Enum.Font.GothamBlack,
+	TextXAlignment = Enum.TextXAlignment.Left, Max = 28 }, topoLiga)
+local tagLiga = mk("Frame", { Size = UDim2.fromOffset(150, 32), Position = UDim2.fromOffset(130, 10), BackgroundColor3 = COR.ouro }, topoLiga)
+canto(tagLiga, 6)
+local txtTagLiga = texto({ Size = UDim2.new(1, -10, 1, -8), Position = UDim2.fromOffset(5, 4), Text = "TEMPORADA 1", TextColor3 = COR.fundo, Font = Enum.Font.GothamBlack, Max = 18 }, tagLiga)
+local txtFimLiga = texto({ Size = UDim2.fromOffset(300, 28), Position = UDim2.fromOffset(296, 12), Text = "", TextXAlignment = Enum.TextXAlignment.Left, Max = 20 }, topoLiga)
+local btnVoltarLiga = botao({ Size = UDim2.fromOffset(120, 36), Position = UDim2.new(1, -136, 0, 8), Text = "VOLTAR", BackgroundColor3 = COR.texto }, topoLiga)
+btnVoltarLiga.Activated:Connect(function() telaLiga.Visible = false abrirMenu() end)
+
+local tabelaF = mk("Frame", { Size = UDim2.new(0.66, -8, 1, -64), Position = UDim2.fromOffset(0, 64), BackgroundColor3 = COR.painel }, telaLiga)
+canto(tabelaF, 10)
+borda(tabelaF, COR.painel2, 2)
+local COLS = { { "#", 30 }, { "", 34 }, { "TIME", 230 }, { "P", 44 }, { "J", 38 }, { "V", 38 }, { "E", 38 }, { "D", 38 }, { "GP", 40 }, { "GC", 40 }, { "SG", 44 } }
+local function linhaTabela(pai, y, h, cor)
+	local f = mk("Frame", { Size = UDim2.new(1, -16, 0, h), Position = UDim2.fromOffset(8, y), BackgroundColor3 = cor or COR.painel2, BackgroundTransparency = cor and 0 or 1 }, pai)
+	canto(f, 5)
+	local cels = {}
+	local x = 6
+	for i, c in ipairs(COLS) do
+		local t = texto({ Size = UDim2.fromOffset(c[2], h - 8), Position = UDim2.fromOffset(x, 4), Text = c[1],
+			TextXAlignment = i == 3 and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center, Max = 16 }, f)
+		cels[i] = t
+		x = x + c[2] + 2
+	end
+	return f, cels
+end
+local _, cab = linhaTabela(tabelaF, 8, 28)
+for _, c in ipairs(cab) do c.TextColor3 = COR.apagado end
+cab[4].TextColor3 = COR.ouro
+
+local rolagem = mk("ScrollingFrame", { Size = UDim2.new(1, 0, 1, -44), Position = UDim2.fromOffset(0, 40), BackgroundTransparency = 1,
+	ScrollBarThickness = 6, CanvasSize = UDim2.fromOffset(0, #C.Times * 32 + 8) }, tabelaF)
+local linhasLiga = {}
+for i = 1, #C.Times do
+	local f, cels = linhaTabela(rolagem, (i - 1) * 32 + 2, 30, i % 2 == 0 and COR.painel2 or COR.painel)
+	local st = mk("UIStroke", { Color = COR.ouro, Thickness = 2, Enabled = false }, f)
+	local escudoSlot = mk("Frame", { Size = UDim2.fromOffset(24, 24), Position = UDim2.fromOffset(6 + 30 + 2 + 5, 3), BackgroundTransparency = 1 }, f)
+	cels[2].Text = ""
+	linhasLiga[i] = { frame = f, cels = cels, stroke = st, escudo = escudoSlot, id = nil }
+end
+
+-- painel lateral da liga
+local ladoLiga = mk("Frame", { Size = UDim2.new(0.34, -8, 1, -64), Position = UDim2.new(0.66, 8, 0, 64), BackgroundColor3 = COR.painel }, telaLiga)
+canto(ladoLiga, 10)
+borda(ladoLiga, COR.painel2, 2)
+local tagSeu = mk("Frame", { Size = UDim2.fromOffset(150, 30), Position = UDim2.fromOffset(12, 12), BackgroundColor3 = COR.texto }, ladoLiga)
+canto(tagSeu, 4)
+texto({ Size = UDim2.new(1, -12, 1, -8), Position = UDim2.fromOffset(6, 4), Text = "SEU CLUBE", TextColor3 = COR.fundo, Font = Enum.Font.GothamBlack, Max = 18 }, tagSeu)
+local escudoLiga = mk("Frame", { Size = UDim2.fromOffset(70, 70), Position = UDim2.fromOffset(12, 52), BackgroundTransparency = 1 }, ladoLiga)
+local txtLigaNome = texto({ Size = UDim2.new(1, -100, 0, 40), Position = UDim2.fromOffset(90, 54), Text = "", Font = Enum.Font.GothamBlack,
+	TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, Max = 18 }, ladoLiga)
+local txtLigaPos = texto({ Size = UDim2.new(1, -100, 0, 24), Position = UDim2.fromOffset(90, 96), Text = "", TextColor3 = COR.ouro,
+	TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.GothamBlack, Max = 20 }, ladoLiga)
+texto({ Size = UDim2.new(1, -24, 0, 56), Position = UDim2.fromOffset(12, 134), Text = "VITÓRIA = 3 PONTOS\nEMPATE = 1 PONTO\nDERROTA = 0 PONTOS",
+	TextColor3 = COR.apagado, TextXAlignment = Enum.TextXAlignment.Left, Max = 15 }, ladoLiga)
+local txtLigaCampeao = texto({ Size = UDim2.new(1, -24, 0, 36), Position = UDim2.fromOffset(12, 194), Text = "", TextColor3 = COR.texto,
+	Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, Max = 14 }, ladoLiga)
+local txtLigaStatus = texto({ Size = UDim2.new(1, -24, 0, 36), Position = UDim2.fromOffset(12, 234), Text = "", TextColor3 = COR.verde,
+	Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, Max = 14 }, ladoLiga)
+local btnLigaElenco = botao({ Size = UDim2.new(1, -24, 0, 40), Position = UDim2.new(0, 12, 1, -112), Text = "ELENCO DO CLUBE", BackgroundColor3 = COR.texto, Max = 16 }, ladoLiga)
+btnLigaElenco.Activated:Connect(function() telaLiga.Visible = false abrirClube() end)
+local btnLigaBuscar = botao({ Size = UDim2.new(1, 0, 0, 58), Position = UDim2.new(0, 0, 1, -58), Text = "▶  BUSCAR PARTIDA", BackgroundColor3 = COR.verde, Max = 22 }, ladoLiga)
+btnLigaBuscar.Activated:Connect(function()
+	if not estado or not estado.clube then abrirTimes() return end
+	local cl = estado.clube
+	local estou = (cl.elenco.gk and cl.elenco.gk.userId == player.UserId)
+	for _, p in ipairs(cl.elenco.linha) do
+		if p.userId == player.UserId then estou = true end
+	end
+	if not estou or #cl.elenco.linha < C.MIN_LINHA then
+		telaLiga.Visible = false
+		abrirClube()
+	elseif cl.buscando then
+		remote:FireServer("cancelar")
+	else
+		remote:FireServer("buscar")
+	end
+end)
+
+local escudoLigaId = nil
+local function atualizarLiga()
+	if not estado or not estado.liga then return end
+	local meu = estado.club
+	for i, row in ipairs(estado.liga) do
+		local L = linhasLiga[i]
+		if L then
+			local t = C.PorId[row.id]
+			local c = L.cels
+			c[1].Text = tostring(i)
+			c[3].Text = t.nome
+			c[4].Text = tostring(row.p)
+			c[5].Text = tostring(row.j)
+			c[6].Text = tostring(row.v)
+			c[7].Text = tostring(row.e)
+			c[8].Text = tostring(row.d)
+			c[9].Text = tostring(row.gp)
+			c[10].Text = tostring(row.gc)
+			local sg = row.gp - row.gc
+			c[11].Text = (sg > 0 and "+" or "") .. sg
+			c[4].Font = Enum.Font.GothamBlack
+			c[4].TextColor3 = COR.ouro
+			L.stroke.Enabled = (row.id == meu)
+			if L.id ~= row.id then
+				L.id = row.id
+				for _, ch in ipairs(L.escudo:GetChildren()) do ch:Destroy() end
+				escudo(t, 24, L.escudo)
+			end
+			if row.id == meu then
+				txtLigaPos.Text = i .. "º LUGAR  •  " .. row.p .. (row.p == 1 and " PONTO" or " PONTOS")
+			end
+		end
+	end
+	local temp = estado.temporada
+	if temp then
+		txtTagLiga.Text = "TEMPORADA " .. temp.numero
+		local campeao = temp.ultimoCampeao and C.PorId[temp.ultimoCampeao]
+		txtLigaCampeao.Text = campeao and ("ÚLTIMO CAMPEÃO: " .. string.upper(campeao.nome)) or "O 1º LUGAR NO FIM DA TEMPORADA GANHA O TÍTULO E " .. C.PREMIO_CAMPEAO .. " MOEDAS NO COFRE."
+	end
+	if meu then
+		local t = C.PorId[meu]
+		txtLigaNome.Text = string.upper(t.nome)
+		if escudoLigaId ~= meu then
+			escudoLigaId = meu
+			for _, ch in ipairs(escudoLiga:GetChildren()) do ch:Destroy() end
+			escudo(t, 70, escudoLiga)
+		end
+		local cl = estado.clube
+		if cl then
+			local n = #cl.elenco.linha + (cl.elenco.gk and 1 or 0)
+			if cl.emPartida then
+				txtLigaStatus.Text = "SEU CLUBE ESTÁ JOGANDO AGORA."
+				btnLigaBuscar.Text = "PARTIDA EM ANDAMENTO"
+				btnLigaBuscar.BackgroundColor3 = COR.apagado
+			elseif cl.buscando then
+				txtLigaStatus.Text = "BUSCANDO ADVERSÁRIO... ELENCO " .. n .. " DE 9"
+				btnLigaBuscar.Text = "CANCELAR BUSCA"
+				btnLigaBuscar.BackgroundColor3 = COR.ouro
+			elseif #cl.elenco.linha >= C.MIN_LINHA then
+				txtLigaStatus.Text = "ELENCO " .. n .. " DE 9  •  PRONTO PARA JOGAR"
+				btnLigaBuscar.Text = "▶  BUSCAR PARTIDA"
+				btnLigaBuscar.BackgroundColor3 = COR.verde
+			else
+				txtLigaStatus.Text = "ELENCO " .. n .. " DE 9  •  PRECISA DE " .. C.MIN_LINHA .. " NA LINHA"
+				btnLigaBuscar.Text = "MONTAR ELENCO"
+				btnLigaBuscar.BackgroundColor3 = COR.texto
+			end
+		end
+	else
+		txtLigaNome.Text = "SEM CLUBE"
+		txtLigaPos.Text = ""
+		txtLigaStatus.Text = "ESCOLHA UM TIME PARA JOGAR A LIGA."
+		btnLigaBuscar.Text = "ESCOLHER TIME"
+		btnLigaBuscar.BackgroundColor3 = COR.ciano
+	end
+end
+
+abrirLiga = function()
+	if emPartida then return end
+	telaMenu.Visible = false
+	telaClube.Visible = false
+	telaTimes.Visible = false
+	telaLiga.Visible = true
+	atualizarLiga()
+end
+
+local function atualizarMenu()
+	if not estado then return end
+	if estado.temporada then
+		txtMenuTemp.Text = "TEMPORADA " .. estado.temporada.numero .. "   •   " .. textoFimTemporada()
+	end
+	if estado.club then
+		local t = C.PorId[estado.club]
+		local pos = "-"
+		for i, row in ipairs(estado.liga or {}) do
+			if row.id == estado.club then pos = i .. "º lugar, " .. row.p .. " pontos" end
+		end
+		txtMenuClube.Text = "Seu clube: " .. t.nome .. "  (" .. pos .. ")"
+	else
+		txtMenuClube.Text = "Você ainda não tem clube. Toque em TIMES para escolher."
+	end
+end
+
+abrirMenu = function()
+	if emPartida then return end
+	telaClube.Visible = false
+	telaTimes.Visible = false
+	telaLiga.Visible = false
+	telaMenu.Visible = true
+	atualizarMenu()
+end
+
+task.spawn(function()
+	while true do
+		task.wait(1)
+		if telaLiga.Visible then txtFimLiga.Text = textoFimTemporada() end
+		if telaMenu.Visible then atualizarMenu() end
+	end
+end)
 
 ---------------------------------------------------------------------
 -- HUD da partida
@@ -611,15 +859,23 @@ end
 
 remote.OnClientEvent:Connect(function(acao, a, b)
 	if acao == "estado" then
+		local primeira = (estado == nil)
 		estado = a
 		txtMoedas.Text = tostring(a.moedas or 0)
+		if a.temporada then
+			fimEm = a.temporada.fimEm
+			fimRecebido = os.clock()
+		end
 		atualizarTimes()
 		if telaClube.Visible then
 			if a.club then atualizarClube() else telaClube.Visible = false end
 		end
-		-- primeira vez sem time: abre a escolha
-		if a.carregado and not a.club and not telaTimes.Visible and not telaClube.Visible and not emPartida then
-			abrirTimes()
+		if telaLiga.Visible then atualizarLiga() end
+		if a.temporada then txtTagTemp.Text = "TEMPORADA " .. a.temporada.numero end
+		if telaMenu.Visible then atualizarMenu() end
+		-- primeira vez: sem time abre a escolha, com time abre o menu
+		if primeira and a.carregado and not emPartida then
+			if a.club then abrirMenu() else abrirTimes() end
 		end
 	elseif acao == "placar" then
 		placar = a
@@ -637,6 +893,8 @@ remote.OnClientEvent:Connect(function(acao, a, b)
 		souGoleiro = b
 		telaClube.Visible = false
 		telaTimes.Visible = false
+		telaMenu.Visible = false
+		telaLiga.Visible = false
 		barraLobby.Visible = false
 		hud.Visible = true
 		atualizarBotoes()

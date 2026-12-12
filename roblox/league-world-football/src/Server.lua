@@ -48,7 +48,7 @@ local clubs = {}
 for _, t in ipairs(C.Times) do
 	clubs[t.id] = {
 		id = t.id,
-		membros = 0, v = 0, e = 0, d = 0, cofre = 0,
+		membros = 0, v = 0, e = 0, d = 0, cofre = 0, titulos = 0,
 		gk = nil,          -- Player no gol
 		linha = {},        -- lista de Players na linha
 		buscando = false,
@@ -64,6 +64,7 @@ task.spawn(function()
 			c.membros = d.membros or 0
 			c.v, c.e, c.d = d.v or 0, d.e or 0, d.d or 0
 			c.cofre = d.cofre or 0
+			c.titulos = d.titulos or 0
 		end
 	end
 end)
@@ -75,6 +76,139 @@ local function salvarClube(id, campo, delta)
 		return old
 	end)
 end
+
+---------------------------------------------------------------------
+-- LIGA: 3 pontos vitoria, 1 empate, 0 derrota. Todo jogo conta.
+-- A tabela fica salva no DataStore, a mesma para todos os servidores.
+---------------------------------------------------------------------
+local temporada = { numero = 1, inicio = os.time(), campeoes = {} }
+local liga = {} -- [idTime] = {j, v, e, d, gp, gc}
+
+local function linhaLiga(id)
+	if not liga[id] then liga[id] = { j = 0, v = 0, e = 0, d = 0, gp = 0, gc = 0 } end
+	return liga[id]
+end
+
+local function pontos(l)
+	return (l.v or 0) * C.PONTOS_VITORIA + (l.e or 0) * C.PONTOS_EMPATE
+end
+
+local function tabelaOrdenada()
+	local lista = {}
+	for _, t in ipairs(C.Times) do
+		local l = liga[t.id] or {}
+		table.insert(lista, {
+			id = t.id, p = pontos(l), j = l.j or 0, v = l.v or 0, e = l.e or 0, d = l.d or 0,
+			gp = l.gp or 0, gc = l.gc or 0, ordem = t.ordem,
+		})
+	end
+	table.sort(lista, function(a, b)
+		if a.p ~= b.p then return a.p > b.p end
+		if a.v ~= b.v then return a.v > b.v end
+		local sa, sb = a.gp - a.gc, b.gp - b.gc
+		if sa ~= sb then return sa > sb end
+		if a.gp ~= b.gp then return a.gp > b.gp end
+		return a.ordem < b.ordem
+	end)
+	return lista
+end
+
+local function aplicarResultado(tab, id, feitos, sofridos)
+	local l = tab[id] or { j = 0, v = 0, e = 0, d = 0, gp = 0, gc = 0 }
+	l.j = (l.j or 0) + 1
+	l.gp = (l.gp or 0) + feitos
+	l.gc = (l.gc or 0) + sofridos
+	if feitos > sofridos then
+		l.v = (l.v or 0) + 1
+	elseif feitos == sofridos then
+		l.e = (l.e or 0) + 1
+	else
+		l.d = (l.d or 0) + 1
+	end
+	tab[id] = l
+end
+
+local function registrarNaLiga(idA, ga, idB, gb, contarB)
+	aplicarResultado(liga, idA, ga, gb)
+	if contarB then aplicarResultado(liga, idB, gb, ga) end
+	if not store then return end
+	local chave = "liga_" .. temporada.numero
+	task.spawn(function()
+		pcall(function()
+			local novo = store:UpdateAsync(chave, function(old)
+				old = type(old) == "table" and old or {}
+				aplicarResultado(old, idA, ga, gb)
+				if contarB then aplicarResultado(old, idB, gb, ga) end
+				return old
+			end)
+			if type(novo) == "table" then liga = novo end
+		end)
+	end)
+end
+
+local function carregarLiga()
+	local t = dsGet("temporada")
+	if type(t) == "table" and t.numero then
+		if t.numero ~= temporada.numero then liga = {} end
+		temporada = t
+		temporada.campeoes = temporada.campeoes or {}
+	elseif store then
+		pcall(function()
+			local novo = store:UpdateAsync("temporada", function(old)
+				if type(old) == "table" and old.numero then return old end
+				return { numero = 1, inicio = os.time(), campeoes = {} }
+			end)
+			if type(novo) == "table" then temporada = novo end
+		end)
+	end
+	local l = dsGet("liga_" .. temporada.numero)
+	if type(l) == "table" then liga = l end
+end
+
+local fecharTemporadaCallback = nil -- avisa os jogadores (definido mais abaixo)
+
+local function verificarFimTemporada()
+	if os.time() < (temporada.inicio or 0) + C.DURACAO_TEMPORADA then return end
+	local numeroAntigo = temporada.numero
+	local campeao = tabelaOrdenada()[1]
+	local campeaoId = (campeao and campeao.j > 0) and campeao.id or nil
+	local fecheiEu = false
+	local function novaTemporada(old)
+		old = type(old) == "table" and old or temporada
+		if old.numero ~= numeroAntigo then return old end -- outro servidor ja fechou
+		fecheiEu = true
+		local campeoes = old.campeoes or {}
+		if campeaoId then table.insert(campeoes, { numero = numeroAntigo, id = campeaoId }) end
+		while #campeoes > 20 do table.remove(campeoes, 1) end
+		return { numero = numeroAntigo + 1, inicio = os.time(), campeoes = campeoes }
+	end
+	if store then
+		local ok, novo = pcall(function() return store:UpdateAsync("temporada", novaTemporada) end)
+		if ok and type(novo) == "table" then temporada = novo end
+	else
+		temporada = novaTemporada(temporada)
+	end
+	if temporada.numero ~= numeroAntigo then
+		liga = {}
+		if fecheiEu and campeaoId then
+			local c = clubs[campeaoId]
+			c.cofre = c.cofre + C.PREMIO_CAMPEAO
+			c.titulos = c.titulos + 1
+			salvarClube(campeaoId, "cofre", C.PREMIO_CAMPEAO)
+			salvarClube(campeaoId, "titulos", 1)
+		end
+		if fecharTemporadaCallback then fecharTemporadaCallback(numeroAntigo, campeaoId) end
+	end
+end
+
+task.spawn(function()
+	carregarLiga()
+	while true do
+		task.wait(30)
+		pcall(carregarLiga)
+		pcall(verificarFimTemporada)
+	end
+end)
 
 local pdata = {} -- [player] = {club=, moedas=}
 
@@ -773,6 +907,7 @@ local function terminarPartida()
 		if meu > deles then return "v" elseif meu == deles then return "e" end
 		return "d"
 	end
+	registrarNaLiga(partida.a, ga, partida.b, gb, not partida.contraBots)
 	for lado, idc in ipairs({ partida.a, partida.b }) do
 		if not (lado == 2 and partida.contraBots) then
 			local res = resultado(lado)
@@ -914,14 +1049,23 @@ local function estadoPara(plr)
 		end
 		clube = {
 			id = d.club, membros = c.membros, online = onlineDoClube(d.club),
-			v = c.v, e = c.e, d = c.d, cofre = c.cofre,
+			v = c.v, e = c.e, d = c.d, cofre = c.cofre, titulos = c.titulos,
 			elenco = rosterInfo(c), buscando = c.buscando, fila = #fila,
 			emPartida = partida ~= nil and (partida.a == d.club or partida.b == d.club),
 			partidaRolando = partida ~= nil,
 			membrosOnline = membrosOnline,
 		}
 	end
-	return { moedas = d and d.moedas or 0, club = d and d.club or nil, times = times, clube = clube, carregado = d ~= nil }
+	local ultimo = temporada.campeoes and temporada.campeoes[#temporada.campeoes]
+	local info = {
+		numero = temporada.numero,
+		fimEm = math.max(0, (temporada.inicio or os.time()) + C.DURACAO_TEMPORADA - os.time()),
+		ultimoCampeao = ultimo and ultimo.id or nil,
+	}
+	return {
+		moedas = d and d.moedas or 0, club = d and d.club or nil, times = times, clube = clube,
+		carregado = d ~= nil, liga = tabelaOrdenada(), temporada = info,
+	}
 end
 
 local pendente = false
@@ -936,6 +1080,12 @@ enviarEstadoTodos = function()
 			end
 		end
 	end)
+end
+
+fecharTemporadaCallback = function(numero, campeaoId)
+	local t = campeaoId and C.PorId[campeaoId]
+	mensagem("FIM DA TEMPORADA " .. numero .. "!\n" .. (t and ("CAMPEÃO: " .. string.upper(t.nome)) or "SEM CAMPEÃO"), 6)
+	enviarEstadoTodos()
 end
 
 local function tirarDaFila(id)

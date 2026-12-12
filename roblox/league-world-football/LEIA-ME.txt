@@ -1,4 +1,4 @@
-LEAGUE WORLD FOOTBALL - versao 1
+LEAGUE WORLD FOOTBALL - versao 2 (menu + liga + 20 times)
 ================================
 
 COMO ABRIR
@@ -8,11 +8,17 @@ COMO ABRIR
    Para testar com mais jogadores: aba Testar > Clientes e Servidores > 2 ou 3 jogadores > Iniciar.
 
 COMO JOGAR
-- Ao entrar, escolha um dos 13 times (aparece quantos membros e quantos online tem cada um).
+- Ao entrar, escolha um dos 20 times (aparece quantos membros e quantos online tem cada um).
 - Botao CLUBE: tela do clube com ELENCO X DE 9 (1 goleiro + 8 na linha).
   ENTRAR COMO GOLEIRO / ENTRAR NA LINHA. Com 3 ou mais na linha aparece BUSCAR PARTIDA.
   As vagas vazias viram BOTS. Sem goleiro, entra o GOLEIRO BOT.
 - Se nao tiver outro clube buscando, depois de 12 segundos o jogo e contra um time de bots.
+- MENU (botao verde no lobby): JOGAR abre a LIGA, CLUBE, TIMES.
+- LIGA: tabela com os 20 times (P J V E D GP GC SG).
+  Vitoria = 3 pontos, empate = 1, derrota = 0. Cada jogo conta (2 vitorias = +6 pontos).
+  Jogo contra time de bots so conta para o seu time.
+  A temporada dura 7 dias. No fim, o 1o lugar ganha +1 TITULO e 1000 moedas no cofre,
+  e a tabela zera para a proxima temporada.
 - Partida: 90 minutos (6 segundos = 1 minuto), intervalo, placar no topo e no telao.
 
 CONTROLES
@@ -26,7 +32,7 @@ PC: WASD corre, F ou clique segurado = chutar, E = chapeu, R = roubar, Q = carri
 ESCUDOS E UNIFORMES (opcional, mas deixa bonito)
 Sem isso o jogo funciona com as cores dos times e um circulo com a sigla.
 1. No Studio: Exibir > Gerenciador de Ativos (Asset Manager) > Importacao em Massa (Bulk Import).
-2. Escolha as 39 imagens da pasta "imagens" (escudo_*, camisa_*, calcao_*).
+2. Escolha as 60 imagens da pasta "imagens" (escudo_*, camisa_*, calcao_*).
 3. Em cada imagem: botao direito > Copiar ID do ativo.
 4. Abra ReplicatedStorage > LWFConfig e cole o numero no time certo:
    escudoId = escudo_..., camisaId = camisa_..., calcaoId = calcao_...

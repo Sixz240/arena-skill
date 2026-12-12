@@ -17,6 +17,13 @@ T={
  'toluca':dict(base='ED1C24',trim='FFFFFF',pat='plain',shorts='ED1C24',socks='ED1C24',crest='toluca'),
  'miami':dict(base='FFB0C0',trim='111111',pat='pin',c2='F7CBD6',shorts='FFB0C0',socks='FFB0C0',crest='miami'),
  'whitecaps':dict(base='FFFFFF',trim='001F5E',pat='sides',band='001F5E',shorts='001F5E',socks='FFFFFF',crest='whitecaps'),
+ 'santos':dict(base='FFFFFF',trim='111111',pat='plain',shorts='FFFFFF',socks='FFFFFF',crest='santos'),
+ 'barcelona':dict(base='1D3F9E',trim='EDBB00',pat='stripes',c2='A50044',n=7,shorts='05003B',socks='05003B',crest='barcelona'),
+ 'liverpool':dict(base='C8102E',trim='FFFFFF',pat='plain',shorts='C8102E',socks='C8102E',crest='liverpool'),
+ 'flamengo':dict(base='E30613',trim='111111',pat='hoops',c2='111111',shorts='FFFFFF',socks='E30613',crest='flamengo'),
+ 'boca':dict(base='0A2A7A',trim='F5C400',pat='hband',band='F5C400',shorts='0A2A7A',socks='0A2A7A',crest='boca'),
+ 'atlanta':dict(base='111111',trim='C9A24A',pat='stripes',c2='A6192E',n=7,shorts='111111',socks='111111',crest='atlanta'),
+ 'mirassol':dict(base='FFF200',trim='007A3D',pat='plain',shorts='FFF200',socks='FFF200',crest='mirassol'),
 }
 TORSO={'U':(231,8,128,64),'F':(231,74,128,128),'D':(231,204,128,64),'L':(165,74,64,128),'R':(361,74,64,128),'B':(427,74,128,128)}
 ARMS=[(217,289,64,64,'U'),(217,485,64,64,'D'),(19,355,64,128,'S'),(85,355,64,128,'S'),(151,355,64,128,'S'),(217,355,64,128,'S'),
@@ -39,6 +46,11 @@ def face(d,x,y,w,hh,k,t,front):
         d.polygon([(x,y),(x+34,y),(x+w,y+hh-34),(x+w,y+hh),(x+w-34,y+hh),(x,y+34)],fill=h(t['band']))
     elif p=='sash' and k=='B':
         d.polygon([(x+w,y),(x+w-34,y),(x,y+hh-34),(x,y+hh),(x+34,y+hh),(x+w,y+34)],fill=h(t['band']))
+    elif p=='hoops':
+        for i,yy in enumerate(range(y,y+hh,16)):
+            if i%2==1: d.rectangle((x,yy,x+w-1,min(yy+15,y+hh-1)),fill=h(t['c2']))
+    elif p=='hband' and k in ('F','B','L','R'):
+        d.rectangle((x,y+44,x+w-1,y+76),fill=h(t['band']))
     elif p=='sides' and k in ('L','R'):
         d.rectangle((x,y,x+w-1,y+hh-1),fill=h(t['band']))
     elif p=='sides' and k in ('F','B'):
@@ -84,7 +96,7 @@ for tid,t in T.items():
     shirt(tid,t); pants(tid,t)
     Image.open(E+t['crest']+'.png').save(OUT+'escudo_'+tid+'.png')
 # previa
-W=Image.new('RGBA',(13*150,330),(60,70,90,255))
+W=Image.new('RGBA',(len(T)*150,330),(60,70,90,255))
 for i,tid in enumerate(T):
     s=Image.open(OUT+'camisa_'+tid+'.png'); p=Image.open(OUT+'calcao_'+tid+'.png')
     W.alpha_composite(s.crop((165,74,555,202)).resize((146,48)),(i*150+2,10))
