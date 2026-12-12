@@ -22,7 +22,7 @@ T={
  'liverpool':dict(base='C8102E',trim='FFFFFF',pat='plain',shorts='C8102E',socks='C8102E',crest='liverpool'),
  'flamengo':dict(base='E30613',trim='111111',pat='hoops',c2='111111',shorts='FFFFFF',socks='E30613',crest='flamengo'),
  'boca':dict(base='0A2A7A',trim='F5C400',pat='hband',band='F5C400',shorts='0A2A7A',socks='0A2A7A',crest='boca'),
- 'atlanta':dict(base='111111',trim='C9A24A',pat='stripes',c2='D8283A',n=7,shorts='111111',socks='111111',crest='atlanta'),
+ 'atlanta':dict(base='E3C77D',trim='8A6D2A',pat='stripes',c2='D8283A',n=7,shorts='111111',socks='111111',crest='atlanta'),
  'mirassol':dict(base='FFF200',trim='007A3D',pat='plain',shorts='FFF200',socks='FFF200',crest='mirassol'),
 }
 TORSO={'U':(231,8,128,64),'F':(231,74,128,128),'D':(231,204,128,64),'L':(165,74,64,128),'R':(361,74,64,128),'B':(427,74,128,128)}
