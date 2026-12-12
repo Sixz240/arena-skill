@@ -40,26 +40,26 @@ C.hex = hex
 
 -- cores das camisas reais (sem patrocinio); o escudo e o nosso, nao licenciado
 C.Times = {
-	{ id = "city", nome = "City England", sigla = "CIT", camisa = hex("98C6EB"), calcao = hex("FFFFFF"), meiao = hex("1C214F"), goleiro = hex("F28C28"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "palmeira", nome = "Palmeira de São Paulo", sigla = "PAL", camisa = hex("035F30"), calcao = hex("FFFFFF"), meiao = hex("035F30"), goleiro = hex("222222"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "paris", nome = "Paris Saint", sigla = "PAR", camisa = hex("1A2B8C"), calcao = hex("1A2B8C"), meiao = hex("1A2B8C"), goleiro = hex("F5D300"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "madrid", nome = "Madrid Bernabéu", sigla = "MAD", camisa = hex("FFFFFF"), calcao = hex("FFFFFF"), meiao = hex("FFFFFF"), goleiro = hex("7A2BBF"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "inter", nome = "Inter", sigla = "INT", camisa = hex("0A5BC4"), calcao = hex("111111"), meiao = hex("111111"), goleiro = hex("E8E8E8"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "bayern", nome = "Bayern Arena", sigla = "BAY", camisa = hex("DC052D"), calcao = hex("DC052D"), meiao = hex("DC052D"), goleiro = hex("1E9E4A"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "ajax", nome = "Johan Ajax", sigla = "AJX", camisa = hex("FFFFFF"), calcao = hex("FFFFFF"), meiao = hex("FFFFFF"), goleiro = hex("222222"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "lask", nome = "LASK Black", sigla = "LSK", camisa = hex("111111"), calcao = hex("FFFFFF"), meiao = hex("FFFFFF"), goleiro = hex("2F80ED"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "river", nome = "River Monumental RB", sigla = "RIV", camisa = hex("FFFFFF"), calcao = hex("111111"), meiao = hex("FFFFFF"), goleiro = hex("F5D300"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "montevideo", nome = "Montevideo", sigla = "MVD", camisa = hex("FFE517"), calcao = hex("111111"), meiao = hex("FFD700"), goleiro = hex("2F80ED"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "toluca", nome = "Toluca RGB", sigla = "TOL", camisa = hex("ED1C24"), calcao = hex("ED1C24"), meiao = hex("ED1C24"), goleiro = hex("222222"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "miami", nome = "Miami Inter", sigla = "MIA", camisa = hex("FFB0C0"), calcao = hex("FFB0C0"), meiao = hex("FFB0C0"), goleiro = hex("111111"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "whitecaps", nome = "Whitecaps BC", sigla = "WBC", camisa = hex("FFFFFF"), calcao = hex("001F5E"), meiao = hex("FFFFFF"), goleiro = hex("F28C28"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "santos", nome = "Santos SP", sigla = "SAN", camisa = hex("FFFFFF"), calcao = hex("FFFFFF"), meiao = hex("FFFFFF"), goleiro = hex("222222"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "barcelona", nome = "Barcelona Camp Nou RBO", sigla = "BAR", camisa = hex("1D3F9E"), calcao = hex("05003B"), meiao = hex("05003B"), goleiro = hex("F5D300"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "liverpool", nome = "Liverpool R", sigla = "LIV", camisa = hex("C8102E"), calcao = hex("C8102E"), meiao = hex("C8102E"), goleiro = hex("1E9E4A"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "flamengo", nome = "Flamengo RJ", sigla = "FLA", camisa = hex("E30613"), calcao = hex("FFFFFF"), meiao = hex("E30613"), goleiro = hex("F5D300"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "boca", nome = "Bombonera RB", sigla = "BOC", camisa = hex("0A2A7A"), calcao = hex("0A2A7A"), meiao = hex("0A2A7A"), goleiro = hex("F28C28"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "atlanta", nome = "Atlanta USA", sigla = "ATL", camisa = hex("D8283A"), calcao = hex("111111"), meiao = hex("111111"), goleiro = hex("F5D300"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "mirassol", nome = "Mirassol Centro FC", sigla = "MIR", camisa = hex("FFF200"), calcao = hex("FFF200"), meiao = hex("FFF200"), goleiro = hex("222222"), escudoId = 0, camisaId = 0, calcaoId = 0 },
+	{ id = "city", nome = "City England", sigla = "CIT", camisa = hex("98C6EB"), calcao = hex("FFFFFF"), meiao = hex("1C214F"), goleiro = hex("F28C28"), escudoId = 77801364696087, camisaId = 134362843627474, calcaoId = 119639052950268 },
+	{ id = "palmeira", nome = "Palmeira de São Paulo", sigla = "PAL", camisa = hex("035F30"), calcao = hex("FFFFFF"), meiao = hex("035F30"), goleiro = hex("222222"), escudoId = 139250974511211, camisaId = 123021536683011, calcaoId = 104695164106204 },
+	{ id = "paris", nome = "Paris Saint", sigla = "PAR", camisa = hex("1A2B8C"), calcao = hex("1A2B8C"), meiao = hex("1A2B8C"), goleiro = hex("F5D300"), escudoId = 83412447958300, camisaId = 81963226592760, calcaoId = 104598215594770 },
+	{ id = "madrid", nome = "Madrid Bernabéu", sigla = "MAD", camisa = hex("FFFFFF"), calcao = hex("FFFFFF"), meiao = hex("FFFFFF"), goleiro = hex("7A2BBF"), escudoId = 132652548994754, camisaId = 80520097255325, calcaoId = 95807661340918 },
+	{ id = "inter", nome = "Inter", sigla = "INT", camisa = hex("0A5BC4"), calcao = hex("111111"), meiao = hex("111111"), goleiro = hex("E8E8E8"), escudoId = 129952856317078, camisaId = 112084406794466, calcaoId = 91117865778615 },
+	{ id = "bayern", nome = "Bayern Arena", sigla = "BAY", camisa = hex("DC052D"), calcao = hex("DC052D"), meiao = hex("DC052D"), goleiro = hex("1E9E4A"), escudoId = 90164796472959, camisaId = 96008156796623, calcaoId = 137091076206996 },
+	{ id = "ajax", nome = "Johan Ajax", sigla = "AJX", camisa = hex("FFFFFF"), calcao = hex("FFFFFF"), meiao = hex("FFFFFF"), goleiro = hex("222222"), escudoId = 96625099363880, camisaId = 130426551524826, calcaoId = 112244831539761 },
+	{ id = "lask", nome = "LASK Black", sigla = "LSK", camisa = hex("111111"), calcao = hex("FFFFFF"), meiao = hex("FFFFFF"), goleiro = hex("2F80ED"), escudoId = 92764058878263, camisaId = 136570506400705, calcaoId = 81125046720457 },
+	{ id = "river", nome = "River Monumental RB", sigla = "RIV", camisa = hex("FFFFFF"), calcao = hex("111111"), meiao = hex("FFFFFF"), goleiro = hex("F5D300"), escudoId = 75293372420121, camisaId = 113932242018088, calcaoId = 87678912466513 },
+	{ id = "montevideo", nome = "Montevideo", sigla = "MVD", camisa = hex("FFE517"), calcao = hex("111111"), meiao = hex("FFD700"), goleiro = hex("2F80ED"), escudoId = 80270837136550, camisaId = 89069989414317, calcaoId = 86817752157761 },
+	{ id = "toluca", nome = "Toluca RGB", sigla = "TOL", camisa = hex("ED1C24"), calcao = hex("ED1C24"), meiao = hex("ED1C24"), goleiro = hex("222222"), escudoId = 116998871934386, camisaId = 127394635249150, calcaoId = 90450536537365 },
+	{ id = "miami", nome = "Miami Inter", sigla = "MIA", camisa = hex("FFB0C0"), calcao = hex("FFB0C0"), meiao = hex("FFB0C0"), goleiro = hex("111111"), escudoId = 74335700240513, camisaId = 77084070967748, calcaoId = 94879645951980 },
+	{ id = "whitecaps", nome = "Whitecaps BC", sigla = "WBC", camisa = hex("FFFFFF"), calcao = hex("001F5E"), meiao = hex("FFFFFF"), goleiro = hex("F28C28"), escudoId = 121085955314617, camisaId = 117645287320513, calcaoId = 79859020489629 },
+	{ id = "santos", nome = "Santos SP", sigla = "SAN", camisa = hex("FFFFFF"), calcao = hex("FFFFFF"), meiao = hex("FFFFFF"), goleiro = hex("222222"), escudoId = 115304984826297, camisaId = 139069027856371, calcaoId = 128343988421715 },
+	{ id = "barcelona", nome = "Barcelona Camp Nou RBO", sigla = "BAR", camisa = hex("1D3F9E"), calcao = hex("05003B"), meiao = hex("05003B"), goleiro = hex("F5D300"), escudoId = 88474752945424, camisaId = 100965033022995, calcaoId = 120429575331175 },
+	{ id = "liverpool", nome = "Liverpool R", sigla = "LIV", camisa = hex("C8102E"), calcao = hex("C8102E"), meiao = hex("C8102E"), goleiro = hex("1E9E4A"), escudoId = 114661544417304, camisaId = 113089588287837, calcaoId = 133732535469257 },
+	{ id = "flamengo", nome = "Flamengo RJ", sigla = "FLA", camisa = hex("E30613"), calcao = hex("FFFFFF"), meiao = hex("E30613"), goleiro = hex("F5D300"), escudoId = 103035088041573, camisaId = 94802319254592, calcaoId = 83133081288402 },
+	{ id = "boca", nome = "Bombonera RB", sigla = "BOC", camisa = hex("0A2A7A"), calcao = hex("0A2A7A"), meiao = hex("0A2A7A"), goleiro = hex("F28C28"), escudoId = 103492819091896, camisaId = 70752624043054, calcaoId = 87951419282156 },
+	{ id = "atlanta", nome = "Atlanta USA", sigla = "ATL", camisa = hex("D8283A"), calcao = hex("111111"), meiao = hex("111111"), goleiro = hex("F5D300"), escudoId = 107099036399065, camisaId = 98065556435628, calcaoId = 80190517099833 },
+	{ id = "mirassol", nome = "Mirassol Centro FC", sigla = "MIR", camisa = hex("FFF200"), calcao = hex("FFF200"), meiao = hex("FFF200"), goleiro = hex("222222"), escudoId = 108635734338907, camisaId = 112320845576159, calcaoId = 128029320151657 },
 }
 
 C.PorId = {}
@@ -73,9 +73,9 @@ end
 ---------------------------------------------------------------------
 -- times que so aparecem nesse modo (nao entram na liga)
 C.TimesInter = {
-	{ id = "ahli", nome = "Ahli-Jidá", sigla = "AHL", camisa = hex("008456"), calcao = hex("FFFFFF"), meiao = hex("008456"), goleiro = hex("222222"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "sundowns", nome = "Sundowns Gauteng", sigla = "SUN", camisa = hex("FFE000"), calcao = hex("1A3FA0"), meiao = hex("FFFFFF"), goleiro = hex("222222"), escudoId = 0, camisaId = 0, calcaoId = 0 },
-	{ id = "auckland", nome = "Auckland BB", sigla = "AUC", camisa = hex("0C1F5E"), calcao = hex("050505"), meiao = hex("050505"), goleiro = hex("F5D300"), escudoId = 0, camisaId = 0, calcaoId = 0 },
+	{ id = "ahli", nome = "Ahli-Jidá", sigla = "AHL", camisa = hex("008456"), calcao = hex("FFFFFF"), meiao = hex("008456"), goleiro = hex("222222"), escudoId = 103919793823774, camisaId = 76231420218950, calcaoId = 115466080914540 },
+	{ id = "sundowns", nome = "Sundowns Gauteng", sigla = "SUN", camisa = hex("FFE000"), calcao = hex("1A3FA0"), meiao = hex("FFFFFF"), goleiro = hex("222222"), escudoId = 107314601363440, camisaId = 91513094637239, calcaoId = 72894304616130 },
+	{ id = "auckland", nome = "Auckland BB", sigla = "AUC", camisa = hex("0C1F5E"), calcao = hex("050505"), meiao = hex("050505"), goleiro = hex("F5D300"), escudoId = 122320287084425, camisaId = 138073395605766, calcaoId = 100978750209921 },
 }
 for i, t in ipairs(C.TimesInter) do
 	t.ordem = 100 + i
