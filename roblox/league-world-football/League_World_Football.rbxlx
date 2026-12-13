@@ -474,6 +474,7 @@ end
 -- ragdoll (boneco molenga)
 ---------------------------------------------------------------------
 local ragdollInfo = {} -- [model] = {motores={}, juntas={}, ate=0}
+local quedaAte = {}    -- [model] = tempo: nao cai de novo por trombada antes disso
 
 local function prepararRagdoll(model)
 	if ragdollInfo[model] then return ragdollInfo[model] end
@@ -509,7 +510,7 @@ local function prepararRagdoll(model)
 	end
 	ragdollInfo[model] = info
 	model.AncestryChanged:Connect(function()
-		if not model.Parent then ragdollInfo[model] = nil end
+		if not model.Parent then ragdollInfo[model] = nil quedaAte[model] = nil end
 	end)
 	return info
 end
@@ -2158,6 +2159,60 @@ RunService.Heartbeat:Connect(function(dt)
 						s.tocouBola = true
 						novoChute(m, flat(r.CFrame.LookVector) * 40 + Vector3.new(0, 5, 0))
 						partida.ultimoToque = m
+					end
+				end
+			end
+		end
+
+		-- trombadas e boladas: quem leva cai molenga (estilo Futebol Fisica)
+		local lista = {}
+		for m in pairs(participantes) do
+			local r = raiz(m)
+			local cobrador = partida.cobranca and partida.cobranca.m == m
+			if r and m.Parent and not cobrador and not emRagdoll(m) and (quedaAte[m] or 0) < agora then
+				table.insert(lista, { m = m, r = r, v = r.AssemblyLinearVelocity })
+			end
+		end
+		for i = 1, #lista do
+			local A = lista[i]
+			for j = i + 1, #lista do
+				local B = lista[j]
+				local d = B.r.Position - A.r.Position
+				local dist = flat(d).Magnitude
+				if dist < 3.4 and dist > 0.01 then
+					local dir = flat(d).Unit
+					local va = flat(A.v):Dot(dir)   -- A indo em direcao a B
+					local vb = -flat(B.v):Dot(dir)  -- B indo em direcao a A
+					if va + vb > 27 then
+						local quem = {}
+						if va + vb > 38 then
+							quem = { { B, dir * va }, { A, -dir * vb } }
+						elseif va >= vb then
+							quem = { { B, dir * va } }
+						else
+							quem = { { A, -dir * vb } }
+						end
+						for _, q in ipairs(quem) do
+							local alvo, empurrao = q[1], q[2]
+							quedaAte[alvo.m] = agora + 3
+							derrubar(alvo.m, 1.2)
+							alvo.r.AssemblyLinearVelocity = empurrao * 0.9 + Vector3.new(0, 14, 0)
+						end
+					end
+				end
+			end
+		end
+		if not dono and not bola.Anchored then
+			local vb = bola.AssemblyLinearVelocity
+			if vb.Magnitude > 75 then
+				for _, A in ipairs(lista) do
+					if agora - (ultimoChute[A.m] or 0) > 0.6 and (bola.Position - A.r.Position).Magnitude < 3.2 then
+						local info = participantes[A.m]
+						if info and not info.gk then
+							quedaAte[A.m] = agora + 3
+							derrubar(A.m, 1.0)
+							A.r.AssemblyLinearVelocity = vb.Unit * 30 + Vector3.new(0, 12, 0)
+						end
 					end
 				end
 			end
