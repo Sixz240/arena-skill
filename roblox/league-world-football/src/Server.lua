@@ -300,6 +300,7 @@ end
 -- o nosso boneco (cabeca redonda grande com rosto, bracos e pernas finos).
 -- As pecas visuais sao soldadas nas originais, entao seguem animacao e ragdoll.
 local CHUTEIRA = Color3.fromRGB(25, 25, 28)
+local JUNTA = Color3.fromRGB(205, 207, 212) -- bolinhas das articulacoes
 local ESCALA = 1.18 -- boneco mais alto: bracos e pernas compridos
 local CABELOS = { Color3.fromRGB(28, 22, 18), Color3.fromRGB(60, 38, 22), Color3.fromRGB(110, 70, 35),
 	Color3.fromRGB(190, 140, 60), Color3.fromRGB(15, 15, 15) }
@@ -386,7 +387,40 @@ local function estilizarBoneco(model)
 	for _, a in ipairs(model:GetChildren()) do
 		if a:IsA("Accessory") or a:IsA("ShirtGraphic") then a:Destroy() end
 	end
-	local braco = 1.5 * S - 0.92 -- quanto puxar o braco para encostar no tronco
+	local _ = S
+	-- ombros mais perto do tronco (a junta de verdade muda, nao so o visual)
+	local ut = model:FindFirstChild("UpperTorso")
+	for _, nm in ipairs({ "LeftShoulder", "RightShoulder" }) do
+		local mt = ut and ut:FindFirstChild(nm)
+		if mt and mt:IsA("Motor6D") then
+			local p = mt.C0.Position
+			mt.C0 = CFrame.new(Vector3.new((p.X >= 0 and 1 or -1) * 0.86, p.Y, p.Z)) * mt.C0.Rotation
+		end
+	end
+	-- onde ficam as juntas em cada peca (para montar os segmentos entre elas)
+	local juntaCima, juntasBaixo = {}, {}
+	for _, mt in ipairs(model:GetDescendants()) do
+		if mt:IsA("Motor6D") and mt.Part0 and mt.Part1 and mt.Name ~= "Root" then
+			juntaCima[mt.Part1] = mt.C1.Position
+			juntasBaixo[mt.Part0] = juntasBaixo[mt.Part0] or {}
+			table.insert(juntasBaixo[mt.Part0], { nome = mt.Name, pos = mt.C0.Position })
+		end
+	end
+	local function juntaFilha(parte, prefixo)
+		for _, j in ipairs(juntasBaixo[parte] or {}) do
+			if string.find(j.nome, prefixo) then return j.pos end
+		end
+		return nil
+	end
+	-- segmento (tubo) entre duas juntas, com folga para a bolinha da junta aparecer
+	local function segmento(nome, parte, a, b, grossura, cor)
+		local d = b - a
+		local L = d.Magnitude
+		if L < 0.2 then return end
+		local meio = (a + b) / 2
+		local cf = CFrame.lookAt(meio, meio + d, Vector3.new(0, 0, 1)) * CFrame.Angles(0, math.rad(90), 0)
+		return pecaVisual(nome, parte, Vector3.new(math.max(0.2, L - 0.2), grossura, grossura), Enum.PartType.Cylinder, cf, cor)
+	end
 	for _, parte in ipairs(model:GetChildren()) do
 		if parte:IsA("BasePart") and parte.Name ~= "HumanoidRootPart" then
 			parte.Transparency = 1
@@ -402,43 +436,62 @@ local function estilizarBoneco(model)
 				-- cabelo: bola um pouco maior, para cima e para tras (franja em cima da testa)
 				local cor = CABELOS[math.random(1, #CABELOS)]
 				bolinha("LWFCabelo", cab, raio * 1.96, CFrame.new(0, raio * 0.42, raio * 0.18), cor)
-				tubo("LWFPescoco", parte, 0.6, 0.42, CFrame.new(0, -raio * 0.85, 0), BRANCO)
-			elseif n == "UpperTorso" or n == "Torso" then
-				local t = pecaVisual("LWFVis", parte, Vector3.new(1.2, Y + 0.3, 0.62), Enum.PartType.Block, CFrame.new(0, 0.1, 0))
+				bolinha("LWFJunta", parte, 0.44, CFrame.new(juntaCima[parte] or Vector3.new(0, -raio * 0.85, 0)), JUNTA) -- pescoco
+			elseif n == "UpperTorso" then
+				local cint = juntaCima[parte] or Vector3.new(0, -Y / 2, 0)
+				local pesc = juntaFilha(parte, "Neck") or Vector3.new(0, Y / 2, 0)
+				local alto = (pesc.Y - cint.Y) - 0.12
+				local t = pecaVisual("LWFVis", parte, Vector3.new(1.45, alto, 0.66), Enum.PartType.Block,
+					CFrame.new(0, (pesc.Y + cint.Y) / 2 - 0.02, 0))
 				t:SetAttribute("Tronco", true)
-				-- ombros arredondados
-				bolinha("LWFVisOmbro", parte, 0.55, CFrame.new(0.62, Y * 0.32, 0))
-				bolinha("LWFVisOmbro", parte, 0.55, CFrame.new(-0.62, Y * 0.32, 0))
+				for _, j in ipairs(juntasBaixo[parte] or {}) do
+					if string.find(j.nome, "Shoulder") then
+						bolinha("LWFVisOmbro", parte, 0.5, CFrame.new(j.pos)) -- ombro (cor da camisa)
+					end
+				end
+			elseif n == "Torso" then
+				local t = pecaVisual("LWFVis", parte, Vector3.new(1.4, Y, 0.66), Enum.PartType.Block, CFrame.new())
+				t:SetAttribute("Tronco", true)
 			elseif n == "LowerTorso" then
-				pecaVisual("LWFVis", parte, Vector3.new(1.12, Y + 0.35, 0.62), Enum.PartType.Block, CFrame.new(0, 0, 0))
+				local topo = juntaFilha(parte, "Waist") or Vector3.new(0, Y / 2, 0)
+				local quadril = juntaFilha(parte, "Hip") or Vector3.new(0, -Y / 2, 0)
+				local alto = (topo.Y - quadril.Y) + 0.15
+				pecaVisual("LWFVis", parte, Vector3.new(1.3, alto, 0.62), Enum.PartType.Block,
+					CFrame.new(0, (topo.Y + quadril.Y) / 2 - 0.12, 0))
+				bolinha("LWFJunta", parte, 0.5, CFrame.new(topo), JUNTA) -- cintura
 			elseif n == "LeftUpperArm" or n == "RightUpperArm" then
-				local dx = sx * braco
-				-- manga curta (cor da camisa) e braco fino branco
-				tubo("LWFVis", parte, Y * 0.5, 0.42, CFrame.new(dx, Y * 0.25, 0))
-				tubo("LWFPele", parte, Y * 0.6, 0.28, CFrame.new(dx, -Y * 0.25, 0), BRANCO)
+				local a = juntaCima[parte] or Vector3.new(0, Y / 2, 0)
+				local b = juntaFilha(parte, "Elbow") or Vector3.new(0, -Y / 2, 0)
+				segmento("LWFVis", parte, a, b, 0.38) -- manga (cor da camisa)
 			elseif n == "LeftLowerArm" or n == "RightLowerArm" then
-				local dx = sx * braco
-				bolinha("LWFJunta", parte, 0.34, CFrame.new(dx, Y * 0.5, 0), BRANCO) -- cotovelo
-				tubo("LWFPele", parte, Y + 0.05, 0.26, CFrame.new(dx, 0, 0), BRANCO)
+				local a = juntaCima[parte] or Vector3.new(0, Y / 2, 0)
+				local b = juntaFilha(parte, "Wrist") or Vector3.new(0, -Y / 2, 0)
+				bolinha("LWFJunta", parte, 0.4, CFrame.new(a), JUNTA) -- cotovelo
+				segmento("LWFPele", parte, a, b, 0.3, BRANCO)
 			elseif n == "LeftHand" or n == "RightHand" then
-				bolinha("LWFPele", parte, 0.36, CFrame.new(sx * braco, 0, 0), BRANCO)
+				local a = juntaCima[parte] or Vector3.new(0, Y / 2, 0)
+				bolinha("LWFJunta", parte, 0.3, CFrame.new(a), JUNTA) -- pulso
+				bolinha("LWFPele", parte, 0.42, CFrame.new(a + Vector3.new(0, -0.32, 0)), BRANCO)
 			elseif n == "LeftUpperLeg" or n == "RightUpperLeg" then
-				local dx = sx * 0.1
-				-- calcao (mais largo) em cima e coxa fina embaixo
-				tubo("LWFVis", parte, Y * 0.58, 0.56, CFrame.new(dx, Y * 0.22, 0))
-				tubo("LWFPele", parte, Y * 0.55, 0.34, CFrame.new(dx, -Y * 0.25, 0), BRANCO)
+				local a = juntaCima[parte] or Vector3.new(0, Y / 2, 0)
+				local b = juntaFilha(parte, "Knee") or Vector3.new(0, -Y / 2, 0)
+				bolinha("LWFJunta", parte, 0.5, CFrame.new(a), JUNTA) -- quadril
+				segmento("LWFVis", parte, a, b, 0.5) -- calcao
 			elseif n == "LeftLowerLeg" or n == "RightLowerLeg" then
-				local dx = sx * 0.1
-				bolinha("LWFJunta", parte, 0.4, CFrame.new(dx, Y * 0.5, 0), BRANCO) -- joelho
-				tubo("LWFVis", parte, Y + 0.05, 0.34, CFrame.new(dx, -0.02, 0)) -- meiao
+				local a = juntaCima[parte] or Vector3.new(0, Y / 2, 0)
+				local b = juntaFilha(parte, "Ankle") or Vector3.new(0, -Y / 2, 0)
+				bolinha("LWFJunta", parte, 0.46, CFrame.new(a), JUNTA) -- joelho
+				segmento("LWFVis", parte, a, b, 0.38) -- meiao
 			elseif n == "LeftFoot" or n == "RightFoot" then
-				pecaVisual("LWFChuteira", parte, Vector3.new(0.42, 0.34, 0.95), Enum.PartType.Block,
-					CFrame.new(sx * 0.1, 0, -0.2), CHUTEIRA)
+				local a = juntaCima[parte] or Vector3.new(0, Y / 2, 0)
+				bolinha("LWFJunta", parte, 0.36, CFrame.new(a), JUNTA) -- tornozelo
+				pecaVisual("LWFChuteira", parte, Vector3.new(0.44, 0.34, 0.95), Enum.PartType.Block,
+					CFrame.new(0, -0.02, -0.2), CHUTEIRA)
 			elseif n == "Left Arm" or n == "Right Arm" then
-				tubo("LWFVis", parte, Y * 0.4, 0.42, CFrame.new(sx * braco, Y * 0.3, 0))
-				tubo("LWFPele", parte, Y * 0.65, 0.28, CFrame.new(sx * braco, -Y * 0.18, 0), BRANCO)
+				tubo("LWFVis", parte, Y * 0.4, 0.42, CFrame.new(0, Y * 0.3, 0))
+				tubo("LWFPele", parte, Y * 0.65, 0.28, CFrame.new(0, -Y * 0.18, 0), BRANCO)
 			elseif n == "Left Leg" or n == "Right Leg" then
-				tubo("LWFVis", parte, Y + 0.05, 0.4, CFrame.new(sx * 0.1, 0, 0))
+				tubo("LWFVis", parte, Y + 0.05, 0.4, CFrame.new())
 			end
 		end
 	end
@@ -623,7 +676,7 @@ local function prepararRagdoll(model)
 				ao.Attachment1 = alvo
 				ao.RigidityEnabled = false
 				ao.MaxTorque = 20000
-				ao.Responsiveness = (m.Name == "Neck" or string.find(m.Name, "Wrist")) and 18 or 38
+				ao.Responsiveness = (m.Name == "Neck" or string.find(m.Name, "Wrist")) and 14 or 28
 				ao.ReactionTorqueEnabled = false
 				ao.Enabled = false
 				ao.Parent = m.Parent
