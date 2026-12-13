@@ -376,6 +376,9 @@ end
 local function estilizarBoneco(model)
 	if model:GetAttribute("LWFBoneco") then return end
 	model:SetAttribute("LWFBoneco", true)
+	-- o Humanoid nao pode reescalar/remontar o boneco sozinho depois (isso recria as juntas)
+	local humE = model:FindFirstChildOfClass("Humanoid")
+	if humE then pcall(function() humE.AutomaticScalingEnabled = false end) end
 	pcall(function() model:ScaleTo(ESCALA) end)
 	local S = model:GetScale()
 	for _, a in ipairs(model:GetChildren()) do
@@ -691,6 +694,19 @@ local function prepararRagdoll(model)
 			end
 		end
 		model:SetAttribute("LWFFase", math.random() * 10)
+		-- trava: se o Roblox religar ou recriar uma junta rigida (ombro, quadril...),
+		-- ela volta a ficar desligada, senao o braco fica preso longe do corpo
+		local function travar(mt)
+			if not mt:IsA("Motor6D") or mt.Name == "Root" or mt.Name == "RootJoint" then return end
+			mt.Enabled = false
+			mt:GetPropertyChangedSignal("Enabled"):Connect(function()
+				if mt.Enabled then mt.Enabled = false end
+			end)
+		end
+		for _, mt in ipairs(model:GetDescendants()) do travar(mt) end
+		model.DescendantAdded:Connect(function(d)
+			if d:IsA("Motor6D") then task.defer(travar, d) end
+		end)
 		-- encaixa cada peca na sua articulacao (do tronco para as pontas)
 		for _ = 1, 4 do
 			for _, mt in ipairs(info.motores) do
@@ -2164,6 +2180,20 @@ local function aoPersonagem(plr, char)
 	estilizarBoneco(char)
 	sincronizarVisual(char)
 	prepararRagdoll(char)
+	-- diagnostico no Output (View > Output): mostra se o braco ficou colado no tronco
+	task.delay(3, function()
+		local ut, la = char:FindFirstChild("UpperTorso"), char:FindFirstChild("LeftUpperArm")
+		local ombro = la and la:FindFirstChild("LeftShoulder")
+		if ut and la then
+			local x = ut.CFrame:PointToObjectSpace(la.Position).X
+			local motores = 0
+			for _, d in ipairs(char:GetDescendants()) do
+				if d:IsA("Motor6D") and d.Name ~= "Root" and d.Enabled then motores += 1 end
+			end
+			print(string.format("[LWF] %s: braco esq a %.2f do centro do tronco (certo ~0.64) | ombro rigido ligado: %s | juntas rigidas ligadas: %d",
+				plr.Name, x, tostring(ombro and ombro.Enabled), motores))
+		end
+	end)
 	hum.Died:Connect(function()
 		task.delay(2, function()
 			if plr.Parent then carregarPersonagem(plr) end

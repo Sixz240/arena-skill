@@ -114,7 +114,7 @@ local escala = mk("UIScale", { Scale = 1 }, palco)
 
 -- etiqueta de versao (para saber qual arquivo esta rodando)
 mk("TextLabel", { Name = "Versao", Size = UDim2.fromOffset(220, 18), Position = UDim2.new(1, -228, 0, 4),
-	BackgroundTransparency = 1, Text = "LWF versao 30 (rosto)", TextColor3 = Color3.new(1, 1, 1),
+	BackgroundTransparency = 1, Text = "LWF versao 31 (trava juntas)", TextColor3 = Color3.new(1, 1, 1),
 	TextStrokeTransparency = 0.4, TextXAlignment = Enum.TextXAlignment.Right, Font = Enum.Font.GothamBold, TextSize = 14 }, gui)
 
 local function ajustarEscala()
@@ -1271,11 +1271,20 @@ RunService.Heartbeat:Connect(function()
 	if juntasDe ~= ch then
 		juntasCache, juntasDe = {}, ch
 	end
+	-- juntas rigidas do Roblox ficam SEMPRE desligadas no meu boneco (eu simulo a fisica dele);
+	-- se alguma religar ou for recriada, o braco fica preso longe do corpo
+	for _, m in ipairs(juntasCache) do
+		if m.m.Parent == nil then juntasCache = {} break end
+		if m.m.Enabled then m.m.Enabled = false end
+	end
 	if #juntasCache == 0 then
 		for _, m in ipairs(ch:GetDescendants()) do
-			if m:IsA("Motor6D") and m.Part0 then
+			if m:IsA("Motor6D") and m.Part0 and m.Name ~= "Root" and m.Name ~= "RootJoint" then
 				local alvo = m.Part0:FindFirstChild("LWFAlvo_" .. m.Name)
-				if alvo then table.insert(juntasCache, { m = m, alvo = alvo }) end
+				if alvo then -- so solta a junta depois que a articulacao fisica existe
+					m.Enabled = false
+					table.insert(juntasCache, { m = m, alvo = alvo })
+				end
 			end
 		end
 		if #juntasCache == 0 then return end
