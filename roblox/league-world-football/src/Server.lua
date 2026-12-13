@@ -301,17 +301,18 @@ end
 -- As pecas visuais sao soldadas nas originais, entao seguem animacao e ragdoll.
 local CHUTEIRA = Color3.fromRGB(25, 25, 28)
 local FORMA = {
-	-- nome = { tipo, largura, profundidade, extraComprimento }
-	UpperTorso = { "bloco", 1.35, 0.75, 0.05 }, LowerTorso = { "bloco", 1.25, 0.7, 0.15 },
-	Torso = { "bloco", 1.35, 0.75, 0 },
-	LeftUpperArm = { "cil", 0.46, 0, 0.1 }, RightUpperArm = { "cil", 0.46, 0, 0.1 },
-	LeftLowerArm = { "cil", 0.4, 0, 0.1 }, RightLowerArm = { "cil", 0.4, 0, 0.1 },
-	LeftHand = { "bola", 0.55 }, RightHand = { "bola", 0.55 },
-	LeftUpperLeg = { "cil", 0.56, 0, 0.1 }, RightUpperLeg = { "cil", 0.56, 0, 0.1 },
-	LeftLowerLeg = { "cil", 0.48, 0, 0.1 }, RightLowerLeg = { "cil", 0.48, 0, 0.1 },
-	LeftFoot = { "pe" }, RightFoot = { "pe" },
-	["Left Arm"] = { "cil", 0.46, 0, 0 }, ["Right Arm"] = { "cil", 0.46, 0, 0 },
-	["Left Leg"] = { "cil", 0.56, 0, 0 }, ["Right Leg"] = { "cil", 0.56, 0, 0 },
+	-- nome = { tipo, largura, profundidade, extraComprimento, deslocX, deslocY }
+	UpperTorso = { "bloco", 1.15, 0.7, 0.45, 0, 0.2 }, LowerTorso = { "bloco", 1.1, 0.68, 0.25, 0, 0 },
+	Torso = { "bloco", 1.15, 0.7, 0.2, 0, 0.1 },
+	-- bracos colados no tronco (as pecas do Roblox ficam longe do corpo)
+	LeftUpperArm = { "cil", 0.4, 0, 0.15, 0.42, 0 }, RightUpperArm = { "cil", 0.4, 0, 0.15, -0.42, 0 },
+	LeftLowerArm = { "cil", 0.35, 0, 0.15, 0.42, 0 }, RightLowerArm = { "cil", 0.35, 0, 0.15, -0.42, 0 },
+	LeftHand = { "bola", 0.44, 0, 0, 0.42, 0 }, RightHand = { "bola", 0.44, 0, 0, -0.42, 0 },
+	LeftUpperLeg = { "cil", 0.5, 0, 0.15, 0.08, 0 }, RightUpperLeg = { "cil", 0.5, 0, 0.15, -0.08, 0 },
+	LeftLowerLeg = { "cil", 0.44, 0, 0.15, 0.08, 0 }, RightLowerLeg = { "cil", 0.44, 0, 0.15, -0.08, 0 },
+	LeftFoot = { "pe", 0, 0, 0, 0.08, 0 }, RightFoot = { "pe", 0, 0, 0, -0.08, 0 },
+	["Left Arm"] = { "cil", 0.4, 0, 0, 0.42, 0 }, ["Right Arm"] = { "cil", 0.4, 0, 0, -0.42, 0 },
+	["Left Leg"] = { "cil", 0.5, 0, 0, 0.08, 0 }, ["Right Leg"] = { "cil", 0.5, 0, 0, -0.08, 0 },
 }
 
 local function pecaVisual(nome, parte, tamanho, forma, cf)
@@ -389,23 +390,25 @@ local function estilizarBoneco(model)
 			end
 			local f = FORMA[parte.Name]
 			if parte.Name == "Head" then
-				local raio = 1.15
+				local raio = 1.1
 				local cab = pecaVisual("LWFCabeca", parte, Vector3.new(raio * 2, raio * 2, raio * 2),
-					Enum.PartType.Ball, CFrame.new(0, 0.45, 0))
+					Enum.PartType.Ball, CFrame.new(0, 0.12, 0))
 				cab.Color = BRANCO
 				rostinho(cab, raio)
 			elseif f then
 				local comp = parte.Size.Y + (f[4] or 0)
+				local desloc = CFrame.new(f[5] or 0, f[6] or 0, 0)
 				if f[1] == "bloco" then
-					pecaVisual("LWFVis", parte, Vector3.new(f[2], comp, f[3]), Enum.PartType.Block, CFrame.new())
+					pecaVisual("LWFVis", parte, Vector3.new(f[2], comp, f[3]), Enum.PartType.Block, desloc)
 				elseif f[1] == "cil" then
 					-- cilindro do Roblox fica deitado no eixo X; gira para ficar em pe
 					pecaVisual("LWFVis", parte, Vector3.new(comp, f[2], f[2]), Enum.PartType.Cylinder,
-						CFrame.Angles(0, 0, math.rad(90)))
+						desloc * CFrame.Angles(0, 0, math.rad(90)))
 				elseif f[1] == "bola" then
-					pecaVisual("LWFVis", parte, Vector3.new(f[2], f[2], f[2]), Enum.PartType.Ball, CFrame.new())
+					pecaVisual("LWFVis", parte, Vector3.new(f[2], f[2], f[2]), Enum.PartType.Ball, desloc)
 				elseif f[1] == "pe" then
-					local p = pecaVisual("LWFVis", parte, Vector3.new(0.55, 0.4, 1.0), Enum.PartType.Block, CFrame.new(0, 0, -0.18))
+					local p = pecaVisual("LWFVis", parte, Vector3.new(0.5, 0.38, 0.95), Enum.PartType.Block,
+						desloc * CFrame.new(0, 0, -0.18))
 					p.Color = CHUTEIRA
 				end
 			end
