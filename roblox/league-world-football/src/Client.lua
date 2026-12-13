@@ -114,7 +114,7 @@ local escala = mk("UIScale", { Scale = 1 }, palco)
 
 -- etiqueta de versao (para saber qual arquivo esta rodando)
 mk("TextLabel", { Name = "Versao", Size = UDim2.fromOffset(220, 18), Position = UDim2.new(1, -228, 0, 4),
-	BackgroundTransparency = 1, Text = "LWF versao 31 (trava juntas)", TextColor3 = Color3.new(1, 1, 1),
+	BackgroundTransparency = 1, Text = "LWF versao 32 (sem colisao interna)", TextColor3 = Color3.new(1, 1, 1),
 	TextStrokeTransparency = 0.4, TextXAlignment = Enum.TextXAlignment.Right, Font = Enum.Font.GothamBold, TextSize = 14 }, gui)
 
 local function ajustarEscala()

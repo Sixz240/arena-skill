@@ -694,6 +694,22 @@ local function prepararRagdoll(model)
 			end
 		end
 		model:SetAttribute("LWFFase", math.random() * 10)
+		-- as pecas fisicas do Roblox sao bem mais largas que o boneco fino que aparece:
+		-- se colidirem entre si, o tronco empurra os bracos para fora e uma perna empurra
+		-- a outra (bracos longe e pernas abertas). Pecas do mesmo boneco nao colidem.
+		local corpo = {}
+		for _, pt in ipairs(model:GetChildren()) do
+			if pt:IsA("BasePart") then table.insert(corpo, pt) end
+		end
+		for i = 1, #corpo do
+			for j = i + 1, #corpo do
+				local nc = Instance.new("NoCollisionConstraint")
+				nc.Name = "LWFSemColisao"
+				nc.Part0 = corpo[i]
+				nc.Part1 = corpo[j]
+				nc.Parent = corpo[i]
+			end
+		end
 		-- trava: se o Roblox religar ou recriar uma junta rigida (ombro, quadril...),
 		-- ela volta a ficar desligada, senao o braco fica preso longe do corpo
 		local function travar(mt)
