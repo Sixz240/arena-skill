@@ -413,7 +413,7 @@ end
 local CHUTEIRA = Color3.fromRGB(25, 25, 28)
 local ESCALA = 1.18 -- boneco mais alto: bracos e pernas compridos
 local CABELOS = { Color3.fromRGB(28, 22, 18), Color3.fromRGB(60, 38, 22), Color3.fromRGB(110, 70, 35),
-	Color3.fromRGB(205, 165, 90), Color3.fromRGB(15, 15, 15) }
+	Color3.fromRGB(190, 140, 60), Color3.fromRGB(15, 15, 15) }
 
 local function pecaVisual(nome, parte, tamanho, forma, cf, cor)
 	local v = Instance.new("Part")
@@ -512,7 +512,7 @@ local function estilizarBoneco(model)
 				rostinho(cab, raio)
 				-- cabelo: bola um pouco maior, para cima e para tras (franja em cima da testa)
 				local cor = CABELOS[math.random(1, #CABELOS)]
-				bolinha("LWFCabelo", cab, raio * 2.06, CFrame.new(0, raio * 0.3, raio * 0.16), cor)
+				bolinha("LWFCabelo", cab, raio * 1.96, CFrame.new(0, raio * 0.42, raio * 0.18), cor)
 				tubo("LWFPescoco", parte, 0.6, 0.42, CFrame.new(0, -raio * 0.85, 0), BRANCO)
 			elseif n == "UpperTorso" or n == "Torso" then
 				local t = pecaVisual("LWFVis", parte, Vector3.new(1.2, Y + 0.3, 0.62), Enum.PartType.Block, CFrame.new(0, 0.1, 0))
@@ -947,6 +947,59 @@ local function congelar(sim)
 	end
 end
 
+-- animacoes padrao do Roblox (R15) para os bots, que nao tem o script Animate
+local ANIM_IDS = { correr = 507767714, parado = 507766388, pular = 507765000 }
+local animBots = {} -- [model] = {correr=track, parado=track}
+local deslizando = {} -- [model] = {ate=, acertados={}}
+local function animarBot(rig)
+	local hum = rig:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	local animador = hum:FindFirstChildOfClass("Animator")
+	if not animador then
+		animador = Instance.new("Animator")
+		animador.Parent = hum
+	end
+	local t = {}
+	for nome, id in pairs(ANIM_IDS) do
+		local a = Instance.new("Animation")
+		a.AnimationId = "rbxassetid://" .. id
+		local ok, track = pcall(function() return animador:LoadAnimation(a) end)
+		if ok and track then
+			track.Priority = (nome == "parado") and Enum.AnimationPriority.Idle or Enum.AnimationPriority.Movement
+			track.Looped = nome ~= "pular"
+			t[nome] = track
+		end
+	end
+	animBots[rig] = t
+	rig.AncestryChanged:Connect(function()
+		if not rig.Parent then animBots[rig] = nil end
+	end)
+end
+
+local function atualizarAnimBots()
+	for rig, t in pairs(animBots) do
+		local r = rig:FindFirstChild("HumanoidRootPart")
+		if r and rig.Parent then
+			local caido = ragdollInfo[rig] and ragdollInfo[rig].ate > os.clock()
+			local v = Vector3.new(r.AssemblyLinearVelocity.X, 0, r.AssemblyLinearVelocity.Z).Magnitude
+			local desliza = deslizando[rig]
+			if caido or desliza then
+				if t.correr and t.correr.IsPlaying then t.correr:Stop(0.1) end
+				if t.parado and t.parado.IsPlaying then t.parado:Stop(0.1) end
+			elseif v > 2 then
+				if t.parado and t.parado.IsPlaying then t.parado:Stop(0.2) end
+				if t.correr then
+					if not t.correr.IsPlaying then t.correr:Play(0.2) end
+					t.correr:AdjustSpeed(math.clamp(v / 16, 0.5, 1.6))
+				end
+			else
+				if t.correr and t.correr.IsPlaying then t.correr:Stop(0.2) end
+				if t.parado and not t.parado.IsPlaying then t.parado:Play(0.3) end
+			end
+		end
+	end
+end
+
 local function criarBot(time, lado, slot, gk, numero)
 	local desc = descricaoPadrao()
 	local ok, rig = pcall(function()
@@ -964,6 +1017,7 @@ local function criarBot(time, lado, slot, gk, numero)
 	aplicarUniforme(rig, time, gk)
 	estilizarBoneco(rig)
 	sincronizarVisual(rig)
+	animarBot(rig)
 	prepararRagdoll(rig)
 	for _, p in ipairs(rig:GetDescendants()) do
 		if p:IsA("BasePart") then
@@ -1106,7 +1160,6 @@ local function poseCarrinho(m, ligar)
 	aplicarPose(m, ligar, POSE)
 end
 
-local deslizando = {} -- [model] = {ate=, acertados={}}
 local faltaPendente = nil
 local ultimoCarrinho = {}
 local function carrinho(m)
@@ -2397,6 +2450,13 @@ end)
 local tIA = 0
 local tEstado = 0
 local tFila = 0
+
+task.spawn(function()
+	while true do
+		task.wait(0.1)
+		pcall(atualizarAnimBots)
+	end
+end)
 
 RunService.Heartbeat:Connect(function(dt)
 	local agora = os.clock()
