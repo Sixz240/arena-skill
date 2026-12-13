@@ -29799,7 +29799,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.208", DATA_V = "13/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.209", DATA_V = "13/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -39824,7 +39824,7 @@ if (typeof module !== "undefined") module.exports = Motor;
     var ent = 1, fim = false, misericordia = false, venc = -1;
     function nomeT(l){ return T[ids[l]].nome; }
     function arremessador(l){ return E[l].arr[arrAtual[l]]; }
-    function nota(txt, tipo, st, ac, bx){ ev.push({ ac:ac || "", bx:bx || "", e:ent, b:st.lado, t:txt, k:tipo || "", p:[placar[0], placar[1]], s:[st.b[0] ? 1 : 0, st.b[1] ? 1 : 0, st.b[2] ? 1 : 0], o:st.outs, bo:st.bolas, st:st.str, bt:st.bat ? st.bat.nome : "", ar:arremessador(1 - st.lado).nome, pc:arremessos[1 - st.lado] }); }
+    function nota(txt, tipo, st, ac, bx){ ev.push({ ac:ac || "", bx:bx || "", e:ent, b:st.lado, t:txt, k:tipo || "", p:[placar[0], placar[1]], s:[st.b[0] ? 1 : 0, st.b[1] ? 1 : 0, st.b[2] ? 1 : 0], sn:[st.b[0] ? st.b[0].nome : "", st.b[1] ? st.b[1].nome : "", st.b[2] ? st.b[2].nome : ""], o:st.outs, bo:st.bolas, st:st.str, bt:st.bat ? st.bat.nome : "", ar:arremessador(1 - st.lado).nome, pc:arremessos[1 - st.lado] }); }
     function lideranca(){ return Math.abs(placar[0] - placar[1]); }
     function meiaEntrada(lado){
       var st = { lado:lado, outs:0, b:[null, null, null], bolas:0, str:0, bat:null }, def = 1 - lado, corridas = 0;
@@ -40226,10 +40226,22 @@ if (typeof module !== "undefined") module.exports = Motor;
     if (ac === "1b") return [HOME[0] + Math.cos(ang - 0.18) * 150, HOME[1] + Math.sin(ang - 0.18) * 150];
     return LUGAR[bx] || MONTE;
   }
-  function bolinhaC(g, x, y, r, c1, c2, txt){
-    g.beginPath(); g.arc(x, y + 2, r, 0, 7); g.fillStyle = "rgba(0,0,0,.35)"; g.fill();
-    g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = c1; g.fill(); g.lineWidth = 2.5; g.strokeStyle = c2; g.stroke();
-    if (txt != null) { g.fillStyle = c2; g.font = "bold " + Math.round(r * 0.95) + "px Arial"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(txt, x, y + 0.5); }
+  // bolinha no mesmo jeito da Batalha Livre: cor do time, borda, escudo dentro e nome em cima
+  var imgEsc = {};
+  function escudoImg(id){
+    if (!imgEsc[id]) { var im = new Image(); im.onload = function(){ if (vivo && !vivo.raf) vivo.raf = requestAnimationFrame(quadro); }; im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(escudo(id, 64).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ')); imgEsc[id] = im; }
+    return imgEsc[id];
+  }
+  function bolinhaC(g, x, y, r, tm, nome, sel){
+    g.fillStyle = "rgba(0,0,0,.28)"; g.beginPath(); g.ellipse(x + 3, y + r * 0.7, r * 0.95, r * 0.45, 0, 0, 7); g.fill();
+    g.beginPath(); g.arc(x, y, r + (sel ? 2 : 0), 0, 7); g.fillStyle = tm.c1; g.fill(); g.lineWidth = sel ? 3 : 2; g.strokeStyle = sel ? "#fff" : tm.c2; g.stroke();
+    var im = escudoImg(tm.id);
+    if (im.complete && im.naturalWidth) { g.save(); g.beginPath(); g.arc(x, y, r - 1, 0, 7); g.clip(); var sz = r * 1.7; g.drawImage(im, x - sz / 2, y - sz / 2 + 1, sz, sz); g.restore(); }
+    if (nome) {
+      var nm = nome.length > 10 ? nome.slice(0, 9) + "…" : nome;
+      g.font = "bold 9px system-ui,sans-serif"; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.lineWidth = 3; g.lineJoin = "round"; g.strokeStyle = "rgba(0,0,0,.7)"; g.fillStyle = "#fff";
+      g.strokeText(nm, x, y - r - 4); g.fillText(nm, x, y - r - 4);
+    }
   }
   function corredores(prev, cur, mudouLado){
     // liga cada corredor de agora a de onde ele veio (para a animação)
@@ -40266,18 +40278,17 @@ if (typeof module !== "undefined") module.exports = Motor;
       if (p.pos === "DH") return;
       var l = LUGAR[p.pos], x = l[0], y = l[1];
       if (emJogo && e.bx === p.pos && acao !== "hr") { var k = Math.min(1, t * 1.4); x += (dest[0] - x) * k * 0.85; y += (dest[1] - y) * k * 0.85; }
-      bolinhaC(g, x, y, 10, tDef.c1, tDef.c2, p.num);
+      bolinhaC(g, x, y, 11, tDef, p.nome, emJogo && e.bx === p.pos);
     });
-    bolinhaC(g, LUGAR.P[0], LUGAR.P[1], 10, tDef.c1, tDef.c2, arrNow.num);
+    bolinhaC(g, LUGAR.P[0], LUGAR.P[1], 11, tDef, arrNow.nome, /^(p|sw|f|wp)$/.test(acao));
     // corredores e rebatedor
     var mudou = pv.b !== e.b || e.k === "ent", cr = corredores(pv.s || [0,0,0], e.s, mudou), tt = Math.min(1, t * 1.15);
     var pegouBase = cr.lig.some(function(l){ return l[0] === 0; });
-    cr.lig.forEach(function(l){ var q = noCaminho(l[0], l[1], l[0] === l[1] ? 1 : tt); bolinhaC(g, q[0], q[1], 9, tAt.c1, tAt.c2, ""); });
+    cr.lig.forEach(function(l){ var q = noCaminho(l[0], l[1], l[0] === l[1] ? 1 : tt); bolinhaC(g, q[0], q[1], 11, tAt, (e.sn || [])[l[1] - 1]); });
     var anotou = e.p[e.b] - pv.p[e.b];
-    if (!mudou && anotou > 0 && t < 1) cr.sobram.slice(0, anotou).forEach(function(o){ var q = noCaminho(o, 4, tt); bolinhaC(g, q[0], q[1], 9, tAt.c1, "#ffd84a", ""); });
-    if (!mudou && anotou > 0 && acao === "hr" && t < 1) { var q = noCaminho(0, 4, tt); bolinhaC(g, q[0], q[1], 9, tAt.c1, "#ffd84a", ""); }
-    if (e.bt && !pegouBase && !(acao === "hr" && t < 1)) bolinhaC(g, HOME[0] - 20, HOME[1] - 4, 10, tAt.c1, tAt.c2, "");
-    if (e.bt && !pegouBase) { g.fillStyle = "#fff"; g.font = "bold 9px Arial"; g.textAlign = "center"; g.fillText("REB", HOME[0] - 42, HOME[1] - 2); }
+    if (!mudou && anotou > 0 && t < 1) cr.sobram.slice(0, anotou).forEach(function(o){ var q = noCaminho(o, 4, tt); bolinhaC(g, q[0], q[1], 11, tAt, "", true); });
+    if (!mudou && anotou > 0 && acao === "hr" && t < 1) { var q = noCaminho(0, 4, tt); bolinhaC(g, q[0], q[1], 11, tAt, e.bt, true); }
+    if (e.bt && !pegouBase && !(acao === "hr" && t < 1)) bolinhaC(g, HOME[0] - 22, HOME[1] - 4, 11, tAt, e.bt, true);
     // bola
     var bx = null, by = null, alto = 0;
     if (/^(p|sw|f|wp)$/.test(acao) || emJogo) {
