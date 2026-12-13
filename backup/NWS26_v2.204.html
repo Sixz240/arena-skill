@@ -29795,7 +29795,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.203", DATA_V = "10/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.204", DATA_V = "13/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -38678,11 +38678,22 @@ if (typeof module !== "undefined") module.exports = Motor;
   // ---------- escalação ----------
   var FORM = { "4-4-2": ["GOL", "LAT", "ZAG", "ZAG", "LAT", "PON", "MEI", "MEI", "PON", "ATA", "ATA"], "4-3-3": ["GOL", "LAT", "ZAG", "ZAG", "LAT", "MEI", "MEI", "MEI", "PON", "ATA", "PON"], "3-5-2": ["GOL", "ZAG", "ZAG", "ZAG", "PON", "MEI", "MEI", "MEI", "PON", "ATA", "ATA"], "4-5-1": ["GOL", "LAT", "ZAG", "ZAG", "LAT", "PON", "MEI", "MEI", "MEI", "PON", "ATA"], "5-3-2": ["GOL", "LAT", "ZAG", "ZAG", "ZAG", "LAT", "MEI", "MEI", "MEI", "ATA", "ATA"] };
   function nota(j, role){ var h = j.hab || {}; var v = { GOL: h.goleiro * 1.2, ZAG: h.defesa, LAT: h.defesa * 0.6 + h.ala * 0.4, MEI: h.armacao * 0.7 + h.passe * 0.3, PON: h.ala * 0.7 + h.passe * 0.3, ATA: h.finalizacao * 0.8 + h.passe * 0.2 }[role] || 1; return v * (0.85 + (h.forma || 5) * 0.03); }
-  function escAuto(time, form){
-    form = FORM[form] ? form : "4-4-2"; var usados = {}, xi = [];
-    FORM[form].forEach(function(role){ var best = null, bv = -1; (time.elenco || []).forEach(function(j){ if (usados[j.id]) return; var v = nota(j, role); if (v > bv) { bv = v; best = j; } }); if (best) { usados[best.id] = 1; xi.push(best.id); } });
+  function escAuto(time, form, fora){
+    form = FORM[form] ? form : "4-4-2"; fora = fora || {}; var usados = {}, xi = [];
+    FORM[form].forEach(function(role){ var best = null, bv = -1e9; (time.elenco || []).forEach(function(j){ if (usados[j.id]) return; var v = nota(j, role) - (fora[j.id] ? 1000 : 0); if (v > bv) { bv = v; best = j; } }); if (best) { usados[best.id] = 1; xi.push(best.id); } });
     return { form: form, xi: xi, subs: [] };
   }
+  // ---------- lesões e suspensões (tiradas das partidas já jogadas, iguais para todo mundo) ----------
+  // lesão na rodada r por n jogos: fica fora das rodadas r+1 até r+n. Vermelho: fica fora da rodada r+1.
+  function indisponiveis(id, R){
+    var out = {};
+    Object.keys(S.partidas).forEach(function(g){ var P = S.partidas[g] || {}; Object.keys(P).forEach(function(Rs){ var r = +Rs; if (r >= R || r < R - 12) return; var l = P[Rs] || {};
+      Object.keys(l).forEach(function(i){ var p = l[i]; if (!p) return; var lado = p.casa === id ? 0 : p.fora === id ? 1 : -1; if (lado < 0) return;
+        (p.les || []).forEach(function(x){ if (x && x[0] === lado && r + x[2] >= R) { var v = r + x[2] + 1; if (!out[x[1]] || out[x[1]].volta < v) out[x[1]] = { tipo: "lesao", volta: v, txt: x[3] || "" }; } });
+        (p.exp || []).forEach(function(x){ if (x && x[0] === lado && r + 1 >= R && !out[x[1]]) out[x[1]] = { tipo: "suspenso", volta: r + 2 }; }); }); }); });
+    return out;
+  }
+  function seloFora(f){ return !f ? "" : f.tipo === "lesao" ? "🚑 lesionado" : "🟥 suspenso"; }
   function escValida(e, time){
     if (!e || !FORM[e.form] || !e.xi || e.xi.length !== 11) return false;
     var ids = {}; (time.elenco || []).forEach(function(j){ ids[j.id] = 1; }); var vis = {};
@@ -38691,7 +38702,17 @@ if (typeof module !== "undefined") module.exports = Motor;
   function escDe(time, R){
     var E = S.escalacoes[time.id] || {}, ks = Object.keys(E).map(Number).sort(function(a, b){ return a - b; }), k = null;
     ks.forEach(function(x){ if (x <= R) k = x; }); if (k === null && ks.length) k = ks[0];
-    var e = k !== null ? E[k] : null; return escValida(e, time) ? e : escAuto(time);
+    var e = k !== null ? E[k] : null, fora = indisponiveis(time.id, R);
+    if (!escValida(e, time)) e = escAuto(time, null, fora);
+    else {
+      // quem está lesionado ou suspenso sai e entra o melhor reserva para a posição
+      e = JSON.parse(JSON.stringify(e)); var usados = {}; e.xi.forEach(function(id){ usados[id] = 1; });
+      e.xi = e.xi.map(function(id, i){ if (!fora[id]) return id; var role = FORM[e.form][i], best = null, bv = -1;
+        (time.elenco || []).forEach(function(j){ if (usados[j.id] || fora[j.id]) return; var v = nota(j, role); if (v > bv) { bv = v; best = j; } });
+        if (best) { usados[best.id] = 1; return best.id; } return id; });
+      e.subs = (e.subs || []).filter(function(s){ return !fora[s.entra]; });
+    }
+    e.fora = fora; return e;
   }
   function jogPorId(time, id){ var l = time.elenco || []; for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
   function sobrenome(j){ return j ? ultimaPalavra(j.nome) : "?"; }
@@ -38727,8 +38748,9 @@ if (typeof module !== "undefined") module.exports = Motor;
   };
   var ultFrase = "";
   function frase(r, tipo, d){ var f = pega(r, FRASES[tipo]); if (f === ultFrase && FRASES[tipo].length > 1) f = pega(r, FRASES[tipo]); ultFrase = f; return f.replace(/\{(\w)\}/g, function(m, k){ return d[k] == null ? "" : d[k]; }); }
+  var LESOES = [["um desconforto muscular", [1, 1], 40], ["uma lesão na coxa", [2, 3], 30], ["uma entorse no tornozelo", [2, 4], 18], ["uma lesão no joelho", [4, 8], 9], ["uma fratura", [8, 12], 3]];
   function subsDoBot(time, e){
-    var xi = e.xi.slice(), banco = (time.elenco || []).filter(function(j){ return xi.indexOf(j.id) < 0; }), roles = FORM[e.form], subs = [], minutos = [62, 70, 78];
+    var fora = e.fora || {}, xi = e.xi.slice(), banco = (time.elenco || []).filter(function(j){ return xi.indexOf(j.id) < 0 && !fora[j.id]; }), roles = FORM[e.form], subs = [], minutos = [62, 70, 78];
     ["ATA", "PON", "MEI"].forEach(function(role, n){ var ixs = []; roles.forEach(function(r, i){ if (r === role) ixs.push(i); }); if (!ixs.length) return;
       var sai = ixs.map(function(i){ return xi[i]; }).sort(function(a, b){ return ((jogPorId(time, a).hab || {}).resistencia || 5) - ((jogPorId(time, b).hab || {}).resistencia || 5); })[0];
       var entra = banco.filter(function(j){ return j.pos !== "GOL"; }).sort(function(a, b){ return nota(b, role) - nota(a, role); })[0];
@@ -38741,13 +38763,14 @@ if (typeof module !== "undefined") module.exports = Motor;
     var campo = escs.map(function(e){ var c = {}; e.xi.forEach(function(id, i){ c[id] = { role: FORM[e.form][i], entrou: 0 }; }); return c; });
     var part = escs.map(function(e){ return e.xi.map(function(id, i){ return [id, FORM[e.form][i]]; }); });
     var usados = escs.map(function(e){ var u = {}; e.xi.forEach(function(id){ u[id] = 1; }); return u; }), nsubs = [0, 0], amarelos = {}, est = (A.estadio && A.estadio.nome) || ("Estádio " + ultimaPalavra(A.nome));
+    var les = [], exp = [], foras = [eA.fora || {}, eB.fora || {}];
     var cap = (A.estadio && A.estadio.cap) || 6000, publico = Math.round(cap * Math.max(0.3, Math.min(1, 0.5 + r() * 0.35 + ((A.nivel || 5) - 5) * 0.03)));
     function nm(lado, id){ return sobrenome(jogPorId(times[lado], id)); }
     function add(h, m, tipo, lado, txt){ ev.push([h, m, tipo, lado, txt, g[0], g[1]]); }
     add(1, 0, "inicio", -1, "🎙️ Boa noite, torcedor! Bem-vindo ao " + est + ", " + publico.toLocaleString("pt-BR") + " pessoas aqui. " + A.nome + " (" + eA.form + ") contra " + B.nome + " (" + eB.form + ").");
     add(1, 0, "apito", -1, "Apita o árbitro e rola a bola! Começa o jogo!");
     function jogaMinuto(h, m){
-      [0, 1].forEach(function(l){ subs[l].forEach(function(s){ if (+s.min !== m || s.feito || nsubs[l] >= 5) return; if (!campo[l][s.sai] || usados[l][s.entra] || !jogPorId(times[l], s.entra)) return;
+      [0, 1].forEach(function(l){ subs[l].forEach(function(s){ if (+s.min !== m || s.feito || nsubs[l] >= 5) return; if (!campo[l][s.sai] || usados[l][s.entra] || foras[l][s.entra] || !jogPorId(times[l], s.entra)) return;
         campo[l][s.entra] = { role: campo[l][s.sai].role, entrou: m }; part[l].push([s.entra, campo[l][s.sai].role]); delete campo[l][s.sai]; usados[l][s.entra] = 1; nsubs[l]++; s.feito = true;
         add(h, m, "sub", l, "🔁 Substituição no " + times[l].nome + ": sai " + nm(l, s.sai) + ", entra " + nm(l, s.entra) + "."); }); });
       var sA = setores(A, campo[0], m), sB = setores(B, campo[1], m); sA.meio *= 1.06;
@@ -38765,8 +38788,22 @@ if (typeof module !== "undefined") module.exports = Motor;
       }
       if (x < 0.14) { var lc = r() < 0.5 ? 0 : 1, cand = Object.keys(campo[lc]).filter(function(id){ return campo[lc][id].role !== "GOL"; }), q = pega(r, cand), key = lc + ":" + q;
         var direto = r() < 0.06, d2 = { a: nm(lc, q), t: times[lc].nome };
-        if (direto || amarelos[key]) { delete campo[lc][q]; add(h, m, "vermelho", lc, frase(r, "vermelho", d2)); } else { amarelos[key] = 1; add(h, m, "amarelo", lc, frase(r, "amarelo", d2)); }
+        if (direto || amarelos[key]) { delete campo[lc][q]; exp.push([lc, q]); add(h, m, "vermelho", lc, frase(r, "vermelho", d2) + " Vai cumprir suspensão no próximo jogo."); } else { amarelos[key] = 1; add(h, m, "amarelo", lc, frase(r, "amarelo", d2)); }
         return; }
+      if (x < 0.1425) { // lesão (mais ou menos 1 a cada 4 jogos)
+        var ll = r() < 0.5 ? 0 : 1, emCampo = Object.keys(campo[ll]), mach = sorteiaPeso(r, emCampo, function(id){ var j = jogPorId(times[ll], id); return campo[ll][id].role === "GOL" ? 0.3 : 1 + (10 - ((j && j.hab && j.hab.resistencia) || 5)) * 0.15; });
+        if (!mach) return;
+        var tipoL = sorteiaPeso(r, LESOES, function(x){ return x[2]; }), nj = entre(r, tipoL[1][0], tipoL[1][1]), role = campo[ll][mach].role;
+        delete campo[ll][mach]; les.push([ll, mach, nj, tipoL[0]]);
+        var txtL = "🚑 " + nm(ll, mach) + " sente " + tipoL[0] + " e não tem condições de seguir. Desfalque por " + nj + (nj > 1 ? " jogos." : " jogo.");
+        if (nsubs[ll] < 5) {
+          var ent = (times[ll].elenco || []).filter(function(j){ return !usados[ll][j.id] && !foras[ll][j.id] && (role === "GOL" ? true : j.pos !== "GOL"); }).sort(function(a, b){ return nota(b, role) - nota(a, role); })[0];
+          if (ent) { campo[ll][ent.id] = { role: role, entrou: m }; part[ll].push([ent.id, role]); usados[ll][ent.id] = 1; nsubs[ll]++; txtL += " 🔁 Entra " + sobrenome(ent) + " no lugar."; }
+          else txtL += " O " + times[ll].nome + " fica com um a menos.";
+        } else txtL += " O " + times[ll].nome + " já fez as 5 trocas e fica com um a menos.";
+        add(h, m, "lesao", ll, txtL);
+        return;
+      }
       if (x < 0.36) { var lt = r() < pA ? 0 : 1, li = Object.keys(campo[lt]); add(h, m, "texto", lt, r() < 0.15 ? frase(r, "torcida", { e: est, t: times[lt].nome }) : frase(r, "toque", { a: nm(lt, pega(r, li)), b: nm(lt, pega(r, li)), t: times[lt].nome })); }
     }
     for (var m = 1; m <= 45 + T.a1; m++) { if (m === 45) add(1, 45, "acr", -1, "⏱️ O quarto árbitro mostra a placa: mais " + T.a1 + " minuto(s) de acréscimo."); jogaMinuto(1, m); }
@@ -38776,7 +38813,7 @@ if (typeof module !== "undefined") module.exports = Motor;
     var fim = g[0] > g[1] ? "Vitória do " + A.nome + "!" : g[1] > g[0] ? "Vitória do " + B.nome + " fora de casa!" : "Empate!";
     add(2, 90 + T.a2, "fim", -1, "🏁 Fim de jogo! " + A.nome + " " + g[0] + " x " + g[1] + " " + B.nome + ". " + fim);
     function lista(lado){ return escs[lado].xi.map(function(id, i){ return [nm(lado, id), FORM[escs[lado].form][i]]; }); }
-    return { T: T, ev: ev, g: g, publico: publico, renda: publico * 35, estadio: est, xi: [lista(0), lista(1)], form: [eA.form, eB.form], part: part };
+    return { T: T, ev: ev, g: g, publico: publico, renda: publico * 35, estadio: est, xi: [lista(0), lista(1)], form: [eA.form, eB.form], part: part, les: les, exp: exp };
   }
   // cria as partidas que já começaram e ainda não existem (a primeira pessoa que abrir grava pra todos)
   var gerando = {};
@@ -38789,7 +38826,8 @@ if (typeof module !== "undefined") module.exports = Motor;
         if (S.partidas[k] && S.partidas[k][R] && S.partidas[k][R][i]) return;
         var A = timePorId(k, par[0]), B = timePorId(k, par[1]); if (!A || !B) return;
         var res = simular(k + ":" + R + ":" + i + ":" + inicio(), A, B, escDe(A, R), escDe(B, R));
-        var rec = { casa: A.id, fora: B.id, nc: A.nome, nf: B.nome, ec: A.escudo, ef: B.escudo, ko: kickoff(R), T: res.T, ev: res.ev, g: res.g, publico: res.publico, renda: res.renda, estadio: res.estadio, xi: res.xi, form: res.form, part: res.part };
+        var rec = { casa: A.id, fora: B.id, nc: A.nome, nf: B.nome, ec: A.escudo, ef: B.escudo, ko: kickoff(R), T: res.T, ev: res.ev, g: res.g, publico: res.publico, renda: res.renda, estadio: res.estadio, xi: res.xi, form: res.form, part: res.part, les: res.les, exp: res.exp };
+        setLocal("partidas/" + k + "/" + R + "/" + i, rec); // a rodada seguinte já sabe quem se machucou
         pr.push(transacao("partidas/" + k + "/" + R + "/" + i, function(cur){ return cur || rec; }));
       });
     }
@@ -38854,7 +38892,12 @@ if (typeof module !== "undefined") module.exports = Motor;
         pr.push(addTrofeu(k, c.t.id, { tipo: "campeao", txt: "Campeão da " + nomeGrupo(k), temporada: T + 1, dono: c.t.bot ? "" : (c.t.dono || ""), time: c.t.nome, t: agora() }));
         if (!c.t.bot) pr.push(somar("ligas/" + k + "/" + c.t.id + "/caixaBase", PREMIO_CAMPEAO)); });
       // todo mundo fica 1 ano mais velho; jogador com 31+ pode perder um pouco de habilidade
-      grupos.forEach(function(k){ slotsDe(k).forEach(function(t){ pr.push(gravar("ligas/" + k + "/" + t.id + "/elenco", envelhecer(t.elenco || [], "env:" + T + ":" + t.id))); }); });
+      // quem tem 35+ pode se aposentar: sai do elenco e a base sobe um garoto no lugar
+      grupos.forEach(function(k){ slotsDe(k).forEach(function(t){ var v = envelhecer(t.elenco || [], "env:" + T + ":" + t.id), el = v.el;
+        v.apos.forEach(function(j, n){ var novo = jogadorGerado(t.id + ":base:" + T + ":" + n, j.pos, Math.max(2, (t.nivel || j.nivel || 5) - 2)); novo.idade = 17 + (hash(novo.id) % 3); novo.base = true; novo.preco = precoSugerido(novo.nivel, novo.idade); novo.salario = salario(novo.preco); el.push(novo);
+          if (S.mercado[j.id]) pr.push(gravar("mercado/" + j.id, null)); });
+        pr.push(gravar("ligas/" + k + "/" + t.id + "/elenco", el));
+        if (v.apos.length) pr.push(gravar("ligas/" + k + "/" + t.id + "/aposentados", v.apos.map(function(j){ return { nome: j.nome, pos: j.pos, idade: j.idade, pais: j.pais, nivel: j.nivel, temporada: T + 1 }; }).concat(t.aposentados || []).slice(0, 20))); }); });
       Object.keys(S.mercado).forEach(function(id){ var j = S.mercado[id]; if (j && !j.real) pr.push(gravar("mercado/" + id + "/idade", (j.idade || 20) + 1)); });
       // subida e rebaixamento entre cada divisão e a de cima
       for (var d = 2; d <= NDIV; d++) {
@@ -38879,11 +38922,14 @@ if (typeof module !== "undefined") module.exports = Motor;
   }
   function temporadaAtual(){ return inicio() ? Math.floor(Math.max(0, Math.floor((agora() - inicio()) / passo())) / RODADAS) : 0; }
 
+  // chance de pendurar as chuteiras na virada da temporada (jogador real, colocado pelo admin, não se aposenta sozinho)
+  function chanceAposentar(idade){ return idade >= 38 ? 1 : idade >= 37 ? 0.75 : idade >= 36 ? 0.5 : idade >= 35 ? 0.3 : 0; }
   function envelhecer(el, sem){
-    var r = gerador(sem);
-    return el.map(function(j0){ var j = JSON.parse(JSON.stringify(j0)); j.idade = (j.idade || 20) + 1; j.hab = j.hab || {};
+    var r = gerador(sem), apos = [];
+    var novo = el.map(function(j0){ var j = JSON.parse(JSON.stringify(j0)); j.idade = (j.idade || 20) + 1; j.hab = j.hab || {};
       if (j.idade >= 31 && r() < (j.idade >= 34 ? 0.5 : 0.25)) { var k = pega(r, Object.keys(PERFIL[j.pos] || PERFIL.MEI)); if ((j.hab[k] || 1) > 1) { j.hab[k]--; j.caiu = (j.caiu || 0) + 1; recalcNivel(j); } }
-      return j; });
+      return j; }).filter(function(j){ if (!j.real && r() < chanceAposentar(j.idade)) { apos.push(j); return false; } return true; });
+    return { el: novo, apos: apos };
   }
   // ---------- salários: a folha semanal é cobrada aos poucos, 1/7 depois de cada jogo ----------
   function folha(t){ return (t.elenco || []).reduce(function(a, j){ return a + (j.salario || 0); }, 0); }
@@ -39090,8 +39136,13 @@ if (typeof module !== "undefined") module.exports = Motor;
     h += '<details class="pt-card"><summary style="cursor:pointer;font-weight:700">✏️ Mudar nome ou escudo do time</summary><input id="pt-nome" maxlength="28" value="' + esc(t.nome) + '" style="width:100%;margin:.4rem 0">' +
       '<div class="pt-grade">' + livres.map(function(e){ return '<div class="pt-esc' + (escolhido && escolhido.chave === e.chave ? " on" : "") + '" data-k="' + esc(e.chave) + '"><img src="' + e.src + '" alt="">' + esc(e.nome) + "</div>"; }).join("") + "</div>" +
       '<button class="pt-btn" id="pt-salvar" style="margin-top:.5rem;width:100%">💾 Salvar</button></details>';
+    var foraT = indisponiveis(t.id, proximaRodada()), nFora = Object.keys(foraT).filter(function(id){ return jogPorId(t, id); });
+    if (nFora.length) h += '<div class="pt-card"><b>🚑 Desfalques para o próximo jogo</b>' + nFora.map(function(id){ var f = foraT[id], j = jogPorId(t, id); return '<div style="font-size:.82rem;margin:.25rem 0">' + seloFora(f) + " • <b>" + esc(j.nome) + "</b> (" + j.pos + ")" + (f.txt ? " • " + esc(f.txt) : "") + " • volta na " + nomeRodada(f.volta) + "</div>"; }).join("") + '<div style="font-size:.72rem;opacity:.75">Na escalação automática eles já ficam de fora. Se estiverem na sua escalação, o melhor reserva da posição entra no lugar.</div></div>';
+    if ((t.aposentados || []).length) h += '<details class="pt-card"><summary style="cursor:pointer;font-weight:700">👴 Aposentadorias (' + t.aposentados.length + ")</summary>" + t.aposentados.map(function(a){ return '<div style="font-size:.8rem;margin:.25rem 0">' + bandeira(a.pais) + " <b>" + esc(a.nome) + "</b> (" + (POS[a.pos] || a.pos) + ") pendurou as chuteiras aos " + a.idade + " anos • fim da temporada " + (a.temporada - 1) + "</div>"; }).join("") + '<div style="font-size:.72rem;opacity:.75">Jogador com 35 anos ou mais pode se aposentar na virada da temporada. Um garoto da base sobe no lugar.</div></details>';
     h += '<h3 style="margin:.8rem 0 .2rem">Elenco (' + (t.elenco || []).length + ') <span class="pt-div">🏆 ' + esc(nomeGrupo(k)) + "</span></h3>" + (t.elenco || []).map(function(j){ var mv = S.mercado[j.id];
       var ex = mv ? '<div style="margin-top:.4rem;font-size:.8rem">🏷️ À venda por <b>' + dinheiro(mv.preco) + '</b> <button class="pt-btn" data-tirarvenda="' + esc(j.id) + '" style="padding:.3rem .6rem;background:#7a1f1f">Tirar da venda</button></div>' : '<button class="pt-btn" data-vender="' + esc(j.id) + '" style="margin-top:.4rem;padding:.3rem .7rem;background:#7a5a10">💰 Vender</button>';
+      if (foraT[j.id]) ex = '<div style="margin-top:.3rem;font-size:.8rem;color:#ff9f6b;font-weight:700">' + seloFora(foraT[j.id]) + " • volta na " + nomeRodada(foraT[j.id].volta) + "</div>" + ex;
+      if (j.idade >= 35 && !j.real) ex = '<div style="margin-top:.2rem;font-size:.75rem;opacity:.8">👴 Pode se aposentar no fim da temporada (' + Math.round(chanceAposentar(j.idade + 1) * 100) + "% de chance)</div>" + ex;
       return cartaoJogador(j, t.cores || ["#1f7a46", "#ffffff"], ex, { nome: t.nome, div: nomeGrupo(k) }); }).join("");
     return h;
   }
@@ -39101,9 +39152,10 @@ if (typeof module !== "undefined") module.exports = Motor;
     if (prox) R = prox.R;
     if (!rasc || rascRodada !== R + ":" + t.id) { var e = escDe(t, R); rasc = JSON.parse(JSON.stringify({ form: e.form, xi: e.xi, subs: e.subs || [] })); rascRodada = R + ":" + t.id; }
     while (rasc.subs.length < 3) rasc.subs.push({ min: "", sai: "", entra: "" });
-    var adv = prox ? timePorId(k, prox.par[0] === t.id ? prox.par[1] : prox.par[0]) : null, roles = FORM[rasc.form];
-    var opts = function(sel, filtro){ return '<option value="">—</option>' + (t.elenco || []).filter(filtro || function(){ return true; }).map(function(j){ return '<option value="' + j.id + '"' + (j.id === sel ? " selected" : "") + ">" + esc(j.nome) + " (" + j.pos + " " + j.nivel + ")</option>"; }).join(""); };
+    var adv = prox ? timePorId(k, prox.par[0] === t.id ? prox.par[1] : prox.par[0]) : null, roles = FORM[rasc.form], foraE = indisponiveis(t.id, R);
+    var opts = function(sel, filtro){ return '<option value="">—</option>' + (t.elenco || []).filter(filtro || function(){ return true; }).map(function(j){ return '<option value="' + j.id + '"' + (j.id === sel ? " selected" : "") + ">" + esc(j.nome) + " (" + j.pos + " " + j.nivel + ")" + (foraE[j.id] ? " " + seloFora(foraE[j.id]) : "") + "</option>"; }).join(""); };
     var h = '<div class="pt-card"><b>📋 Escalação</b><div style="font-size:.8rem;opacity:.85;margin:.3rem 0">Vale para a ' + (prox ? nomeRodada(prox.R) + " • " + (prox.par[0] === t.id ? "em casa" : "fora") + " contra <b>" + esc(adv ? adv.nome : "?") + "</b> • " + dataHora(kickoff(prox.R)) : "próximo jogo") + ". Depois que o jogo começa, a escalação fica travada e o que você salvar vale para o jogo seguinte.</div>" +
+      (Object.keys(foraE).some(function(id){ return jogPorId(t, id); }) ? '<div style="font-size:.8rem;color:#ff9f6b;margin:.2rem 0 .4rem">Fora deste jogo: ' + Object.keys(foraE).filter(function(id){ return jogPorId(t, id); }).map(function(id){ return esc(sobrenome(jogPorId(t, id))) + " (" + seloFora(foraE[id]) + ")"; }).join(", ") + "</div>" : "") +
       'Esquema: <select id="pt-form">' + Object.keys(FORM).map(function(f){ return "<option" + (f === rasc.form ? " selected" : "") + ">" + f + "</option>"; }).join("") + "</select></div>";
     h += '<div class="pt-card">' + roles.map(function(role, i){ return '<div style="display:flex;gap:.4rem;align-items:center;margin:.2rem 0"><b style="width:3rem;font-size:.8rem">' + role + '</b><select data-xi="' + i + '" style="flex:1">' + opts(rasc.xi[i]) + "</select></div>"; }).join("") + "</div>";
     h += '<div class="pt-card"><b>🔁 Substituições programadas</b><div style="font-size:.78rem;opacity:.8;margin:.2rem 0 .4rem">Escolha o minuto (1 a 90) em que o jogador sai e quem entra. O narrador anuncia na hora.</div>' +
@@ -39116,6 +39168,8 @@ if (typeof module !== "undefined") module.exports = Motor;
     if (rasc.xi.filter(Boolean).length !== 11) { msg.textContent = "⚠️ Escale os 11 titulares."; return; }
     var e = { form: rasc.form, xi: rasc.xi.slice(), subs: [] };
     if (!escValida(e, t)) { msg.textContent = "⚠️ Tem jogador repetido na escalação."; return; }
+    var foraS = indisponiveis(t.id, +rascRodada.split(":")[0]), ruim = e.xi.filter(function(id){ return foraS[id]; });
+    if (ruim.length) { msg.textContent = "⚠️ " + ruim.map(function(id){ return sobrenome(jogPorId(t, id)) + " está " + (foraS[id].tipo === "lesao" ? "lesionado" : "suspenso"); }).join(", ") + ". Escolha outro jogador."; return; }
     var usados = {};
     for (var n = 0; n < rasc.subs.length; n++) { var s = rasc.subs[n]; if (!s.min && !s.sai && !s.entra) continue;
       var mi = +s.min; if (!(mi >= 1 && mi <= 90) || !s.sai || !s.entra) { msg.textContent = "⚠️ Substituição " + (n + 1) + ": preencha minuto (1 a 90), quem sai e quem entra."; return; }
@@ -39272,12 +39326,12 @@ if (typeof module !== "undefined") module.exports = Motor;
     var sv = $("pt-salvar"); if (sv) sv.onclick = function(){ if (!escolhido) { alert("Escolha um escudo."); return; } sv.disabled = true; criarMeuTime($("pt-nome").value, escolhido).then(function(){ sv.disabled = false; redesenhar(); }); };
     c.querySelectorAll("[data-tirar]").forEach(function(b){ b.onclick = function(){ if (confirm("Tirar esse jogador do mercado?")) removerDoMercado(b.getAttribute("data-tirar")); }; });
     if ($("pt-form")) {
-      $("pt-form").onchange = function(){ var t = meuTime().time; var e = escAuto(t, this.value); rasc.form = e.form; rasc.xi = e.xi; redesenhar(); };
+      $("pt-form").onchange = function(){ var t = meuTime().time; var e = escAuto(t, this.value, indisponiveis(t.id, +rascRodada.split(":")[0])); rasc.form = e.form; rasc.xi = e.xi; redesenhar(); };
       c.querySelectorAll("[data-xi]").forEach(function(s){ s.onchange = function(){ rasc.xi[+s.getAttribute("data-xi")] = s.value; }; });
       c.querySelectorAll("[data-smin]").forEach(function(s){ s.oninput = function(){ rasc.subs[+s.getAttribute("data-smin")].min = s.value; }; });
       c.querySelectorAll("[data-ssai]").forEach(function(s){ s.onchange = function(){ rasc.subs[+s.getAttribute("data-ssai")].sai = s.value; }; });
       c.querySelectorAll("[data-sent]").forEach(function(s){ s.onchange = function(){ rasc.subs[+s.getAttribute("data-sent")].entra = s.value; }; });
-      $("pt-esc-auto").onclick = function(){ var e = escAuto(meuTime().time, rasc.form); rasc.xi = e.xi; redesenhar(); };
+      $("pt-esc-auto").onclick = function(){ var e = escAuto(meuTime().time, rasc.form, indisponiveis(meuTime().time.id, +rascRodada.split(":")[0])); rasc.xi = e.xi; redesenhar(); };
       $("pt-esc-salvar").onclick = salvarEscalacao;
     }
     if ($("pt-est-salvar")) $("pt-est-salvar").onclick = function(){ renomearEstadio($("pt-est-nome").value); };
@@ -39365,7 +39419,7 @@ if (typeof module !== "undefined") module.exports = Motor;
   setInterval(function(){ try { if (admin()) caixaAdmin(); } catch(e){} }, 1500);
 
 
-  window.__penalty = { cobrarSalarios: cobrarSalarios, folha: folha, fecharTemporada: fecharTemporada, verificarTemporada: verificarTemporada, aplicarTreinos: aplicarTreinos, mudarTreino: mudarTreino, mandarOlheiro: mandarOlheiro, decidirJovem: decidirJovem, venderJogador: venderJogador, comprarJogador: comprarJogador, abrirPerfil: abrirPerfil, grupoDoTime: grupoDoTime, abrir: abrir, abrirJogo: abrirJogo, rostoSVG: rostoSVG, todosEscudos: todosEscudos, addJogadorReal: addJogadorReal, encherLigaComBots: encherLigaComBots, limparBots: limparBots, criarMeuTime: criarMeuTime, precoSugerido: precoSugerido, estado: S, jogadorGerado: jogadorGerado, cartasDe: cartasDe, NDIV: NDIV,
+  window.__penalty = { indisponiveis: indisponiveis, escDe: escDe, envelhecer: envelhecer, cobrarSalarios: cobrarSalarios, folha: folha, fecharTemporada: fecharTemporada, verificarTemporada: verificarTemporada, aplicarTreinos: aplicarTreinos, mudarTreino: mudarTreino, mandarOlheiro: mandarOlheiro, decidirJovem: decidirJovem, venderJogador: venderJogador, comprarJogador: comprarJogador, abrirPerfil: abrirPerfil, grupoDoTime: grupoDoTime, abrir: abrir, abrirJogo: abrirJogo, rostoSVG: rostoSVG, todosEscudos: todosEscudos, addJogadorReal: addJogadorReal, encherLigaComBots: encherLigaComBots, limparBots: limparBots, criarMeuTime: criarMeuTime, precoSugerido: precoSugerido, estado: S, jogadorGerado: jogadorGerado, cartasDe: cartasDe, NDIV: NDIV,
     simular: simular, escAuto: escAuto, gerarPendentes: gerarPendentes, jogosDaRodada: jogosDaRodada, classificacao: classificacao, slotsDe: slotsDe, meuTime: meuTime, kickoff: kickoff, reiniciarTemporada: reiniciarTemporada, caixa: caixa, partida: partida, rodadaEmFoco: rodadaEmFoco };
 })();
 
