@@ -115,7 +115,7 @@ local escala = mk("UIScale", { Scale = 1 }, palco)
 
 -- etiqueta de versao (para saber qual arquivo esta rodando)
 mk("TextLabel", { Name = "Versao", Size = UDim2.fromOffset(220, 18), Position = UDim2.new(1, -228, 0, 4),
-	BackgroundTransparency = 1, Text = "LWF versao 35 (animacao, carrinho, goleiro, seta, varios estadios)", TextColor3 = Color3.new(1, 1, 1),
+	BackgroundTransparency = 1, Text = "LWF versao 36 (ponte do goleiro, bots mais justos)", TextColor3 = Color3.new(1, 1, 1),
 	TextStrokeTransparency = 0.4, TextXAlignment = Enum.TextXAlignment.Right, Font = Enum.Font.GothamBold, TextSize = 14 }, gui)
 
 local function ajustarEscala()
@@ -931,6 +931,11 @@ local bCarrinho = botaoAcao("CARRINHO", "Q", 76, UDim2.fromOffset(0, 230), COR.t
 local bPedir = botaoAcao("PEDIR", "G", 50, UDim2.fromOffset(200, -40), COR.texto)
 local bTravar = botaoAcao("TRAVAR", "T", 50, UDim2.fromOffset(256, -40), COR.texto)
 local bTrocar = botaoAcao("TROCAR", "C", 64, UDim2.fromOffset(100, 236), COR.ouro)
+-- goleiro: ponte alta e ponte baixa (direcao = para onde voce esta andando)
+local bPonte = botaoAcao("PONTE", "Z", 84, UDim2.fromOffset(-100, 40), COR.ouro)
+local bPonteBaixa = botaoAcao("P. BAIXA", "X", 84, UDim2.fromOffset(-100, 140), COR.ouro)
+bPonte.Visible = false
+bPonteBaixa.Visible = false
 bTrocar.Visible = false
 local modoInter = false
 local txtControle = texto({ Size = UDim2.fromOffset(320, 22), Position = UDim2.new(0.5, -160, 0, 54), Text = "", TextColor3 = COR.ouro,
@@ -963,6 +968,10 @@ local function atualizarBotoes()
 	acender(bRoubar, not possuoBola)
 	acender(bCarrinho, true)
 	acender(bPedir, not possuoBola)
+	local ch = player.Character
+	local gk = emPartida and ch ~= nil and ch:GetAttribute("LWFGk") == true
+	bPonte.Visible = gk
+	bPonteBaixa.Visible = gk
 	bTravar.BackgroundColor3 = travado and COR.ouro or COR.texto
 end
 
@@ -1172,6 +1181,35 @@ local function fazerDrible(dirMundo)
 	remote:FireServer("drible")
 end
 
+local ultimaPonte = 0
+local function souGoleiro()
+	local ch = player.Character
+	return ch and ch:GetAttribute("LWFGk") == true
+end
+local function fazerPonte(tipo)
+	if not emPartida or caido or not souGoleiro() then return end
+	if os.clock() - ultimaPonte < 1.3 then return end
+	ultimaPonte = os.clock()
+	local _, hum, root = meuBoneco()
+	if not root then return end
+	local d = hum.MoveDirection
+	d = Vector3.new(d.X, 0, d.Z)
+	if d.Magnitude > 0.2 then
+		d = d.Unit
+		impulso(d, C.PONTE_VEL, 0.32)
+	else
+		d = Vector3.zero
+	end
+	if tipo == "alta" then
+		root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, 26, root.AssemblyLinearVelocity.Z)
+	end
+	local animador = hum:FindFirstChildOfClass("Animator")
+	if animador then
+		for _, t in ipairs(animador:GetPlayingAnimationTracks()) do t:Stop(0.05) end
+	end
+	remote:FireServer("ponte", tipo, d)
+end
+
 local function fazerPedir()
 	if emPartida then remote:FireServer("pedir") end
 end
@@ -1197,6 +1235,16 @@ ligarBotao(bChapeu, fazerChapeu)
 ligarBotao(bRoubar, fazerRoubar)
 ligarBotao(bCarrinho, fazerCarrinho)
 ligarBotao(bPedir, fazerPedir)
+ligarBotao(bPonte, function() fazerPonte("alta") end)
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		local ch = player.Character
+		local gk = emPartida and ch ~= nil and ch:GetAttribute("LWFGk") == true
+		if bPonte.Visible ~= gk then bPonte.Visible = gk bPonteBaixa.Visible = gk end
+	end
+end)
+ligarBotao(bPonteBaixa, function() fazerPonte("baixa") end)
 ligarBotao(bTravar, alternarTravar)
 ligarBotao(bTrocar, function() if modoInter then remote:FireServer("trocar") end end)
 
@@ -1258,6 +1306,10 @@ UserInputService.InputBegan:Connect(function(input, processado)
 		fazerCarrinho()
 	elseif k == Enum.KeyCode.G then
 		fazerPedir()
+	elseif k == Enum.KeyCode.Z then
+		fazerPonte("alta")
+	elseif k == Enum.KeyCode.X then
+		fazerPonte("baixa")
 	elseif k == Enum.KeyCode.T then
 		alternarTravar()
 	elseif k == Enum.KeyCode.C and modoInter then
@@ -1427,7 +1479,14 @@ local function cfAnimado(model, cf)
 	local pose = model:GetAttribute("LWFPose")
 	local t = os.clock() + (model:GetAttribute("LWFFase") or 0)
 	local base = CFrame.new(lt.Position) * root.CFrame.Rotation
-	if pose == "carrinho" then
+	if pose == "ponte_alta" or pose == "ponte_baixa" then
+		-- goleiro voando de lado com os bracos esticados
+		local lado = model:GetAttribute("LWFPonteLado") or 0
+		local y = lt.Position.Y
+		if pose == "ponte_baixa" then y = root.Position.Y - root.Size.Y / 2 - hum.HipHeight + 0.9 end
+		local deita = lado == 0 and (pose == "ponte_baixa" and math.rad(80) or 0) or 0
+		base = CFrame.new(lt.Position.X, y, lt.Position.Z) * root.CFrame.Rotation * CFrame.Angles(-deita, 0, -lado * math.rad(pose == "ponte_alta" and 72 or 84))
+	elseif pose == "carrinho" then
 		-- deitado de costas, deslizando com os pes na frente
 		local chao = root.Position.Y - root.Size.Y / 2 - hum.HipHeight
 		base = CFrame.new(lt.Position.X, chao + 0.8, lt.Position.Z) * root.CFrame.Rotation * CFrame.Angles(math.rad(72), 0, 0)

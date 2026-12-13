@@ -112,11 +112,18 @@ C.Elencos = {
 -- boneco articulado (fisica o tempo todo): poses que os "musculos" buscam.
 -- Usado pelo servidor (bots) e pelo cliente (o seu boneco).
 ---------------------------------------------------------------------
+C.VEL_BOT = 16      -- velocidade dos bots (gente anda a 20)
+C.PONTE_VEL = 30    -- velocidade de lado na ponte do goleiro
+
 C.POSES = { -- graus (X, Y, Z) somados a pose normal de cada junta
 	carrinho = { RightHip = { 22, 0, 0 }, RightKnee = { -4, 0, 0 }, LeftHip = { -28, 0, 0 }, LeftKnee = { -105, 0, 0 },
 		RightShoulder = { 0, 0, 75 }, LeftShoulder = { 0, 0, -75 }, Neck = { -35, 0, 0 } },
 	goleiro = { RightShoulder = { 75, 0, 12 }, LeftShoulder = { 75, 0, -12 }, RightElbow = { 35, 0, 0 }, LeftElbow = { 35, 0, 0 } },
 	lateral = { RightShoulder = { 165, 0, -10 }, LeftShoulder = { 165, 0, 10 }, RightElbow = { 45, 0, 0 }, LeftElbow = { 45, 0, 0 } },
+	ponte_alta = { RightShoulder = { 172, 0, 0 }, LeftShoulder = { 172, 0, 0 }, RightElbow = { 6, 0, 0 }, LeftElbow = { 6, 0, 0 },
+		RightHip = { 8, 0, 0 }, LeftHip = { -6, 0, 0 }, RightKnee = { -18, 0, 0 }, LeftKnee = { -8, 0, 0 }, Waist = { 0, 0, 0 }, Neck = { 0, 0, 0 } },
+	ponte_baixa = { RightShoulder = { 165, 0, 0 }, LeftShoulder = { 165, 0, 0 }, RightElbow = { 4, 0, 0 }, LeftElbow = { 4, 0, 0 },
+		RightHip = { 2, 0, 0 }, LeftHip = { -2, 0, 0 }, RightKnee = { -6, 0, 0 }, LeftKnee = { -6, 0, 0 }, Waist = { 0, 0, 0 }, Neck = { 0, 0, 0 } },
 	chute = { RightHip = { 80, 0, 0 }, RightKnee = { -8, 0, 0 }, LeftHip = { -12, 0, 0 }, LeftKnee = { -25, 0, 0 },
 		RightShoulder = { -35, 0, 20 }, LeftShoulder = { 40, 0, -25 }, Waist = { -10, 0, 0 } },
 }

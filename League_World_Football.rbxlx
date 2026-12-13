@@ -112,11 +112,18 @@ C.Elencos = {
 -- boneco articulado (fisica o tempo todo): poses que os "musculos" buscam.
 -- Usado pelo servidor (bots) e pelo cliente (o seu boneco).
 ---------------------------------------------------------------------
+C.VEL_BOT = 16      -- velocidade dos bots (gente anda a 20)
+C.PONTE_VEL = 30    -- velocidade de lado na ponte do goleiro
+
 C.POSES = { -- graus (X, Y, Z) somados a pose normal de cada junta
 	carrinho = { RightHip = { 22, 0, 0 }, RightKnee = { -4, 0, 0 }, LeftHip = { -28, 0, 0 }, LeftKnee = { -105, 0, 0 },
 		RightShoulder = { 0, 0, 75 }, LeftShoulder = { 0, 0, -75 }, Neck = { -35, 0, 0 } },
 	goleiro = { RightShoulder = { 75, 0, 12 }, LeftShoulder = { 75, 0, -12 }, RightElbow = { 35, 0, 0 }, LeftElbow = { 35, 0, 0 } },
 	lateral = { RightShoulder = { 165, 0, -10 }, LeftShoulder = { 165, 0, 10 }, RightElbow = { 45, 0, 0 }, LeftElbow = { 45, 0, 0 } },
+	ponte_alta = { RightShoulder = { 172, 0, 0 }, LeftShoulder = { 172, 0, 0 }, RightElbow = { 6, 0, 0 }, LeftElbow = { 6, 0, 0 },
+		RightHip = { 8, 0, 0 }, LeftHip = { -6, 0, 0 }, RightKnee = { -18, 0, 0 }, LeftKnee = { -8, 0, 0 }, Waist = { 0, 0, 0 }, Neck = { 0, 0, 0 } },
+	ponte_baixa = { RightShoulder = { 165, 0, 0 }, LeftShoulder = { 165, 0, 0 }, RightElbow = { 4, 0, 0 }, LeftElbow = { 4, 0, 0 },
+		RightHip = { 2, 0, 0 }, LeftHip = { -2, 0, 0 }, RightKnee = { -6, 0, 0 }, LeftKnee = { -6, 0, 0 }, Waist = { 0, 0, 0 }, Neck = { 0, 0, 0 } },
 	chute = { RightHip = { 80, 0, 0 }, RightKnee = { -8, 0, 0 }, LeftHip = { -12, 0, 0 }, LeftKnee = { -25, 0, 0 },
 		RightShoulder = { -35, 0, 20 }, LeftShoulder = { 40, 0, -25 }, Waist = { -10, 0, 0 } },
 }
@@ -1076,7 +1083,7 @@ local function congelar(sim)
 	for m, info in pairs(participantes) do
 		local hum = m:FindFirstChildOfClass("Humanoid")
 		if hum then
-			hum.WalkSpeed = sim and 0 or (info.bot and 18 or 20)
+			hum.WalkSpeed = sim and 0 or (info.bot and C.VEL_BOT or 20)
 			hum.JumpPower = sim and 0 or 40
 		end
 	end
@@ -1093,7 +1100,7 @@ local function criarBot(time, lado, slot, gk, numero)
 	rig.Name = (gk and "Goleiro Bot " or "Bot ") .. numero
 	local hum = rig:FindFirstChildOfClass("Humanoid")
 	hum.DisplayName = rig.Name
-	hum.WalkSpeed = 18
+	hum.WalkSpeed = C.VEL_BOT
 	hum.UseJumpPower = true
 	hum.JumpPower = 40
 	rig:SetAttribute("LWFNumero", numero)
@@ -1190,7 +1197,8 @@ local function roubar(m, chance)
 	local info, infoDono = participantes[m], participantes[dono]
 	if not info or not infoDono or info.lado == infoDono.lado then return false end
 	if infoDono.gk then return false end -- goleiro com a bola na mao nao pode ser roubado
-	if (ultimoRoubo[m] or 0) > os.clock() - 0.9 then return false end
+	if (ultimoRoubo[m] or 0) > os.clock() - (info.bot and 1.4 or 0.9) then return false end
+	if info.bot and not infoDono.bot and os.clock() - donoDesde < 0.9 then return false end
 	ultimoRoubo[m] = os.clock()
 	if (protecaoDrible[dono] or 0) > os.clock() then return false end
 	if partida and partida.cobranca and partida.cobranca.m == dono then return false end
@@ -1270,6 +1278,61 @@ local function carrinho(m)
 		if hum and hum.WalkSpeed == 0 and velAntes and velAntes > 0 then hum.WalkSpeed = velAntes end
 	end)
 	return true
+end
+
+-- PONTE do goleiro: "alta" (pula esticado de lado) ou "baixa" (deita e estica rente ao chao)
+local mergulhando = {} -- [model] = {ate=, tipo=, dir=Vector3}
+local ultimaPonte = {}
+local function ponte(m, tipo, dir)
+	local info = participantes[m]
+	if not info or not info.gk or emRagdoll(m) or dono == m then return false end
+	if (ultimaPonte[m] or 0) > os.clock() - 1.3 then return false end
+	local r = raiz(m)
+	if not r then return false end
+	tipo = (tipo == "baixa") and "baixa" or "alta"
+	dir = flat(dir or Vector3.zero)
+	if dir.Magnitude < 0.2 then dir = Vector3.zero else dir = dir.Unit end
+	ultimaPonte[m] = os.clock()
+	mergulhando[m] = { ate = os.clock() + 0.75, tipo = tipo, dir = dir }
+	-- lado do corpo para onde cai (+1 direita do goleiro, -1 esquerda)
+	local direita = r.CFrame.RightVector
+	m:SetAttribute("LWFPonteLado", dir.Magnitude > 0 and (dir:Dot(direita) >= 0 and 1 or -1) or 0)
+	m:SetAttribute("LWFPose", tipo == "alta" and "ponte_alta" or "ponte_baixa")
+	if info.bot then
+		local att = r:FindFirstChild("LWFAtt") or Instance.new("Attachment")
+		att.Name = "LWFAtt"
+		att.Parent = r
+		local lv = Instance.new("LinearVelocity")
+		lv.Attachment0 = att
+		lv.RelativeTo = Enum.ActuatorRelativeTo.World
+		lv.MaxForce = 80000
+		lv.VectorVelocity = dir * C.PONTE_VEL + Vector3.new(0, tipo == "alta" and 14 or -4, 0)
+		lv.Parent = r
+		game:GetService("Debris"):AddItem(lv, 0.32)
+	end
+	local hum = m:FindFirstChildOfClass("Humanoid")
+	local velAntes = hum and hum.WalkSpeed
+	if hum then hum.WalkSpeed = 0 end
+	task.delay(0.95, function()
+		mergulhando[m] = nil
+		if not m.Parent then return end
+		local pz = m:GetAttribute("LWFPose")
+		if pz == "ponte_alta" or pz == "ponte_baixa" then m:SetAttribute("LWFPose", nil) end
+		if hum and hum.WalkSpeed == 0 and velAntes and velAntes > 0 then hum.WalkSpeed = velAntes end
+	end)
+	return true
+end
+
+-- onde a bola vai cruzar a linha do gol que o lado defende (nil se nao vai)
+local function previsaoGol(lado)
+	local gx = golX(lado)
+	local bp, v = bola.Position, bola.AssemblyLinearVelocity
+	if math.abs(v.X) < 8 or (gx - bp.X) / v.X <= 0 then return nil end
+	local tt = (gx - bp.X) / v.X
+	local z = bp.Z + v.Z * tt
+	local y = bp.Y + v.Y * tt - 0.5 * workspace.Gravity * tt * tt
+	if y < CHAO then y = CHAO + 0.6 end
+	return tt, z, y - CHAO
 end
 
 local pedidos = {} -- [model] = ate
@@ -1408,6 +1471,26 @@ local function iaBot(m, info, dt)
 			levarPara(m, posicaoBase(info.lado, info.slot, true), 0)
 			return
 		end
+		if not dono and not mergulhando[m] then
+			local tt, zP, yP = previsaoGol(info.lado)
+			if tt and tt < 0.6 and math.abs(zP) < C.GOAL_W / 2 + 2 and yP < C.GOAL_H + 1.5 then
+				local dz = zP - r.Position.Z
+				local alcance = yP < 6 and 3.2 or 0
+				if math.abs(dz) > alcance or yP > 6 then
+					-- reflexo do bot: as vezes demora ou erra o lado
+					local q = math.random()
+					if q < 0.12 then
+						proximaDecisao[m] = agora + 0.4
+					elseif not proximaDecisao[m] or proximaDecisao[m] <= agora then
+						local lado = dz >= 0 and 1 or -1
+						if q > 0.93 then lado = -lado end
+						ponte(m, yP > 3.4 and "alta" or "baixa", Vector3.new(0, 0, lado * math.min(1, math.abs(dz) / 4 + 0.3)))
+						return
+					end
+				end
+			end
+		end
+		if mergulhando[m] then return end
 		local dBola = (Vector3.new(bp.X, 0, bp.Z) - Vector3.new(gx, 0, 0)).Magnitude
 		local alvo
 		if not dono and dBola < 16 and math.abs(bp.Z) < C.GOAL_W then
@@ -1477,10 +1560,10 @@ local function iaBot(m, info, dt)
 			if rd then alvo = rd.Position + rd.AssemblyLinearVelocity * 0.25 end
 			local dist = (r.Position - alvo).Magnitude
 			if dist < 6 then
-				if math.random() < 0.12 and (ultimoCarrinho[m] or 0) < agora - 4 then
+				if math.random() < 0.06 and (ultimoCarrinho[m] or 0) < agora - 5 then
 					carrinho(m)
 				else
-					roubar(m, 0.35)
+					roubar(m, 0.2)
 				end
 			end
 		end
@@ -1795,7 +1878,7 @@ local function atualizarCobranca(agora)
 			congelar(false)
 		end
 		local hum = m.Parent and m:FindFirstChildOfClass("Humanoid")
-		if hum and info then hum.WalkSpeed = info.bot and 18 or 20 end
+		if hum and info then hum.WalkSpeed = info.bot and C.VEL_BOT or 20 end
 		return
 	end
 	if cb.penalti and partida.estado == "jogando" and agora > cb.ate then
@@ -2704,6 +2787,13 @@ function acoes.drible(plr)
 	if m and dono == m then protecaoDrible[m] = os.clock() + 0.45 end
 end
 
+function acoes.ponte(plr, tipo, dir)
+	local m = meuModelo(plr)
+	if not m or (tipo ~= "alta" and tipo ~= "baixa") then return end
+	if typeof(dir) ~= "Vector3" or dir.X ~= dir.X or dir.Z ~= dir.Z then dir = Vector3.zero end
+	ponte(m, tipo, dir)
+end
+
 function acoes.pedir(plr)
 	local m = meuModelo(plr)
 	if m then pedirBola(m) end
@@ -2821,21 +2911,35 @@ RunService.Heartbeat:Connect(function(dt)
 				if r then
 					local dh = Vector3.new(bp.X - r.Position.X, 0, bp.Z - r.Position.Z).Magnitude
 					local alturaBola = bp.Y - CHAO
-					local raio, alturaMax = 3.6, 4
-					if info.gk then
-						local naArea = math.abs(bp.Z) < 40 and math.abs(bp.X - golX(info.lado)) < 36
-						if naArea then raio, alturaMax = 6, 11 end
-					end
-					if dh < raio and alturaBola < alturaMax and (vel < 75 or info.gk) and dh < md then
+					local raio, alturaMax, velMax = 3.6, 4, 75
+					if info.bot then raio, velMax = 2.9, 52 end
+					local naArea = info.gk and math.abs(bp.Z) < 40 and math.abs(bp.X - golX(info.lado)) < 36
+					if naArea then raio, alturaMax, velMax = 3.8, 6.5, 95 end
+					local mg = naArea and mergulhando[m]
+					if mg then
+						-- maos esticadas: alcance vai pro lado do mergulho
+						local maos = r.Position + mg.dir * 3 + Vector3.new(0, mg.tipo == "alta" and 2.5 or -1.6, 0)
+						local dm = (bp - maos).Magnitude
+						if dm < (mg.tipo == "alta" and 4.6 or 4.2) and dm < md then melhor, md = m, dm end
+					elseif dh < raio and alturaBola < alturaMax and vel < velMax and dh < md then
 						melhor, md = m, dh
 					end
 				end
 			end
 		end
 		if melhor then
-			dono = melhor
-			donoDesde = agora
-			partida.ultimoToque = melhor
+			local im = participantes[melhor]
+			if im and im.gk and vel > 80 and math.random() < 0.55 then
+				-- chute muito forte: o goleiro so espalma (rebote)
+				local v = bola.AssemblyLinearVelocity
+				local sai = Vector3.new(-v.X * 0.25, 14, (math.random() - 0.5) * 50)
+				novoChute(melhor, sai)
+				partida.ultimoToque = melhor
+			else
+				dono = melhor
+				donoDesde = agora
+				partida.ultimoToque = melhor
+			end
 		end
 
 	end
@@ -3201,7 +3305,7 @@ local escala = mk("UIScale", { Scale = 1 }, palco)
 
 -- etiqueta de versao (para saber qual arquivo esta rodando)
 mk("TextLabel", { Name = "Versao", Size = UDim2.fromOffset(220, 18), Position = UDim2.new(1, -228, 0, 4),
-	BackgroundTransparency = 1, Text = "LWF versao 35 (animacao, carrinho, goleiro, seta, varios estadios)", TextColor3 = Color3.new(1, 1, 1),
+	BackgroundTransparency = 1, Text = "LWF versao 36 (ponte do goleiro, bots mais justos)", TextColor3 = Color3.new(1, 1, 1),
 	TextStrokeTransparency = 0.4, TextXAlignment = Enum.TextXAlignment.Right, Font = Enum.Font.GothamBold, TextSize = 14 }, gui)
 
 local function ajustarEscala()
@@ -4017,6 +4121,11 @@ local bCarrinho = botaoAcao("CARRINHO", "Q", 76, UDim2.fromOffset(0, 230), COR.t
 local bPedir = botaoAcao("PEDIR", "G", 50, UDim2.fromOffset(200, -40), COR.texto)
 local bTravar = botaoAcao("TRAVAR", "T", 50, UDim2.fromOffset(256, -40), COR.texto)
 local bTrocar = botaoAcao("TROCAR", "C", 64, UDim2.fromOffset(100, 236), COR.ouro)
+-- goleiro: ponte alta e ponte baixa (direcao = para onde voce esta andando)
+local bPonte = botaoAcao("PONTE", "Z", 84, UDim2.fromOffset(-100, 40), COR.ouro)
+local bPonteBaixa = botaoAcao("P. BAIXA", "X", 84, UDim2.fromOffset(-100, 140), COR.ouro)
+bPonte.Visible = false
+bPonteBaixa.Visible = false
 bTrocar.Visible = false
 local modoInter = false
 local txtControle = texto({ Size = UDim2.fromOffset(320, 22), Position = UDim2.new(0.5, -160, 0, 54), Text = "", TextColor3 = COR.ouro,
@@ -4049,6 +4158,10 @@ local function atualizarBotoes()
 	acender(bRoubar, not possuoBola)
 	acender(bCarrinho, true)
 	acender(bPedir, not possuoBola)
+	local ch = player.Character
+	local gk = emPartida and ch ~= nil and ch:GetAttribute("LWFGk") == true
+	bPonte.Visible = gk
+	bPonteBaixa.Visible = gk
 	bTravar.BackgroundColor3 = travado and COR.ouro or COR.texto
 end
 
@@ -4258,6 +4371,35 @@ local function fazerDrible(dirMundo)
 	remote:FireServer("drible")
 end
 
+local ultimaPonte = 0
+local function souGoleiro()
+	local ch = player.Character
+	return ch and ch:GetAttribute("LWFGk") == true
+end
+local function fazerPonte(tipo)
+	if not emPartida or caido or not souGoleiro() then return end
+	if os.clock() - ultimaPonte < 1.3 then return end
+	ultimaPonte = os.clock()
+	local _, hum, root = meuBoneco()
+	if not root then return end
+	local d = hum.MoveDirection
+	d = Vector3.new(d.X, 0, d.Z)
+	if d.Magnitude > 0.2 then
+		d = d.Unit
+		impulso(d, C.PONTE_VEL, 0.32)
+	else
+		d = Vector3.zero
+	end
+	if tipo == "alta" then
+		root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, 26, root.AssemblyLinearVelocity.Z)
+	end
+	local animador = hum:FindFirstChildOfClass("Animator")
+	if animador then
+		for _, t in ipairs(animador:GetPlayingAnimationTracks()) do t:Stop(0.05) end
+	end
+	remote:FireServer("ponte", tipo, d)
+end
+
 local function fazerPedir()
 	if emPartida then remote:FireServer("pedir") end
 end
@@ -4283,6 +4425,16 @@ ligarBotao(bChapeu, fazerChapeu)
 ligarBotao(bRoubar, fazerRoubar)
 ligarBotao(bCarrinho, fazerCarrinho)
 ligarBotao(bPedir, fazerPedir)
+ligarBotao(bPonte, function() fazerPonte("alta") end)
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		local ch = player.Character
+		local gk = emPartida and ch ~= nil and ch:GetAttribute("LWFGk") == true
+		if bPonte.Visible ~= gk then bPonte.Visible = gk bPonteBaixa.Visible = gk end
+	end
+end)
+ligarBotao(bPonteBaixa, function() fazerPonte("baixa") end)
 ligarBotao(bTravar, alternarTravar)
 ligarBotao(bTrocar, function() if modoInter then remote:FireServer("trocar") end end)
 
@@ -4344,6 +4496,10 @@ UserInputService.InputBegan:Connect(function(input, processado)
 		fazerCarrinho()
 	elseif k == Enum.KeyCode.G then
 		fazerPedir()
+	elseif k == Enum.KeyCode.Z then
+		fazerPonte("alta")
+	elseif k == Enum.KeyCode.X then
+		fazerPonte("baixa")
 	elseif k == Enum.KeyCode.T then
 		alternarTravar()
 	elseif k == Enum.KeyCode.C and modoInter then
@@ -4513,7 +4669,14 @@ local function cfAnimado(model, cf)
 	local pose = model:GetAttribute("LWFPose")
 	local t = os.clock() + (model:GetAttribute("LWFFase") or 0)
 	local base = CFrame.new(lt.Position) * root.CFrame.Rotation
-	if pose == "carrinho" then
+	if pose == "ponte_alta" or pose == "ponte_baixa" then
+		-- goleiro voando de lado com os bracos esticados
+		local lado = model:GetAttribute("LWFPonteLado") or 0
+		local y = lt.Position.Y
+		if pose == "ponte_baixa" then y = root.Position.Y - root.Size.Y / 2 - hum.HipHeight + 0.9 end
+		local deita = lado == 0 and (pose == "ponte_baixa" and math.rad(80) or 0) or 0
+		base = CFrame.new(lt.Position.X, y, lt.Position.Z) * root.CFrame.Rotation * CFrame.Angles(-deita, 0, -lado * math.rad(pose == "ponte_alta" and 72 or 84))
+	elseif pose == "carrinho" then
 		-- deitado de costas, deslizando com os pes na frente
 		local chao = root.Position.Y - root.Size.Y / 2 - hum.HipHeight
 		base = CFrame.new(lt.Position.X, chao + 0.8, lt.Position.Z) * root.CFrame.Rotation * CFrame.Angles(math.rad(72), 0, 0)
