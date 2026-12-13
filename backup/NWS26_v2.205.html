@@ -29795,7 +29795,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.204", DATA_V = "13/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.205", DATA_V = "13/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -38538,7 +38538,7 @@ if (typeof module !== "undefined") module.exports = Motor;
   function ultimaPalavra(n){ var p = String(n || "").trim().split(/\s+/); return p[p.length - 1] || String(n || ""); }
 
   // ---------- estado (Firebase, com cópia local se a nuvem não responder) ----------
-  var CHAVES = ["mercado", "times", "ligas", "ligasInfo", "escudosUsados", "escalacoes", "partidas", "config", "temporadas", "transferencias"];
+  var CHAVES = ["mercado", "times", "ligas", "ligasInfo", "escudosUsados", "escalacoes", "partidas", "config", "temporadas", "transferencias", "propostas"];
   var S = { nuvem: false }; CHAVES.forEach(function(k){ S[k] = {}; });
   function agora(){ return Date.now() + (window.__penaltyDesvio || 0); }
   function salvarLocal(){ try { var o = {}; CHAVES.forEach(function(k){ o[k] = S[k]; }); localStorage.setItem("penaltyLocal", JSON.stringify(o)); } catch(e){} }
@@ -38893,11 +38893,17 @@ if (typeof module !== "undefined") module.exports = Motor;
         if (!c.t.bot) pr.push(somar("ligas/" + k + "/" + c.t.id + "/caixaBase", PREMIO_CAMPEAO)); });
       // todo mundo fica 1 ano mais velho; jogador com 31+ pode perder um pouco de habilidade
       // quem tem 35+ pode se aposentar: sai do elenco e a base sobe um garoto no lugar
+      var novosEl = {};
       grupos.forEach(function(k){ slotsDe(k).forEach(function(t){ var v = envelhecer(t.elenco || [], "env:" + T + ":" + t.id), el = v.el;
         v.apos.forEach(function(j, n){ var novo = jogadorGerado(t.id + ":base:" + T + ":" + n, j.pos, Math.max(2, (t.nivel || j.nivel || 5) - 2)); novo.idade = 17 + (hash(novo.id) % 3); novo.base = true; novo.preco = precoSugerido(novo.nivel, novo.idade); novo.salario = salario(novo.preco); el.push(novo);
           if (S.mercado[j.id]) pr.push(gravar("mercado/" + j.id, null)); });
-        pr.push(gravar("ligas/" + k + "/" + t.id + "/elenco", el));
+        novosEl[t.id] = { k: k, el: el };
         if (v.apos.length) pr.push(gravar("ligas/" + k + "/" + t.id + "/aposentados", v.apos.map(function(j){ return { nome: j.nome, pos: j.pos, idade: j.idade, pais: j.pais, nivel: j.nivel, temporada: T + 1 }; }).concat(t.aposentados || []).slice(0, 20))); }); });
+      // emprestados voltam para o time dono no fim da temporada
+      Object.keys(novosEl).forEach(function(id){ var x = novosEl[id];
+        x.el = x.el.filter(function(j){ if (!j.emprestimo || j.emprestimo.ate > T) return true; var dono = novosEl[j.emprestimo.id], volta = JSON.parse(JSON.stringify(j)); delete volta.emprestimo;
+          if (!dono) { delete j.emprestimo; return true; } dono.el.push(volta); return false; }); });
+      Object.keys(novosEl).forEach(function(id){ var x = novosEl[id]; pr.push(gravar("ligas/" + x.k + "/" + id + "/elenco", x.el)); });
       Object.keys(S.mercado).forEach(function(id){ var j = S.mercado[id]; if (j && !j.real) pr.push(gravar("mercado/" + id + "/idade", (j.idade || 20) + 1)); });
       // subida e rebaixamento entre cada divisão e a de cima
       for (var d = 2; d <= NDIV; d++) {
@@ -39010,6 +39016,7 @@ if (typeof module !== "undefined") module.exports = Motor;
   function venderJogador(pid){
     var mt = meuTime(); if (!mt) return; var t = mt.time, j = jogPorId(t, pid); if (!j) return;
     if (S.mercado[pid]) { alert(j.nome + " já está à venda."); return; }
+    if (j.emprestimo) { alert(j.nome + " está emprestado pelo " + j.emprestimo.nome + " e não pode ser vendido."); return; }
     if ((t.elenco || []).length <= MIN_ELENCO) { alert("O elenco precisa ter pelo menos " + MIN_ELENCO + " jogadores."); return; }
     var v = prompt("Por quanto vender " + j.nome + "? (sugestão " + dinheiro(j.preco) + ")", String(j.preco || precoSugerido(j.nivel, j.idade))); if (v == null) return;
     var preco = Math.round(+String(v).replace(/\D/g, "")); if (!(preco >= 1000)) { alert("Preço inválido (mínimo R$ 1.000)."); return; }
@@ -39039,6 +39046,146 @@ if (typeof module !== "undefined") module.exports = Motor;
   }
 
   // ---------- ações do admin (mercado) ----------
+  // ---------- propostas: comprar ou pegar emprestado jogador de outro time (bot ou de outra pessoa) ----------
+  var PRAZO_PROPOSTA = 3 * DIA;
+  function propostas(){ return Object.keys(S.propostas || {}).map(function(id){ var x = S.propostas[id]; if (x && typeof x === "object") x.id = id; return x; }).filter(function(x){ return x && x.de && x.para; }); }
+  function expirou(x){ return x.status === "pendente" && agora() > (x.expira || 0); }
+  function estadoProp(x){ return expirou(x) ? "expirada" : x.status; }
+  function top3(t, pid){ return (t.elenco || []).slice().sort(function(a, b){ return (b.nivel || 0) - (a.nivel || 0); }).slice(0, 3).some(function(j){ return j.id === pid; }); }
+  function minimoBot(t, j, tipo){ var base = j.preco || precoSugerido(j.nivel, j.idade), f = tipo === "emprestimo" ? (top3(t, j.id) ? 0.35 : 0.15) : (top3(t, j.id) ? 1.5 : 1.05); return Math.max(1000, Math.round(base * f / 1000) * 1000); }
+  function resumoTime(k, t){ return { k: k, id: t.id, nome: t.nome, escudo: t.escudo || "", dono: t.bot ? "" : (t.dono || ""), bot: !!t.bot }; }
+  function jovemDaBase(t, sem){ var j = jogadorGerado(t.id + ":rep:" + sem, pega(gerador("pos:" + sem), ["ZAG", "LAT", "MEI", "PON", "ATA"]), Math.max(2, (t.nivel || 5) - 2)); j.idade = 17 + (hash(j.id) % 3); j.base = true; j.preco = precoSugerido(j.nivel, j.idade); j.salario = salario(j.preco); return j; }
+  function nomeTipo(tipo){ return tipo === "emprestimo" ? "🔁 Empréstimo" : "🛒 Compra"; }
+  var executando = {};
+  function executarProposta(x){
+    if (executando[x.id]) return Promise.resolve("Aguarde…"); executando[x.id] = 1;
+    var vk = grupoDoTime(x.para.id), ck = grupoDoTime(x.de.id), vend = vk && timePorId(vk, x.para.id), comp = ck && timePorId(ck, x.de.id);
+    function falha(msg){ executando[x.id] = 0; return Promise.all([gravar("propostas/" + x.id + "/status", "falhou"), gravar("propostas/" + x.id + "/motivo", msg)]).then(function(){ redesenhar(); return msg; }); }
+    if (!vend || !comp) return falha("Um dos times não existe mais.");
+    if (!jogPorId(vend, x.jogador)) return falha("O jogador já não está mais no " + vend.nome + ".");
+    if ((comp.elenco || []).length >= MAX_ELENCO) return falha("O " + comp.nome + " já tem " + MAX_ELENCO + " jogadores.");
+    if (!comp.bot && caixa(ck, comp) < x.valor) return falha("O " + comp.nome + " não tem " + dinheiro(x.valor) + " no caixa.");
+    if (!vend.bot && (vend.elenco || []).length <= MIN_ELENCO) return falha("O " + vend.nome + " precisa ficar com pelo menos " + MIN_ELENCO + " jogadores.");
+    var pego = null;
+    return transacao("propostas/" + x.id + "/status", function(cur){ if (cur !== "pendente") return; return "aceita"; }).then(function(res){
+      if (!res.committed) { executando[x.id] = 0; return "Essa proposta já foi respondida."; }
+      return transacao("ligas/" + vk + "/" + vend.id + "/elenco", function(cur){ cur = cur || []; var i = -1; cur.forEach(function(q, n){ if (q && q.id === x.jogador) i = n; }); if (i < 0) return; pego = cur[i]; var novo = cur.slice(); novo.splice(i, 1);
+        if (vend.bot && novo.length < ELENCO) novo.push(jovemDaBase(vend, x.id)); // o bot sobe um garoto da base no lugar
+        return novo; }).then(function(r2){
+        if (!r2.committed || !pego) return falha("O jogador já não está mais no " + vend.nome + ".");
+        var j = JSON.parse(JSON.stringify(pego)); delete j.emprestimo;
+        if (x.tipo === "emprestimo") j.emprestimo = { k: vk, id: vend.id, nome: vend.nome, ate: temporadaAtual() };
+        var pr = [transacao("ligas/" + ck + "/" + comp.id + "/elenco", function(cur){ return (cur || []).filter(function(q){ return q && q.id !== j.id; }).concat([j]); })];
+        if (!comp.bot) pr.push(somar("ligas/" + ck + "/" + comp.id + "/gastos", x.valor));
+        if (!vend.bot) pr.push(somar("ligas/" + vk + "/" + vend.id + "/caixaBase", x.valor));
+        if (S.mercado[j.id]) pr.push(gravar("mercado/" + j.id, null));
+        pr.push(gravar("transferencias/" + chaveFB(j.id + "_" + agora()), { jogador: j.nome, de: vend.nome, para: comp.nome, preco: x.valor, tipo: x.tipo, t: agora() }));
+        pr.push(gravar("propostas/" + x.id + "/resp", agora()));
+        return Promise.all(pr).then(function(){ executando[x.id] = 0; redesenhar(); return true; });
+      });
+    });
+  }
+  function fazerProposta(k, tid, pid, tipo, valor){
+    var mt = meuTime(); if (!mt) { alert("Crie o seu time primeiro (aba Meu time)."); return Promise.resolve(null); }
+    var t = timePorId(k, tid), j = t && jogPorId(t, pid); if (!j) return Promise.resolve(null);
+    tipo = tipo === "emprestimo" ? "emprestimo" : "compra";
+    if (t.id === mt.time.id) return Promise.resolve(null);
+    if (j.emprestimo) { alert(j.nome + " está emprestado ao " + t.nome + " e não pode ser negociado agora."); return Promise.resolve(null); }
+    valor = Math.round(+String(valor).replace(/\D/g, "") || 0); if (!(valor >= 1000)) { alert("Valor inválido (mínimo R$ 1.000)."); return Promise.resolve(null); }
+    if ((mt.time.elenco || []).length >= MAX_ELENCO) { alert("Seu elenco já tem " + MAX_ELENCO + " jogadores. Venda alguém primeiro."); return Promise.resolve(null); }
+    if (caixa(mt.chave, mt.time) < valor) { alert("Falta dinheiro: seu caixa tem " + dinheiro(caixa(mt.chave, mt.time)) + "."); return Promise.resolve(null); }
+    if (propostas().some(function(x){ return x.status === "pendente" && !expirou(x) && x.jogador === pid && x.de.id === mt.time.id; })) { alert("Você já fez uma proposta por " + j.nome + ". Espere a resposta (ou cancele na aba Propostas)."); return Promise.resolve(null); }
+    var id = "p" + hash(mt.time.id + ":" + pid + ":" + agora()).toString(36);
+    var x = { tipo: tipo, jogador: pid, nome: j.nome, pos: j.pos, nivel: j.nivel, idade: j.idade, de: resumoTime(mt.chave, mt.time), para: resumoTime(k, t), valor: valor, status: "pendente", criado: agora(), expira: agora() + PRAZO_PROPOSTA };
+    return gravar("propostas/" + id, x).then(function(){ x.id = id;
+      if (!t.bot) { redesenhar(); return "enviada"; }
+      var min = minimoBot(t, j, tipo); // o bot responde na hora
+      if (valor >= min) return executarProposta(x).then(function(r){ return r === true ? "aceita" : r; });
+      return Promise.all([gravar("propostas/" + id + "/status", "recusada"), gravar("propostas/" + id + "/resp", agora()), gravar("propostas/" + id + "/motivo", "O " + t.nome + " recusou. Para " + (tipo === "emprestimo" ? "emprestar " : "vender ") + j.nome + " eles pedem pelo menos " + dinheiro(min) + ".")]).then(function(){ redesenhar(); return "recusada"; });
+    });
+  }
+  function responderProposta(id, aceitar){
+    var mt = meuTime(), x = (S.propostas || {})[id]; if (!mt || !x || x.para.id !== mt.time.id || x.status !== "pendente") return;
+    x.id = id;
+    if (expirou(x)) { alert("Essa proposta já expirou."); return; }
+    if (!aceitar) { Promise.all([gravar("propostas/" + id + "/status", "recusada"), gravar("propostas/" + id + "/resp", agora())]).then(redesenhar); return; }
+    if (!confirm((x.tipo === "emprestimo" ? "Emprestar " : "Vender ") + x.nome + " para o " + x.de.nome + " por " + dinheiro(x.valor) + "?" + (x.tipo === "emprestimo" ? " Ele volta para o seu time no fim da temporada." : ""))) return;
+    executarProposta(x).then(function(r){ if (r !== true) alert(r); });
+  }
+  function cancelarProposta(id){
+    var mt = meuTime(), x = (S.propostas || {})[id]; if (!mt || !x || x.de.id !== mt.time.id || x.status !== "pendente") return;
+    transacao("propostas/" + id + "/status", function(cur){ if (cur !== "pendente") return; return "cancelada"; }).then(redesenhar);
+  }
+  // os times bot às vezes fazem propostas pelos seus jogadores (no máximo 2 por dia)
+  function ofertasDosBots(){
+    var mt = meuTime(); if (!mt) return; var t = mt.time, hoje = diaHoje(); if (t.ofertasBotDia === hoje) return;
+    gravar("ligas/" + mt.chave + "/" + t.id + "/ofertasBotDia", hoje); // marca primeiro: só uma rodada de ofertas por dia
+    var r = gerador("ofbot:" + t.id + ":" + hoje), n = r() < 0.55 ? (r() < 0.25 ? 2 : 1) : 0; if (!n || (t.elenco || []).length <= MIN_ELENCO) return;
+    var bots = []; Object.keys(S.ligas).forEach(function(k){ slotsDe(k).forEach(function(b){ if (b.bot && (b.elenco || []).length < MAX_ELENCO) bots.push({ k: k, t: b }); }); }); if (!bots.length) return;
+    var cand = (t.elenco || []).filter(function(j){ return !j.emprestimo; });
+    for (var i = 0; i < n && cand.length; i++) {
+      var j = sorteiaPeso(r, cand, function(q){ return 1 + (q.nivel || 1); }); cand = cand.filter(function(q){ return q !== j; });
+      var b = pega(r, bots), emp = r() < 0.2, preco = j.preco || precoSugerido(j.nivel, j.idade);
+      var valor = Math.max(1000, Math.round(preco * (emp ? 0.12 + r() * 0.18 : 0.85 + r() * 0.55) / 1000) * 1000), id = "b" + hash(t.id + ":" + j.id + ":" + hoje + ":" + i).toString(36);
+      if (S.propostas && S.propostas[id]) continue;
+      gravar("propostas/" + id, { tipo: emp ? "emprestimo" : "compra", jogador: j.id, nome: j.nome, pos: j.pos, nivel: j.nivel, idade: j.idade, de: resumoTime(b.k, b.t), para: resumoTime(mt.chave, t), valor: valor, status: "pendente", criado: agora(), expira: agora() + PRAZO_PROPOSTA });
+    }
+  }
+  function abrirProposta(k, tid, pid){
+    var t = timePorId(k, tid), j = t && jogPorId(t, pid), mt = meuTime(); if (!j) return;
+    var old = $("pt-prop"); if (old) old.remove();
+    var d = document.createElement("div"); d.id = "pt-prop"; d.setAttribute("style", "position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.8);overflow:auto;padding:1rem;font-family:system-ui,sans-serif;color:#e6f0ea");
+    var preco = j.preco || precoSugerido(j.nivel, j.idade), tipo = "compra";
+    function sug(tp){ return tp === "emprestimo" ? Math.round(preco * 0.2 / 1000) * 1000 : preco; }
+    d.innerHTML = '<div style="max-width:460px;margin:0 auto;background:#0b1410;border:1px solid #2c5a40;border-radius:14px;padding:.9rem">' +
+      '<div style="display:flex;align-items:center;gap:.5rem"><b style="flex:1;font-size:1.1rem">🤝 Proposta por ' + esc(j.nome) + '</b><button id="pt-prop-x" style="width:auto;margin:0;background:#7a1f1f;border:0;color:#fff;border-radius:8px;padding:.35rem .7rem;font-weight:700">✕</button></div>' +
+      '<div style="display:flex;gap:.6rem;align-items:center;margin:.5rem 0">' + fotoHTML(j, t.cores, 56) + '<div style="font-size:.85rem">' + bandeira(j.pais) + " " + (POS[j.pos] || j.pos) + " • " + j.idade + " anos • nível " + j.nivel + "<br>🏟️ " + esc(t.nome) + " " + (t.bot ? "(bot)" : "(" + esc(t.dono || "") + ")") + "<br>Valor de mercado: <b>" + dinheiro(preco) + "</b> • salário " + dinheiro(j.salario) + "/sem</div></div>" +
+      '<div style="display:flex;gap:.4rem;margin:.4rem 0"><button data-tp="compra" style="flex:1;margin:0;padding:.55rem;border-radius:10px;border:2px solid #f0c040;background:#2a3a12;color:#fff;font-weight:800">🛒 Comprar</button><button data-tp="emprestimo" style="flex:1;margin:0;padding:.55rem;border-radius:10px;border:2px solid #2c5a40;background:#12231a;color:#fff;font-weight:800">🔁 Empréstimo</button></div>' +
+      '<div id="pt-prop-exp" style="font-size:.78rem;opacity:.85;margin:.3rem 0"></div>' +
+      '<div style="display:flex;gap:.4rem;align-items:center"><span>R$</span><input id="pt-prop-v" inputmode="numeric" style="flex:1;padding:.5rem;border-radius:8px;border:1px solid #2c5a40;background:#0a1510;color:#e6f0ea;font-size:1rem"></div>' +
+      '<div style="font-size:.75rem;opacity:.75;margin:.3rem 0">Seu caixa: ' + (mt ? dinheiro(caixa(mt.chave, mt.time)) : "-") + (t.bot ? " • O time bot responde na hora." : " • O dono do time tem 3 dias para responder.") + "</div>" +
+      '<button id="pt-prop-enviar" style="width:100%;margin:.4rem 0 0;padding:.65rem;border-radius:10px;border:0;background:#1f7a46;color:#fff;font-weight:800;font-size:1rem">📨 Enviar proposta</button><div id="pt-prop-msg" style="font-size:.85rem;margin-top:.5rem"></div></div>';
+    document.body.appendChild(d);
+    function marcar(tp){ tipo = tp; d.querySelectorAll("[data-tp]").forEach(function(b){ var on = b.getAttribute("data-tp") === tp; b.style.borderColor = on ? "#f0c040" : "#2c5a40"; b.style.background = on ? "#2a3a12" : "#12231a"; });
+      $("pt-prop-exp").innerHTML = tp === "emprestimo" ? "🔁 <b>Empréstimo:</b> ele joga no seu time até o fim desta temporada e depois volta para o " + esc(t.nome) + ". Você paga o valor combinado agora e o salário dele enquanto estiver com você." : "🛒 <b>Compra:</b> ele passa a ser do seu time de vez. O dinheiro sai do seu caixa e vai para o " + esc(t.nome) + ".";
+      $("pt-prop-v").value = String(sug(tp)); }
+    d.querySelectorAll("[data-tp]").forEach(function(b){ b.onclick = function(){ marcar(b.getAttribute("data-tp")); }; }); marcar("compra");
+    $("pt-prop-x").onclick = function(){ d.remove(); }; d.onclick = function(e){ if (e.target === d) d.remove(); };
+    $("pt-prop-enviar").onclick = function(){ var bt = this; bt.disabled = true;
+      fazerProposta(k, tid, pid, tipo, $("pt-prop-v").value).then(function(r){ bt.disabled = false; var m = $("pt-prop-msg"); if (!m || !r) return;
+        if (r === "aceita") { m.innerHTML = "✅ <b>Proposta aceita!</b> " + esc(j.nome) + " agora joga no seu time" + (tipo === "emprestimo" ? " (emprestado até o fim da temporada)." : "."); bt.style.display = "none"; var pf = $("pt-perfil"); if (pf) pf.remove(); }
+        else if (r === "enviada") { m.innerHTML = "📨 Proposta enviada para " + esc(t.dono || t.nome) + ". Acompanhe na aba 🤝 Propostas."; bt.style.display = "none"; }
+        else if (r === "recusada") { var x = propostas().filter(function(y){ return y.jogador === pid && y.de.id === (meuTime() || {}).time.id; }).sort(function(a, b){ return b.criado - a.criado; })[0]; m.innerHTML = "❌ " + esc((x && x.motivo) || "Proposta recusada."); }
+        else m.innerHTML = "⚠️ " + esc(r); });
+    };
+  }
+  function telaPropostas(){
+    var mt = meuTime(); if (!mt) return '<div class="pt-card">Crie o seu time primeiro (aba Meu time).</div>';
+    var t = mt.time, k = mt.chave, L = propostas(), rec = L.filter(function(x){ return x.para.id === t.id; }), env = L.filter(function(x){ return x.de.id === t.id; });
+    var pend = rec.filter(function(x){ return estadoProp(x) === "pendente"; }).sort(function(a, b){ return b.criado - a.criado; });
+    var cor = { pendente: "#f0c040", aceita: "#3fb950", recusada: "#ff6b6b", cancelada: "#8b949e", expirada: "#8b949e", falhou: "#ff9f6b" };
+    var nomeSt = { pendente: "⏳ esperando resposta", aceita: "✅ aceita", recusada: "❌ recusada", cancelada: "🚫 cancelada", expirada: "⌛ expirou", falhou: "⚠️ não deu certo" };
+    function linha(x, botoes){ var st = estadoProp(x), outro = x.para.id === t.id ? x.de : x.para;
+      return '<div style="border-top:1px solid #1d3527;padding:.5rem 0;display:flex;gap:.5rem;align-items:center">' + imgEscudo(outro.escudo, 30) + '<div style="flex:1;min-width:0;font-size:.82rem"><b>' + esc(x.nome) + "</b> (" + esc(x.pos || "") + " • " + (x.idade || "?") + " anos • nível " + (x.nivel || "?") + ")<br>" + nomeTipo(x.tipo) + " • <b>" + dinheiro(x.valor) + "</b> • " + (x.para.id === t.id ? "do " : "para o ") + esc(outro.nome) + (outro.bot ? " 🤖" : " 👤 " + esc(outro.dono || "")) +
+        '<br><span style="color:' + (cor[st] || "#ccc") + '">' + (nomeSt[st] || st) + "</span>" + (x.motivo ? ' <span style="opacity:.8">• ' + esc(x.motivo) + "</span>" : "") + (st === "pendente" ? ' <span style="opacity:.7">• vence ' + dataHora(x.expira) + "</span>" : "") + "</div>" + (botoes || "") + "</div>"; }
+    var h = '<div class="pt-card"><b>🤝 Propostas</b><div style="font-size:.8rem;opacity:.85;margin-top:.2rem">Quer um jogador de outro time? Abra o time na aba 🏆 Liga (ou aqui embaixo), toque em <b>🤝 Comprar / Empréstimo</b> no jogador e diga quanto paga. Time bot responde na hora; time de outra pessoa tem 3 dias para responder. Os bots também fazem propostas pelos seus jogadores de vez em quando.<br>Seu caixa: <b>' + dinheiro(caixa(k, t)) + "</b></div></div>";
+    h += '<div class="pt-card"><b>📩 Recebidas</b> ' + (pend.length ? '<span class="pt-tag" style="background:#7a5a10">' + pend.length + " nova(s)</span>" : "") + (pend.length ? pend.map(function(x){ var j = jogPorId(t, x.jogador), ref = j ? (j.preco || precoSugerido(j.nivel, j.idade)) : 0;
+        return linha(x, '<div style="display:flex;flex-direction:column;gap:.3rem"><button class="pt-btn" data-aceitar="' + esc(x.id) + '" style="padding:.35rem .6rem;background:#1f7a46">✅ Aceitar</button><button class="pt-btn" data-recusar="' + esc(x.id) + '" style="padding:.35rem .6rem;background:#7a1f1f">❌ Recusar</button></div>') + (ref ? '<div style="font-size:.72rem;opacity:.75;margin:-.2rem 0 .3rem">Valor de mercado dele: ' + dinheiro(ref) + " (" + (x.valor >= ref ? "+" : "") + Math.round((x.valor / ref - 1) * 100) + "%)</div>" : ""); }).join("") : '<div style="font-size:.8rem;opacity:.7;margin-top:.3rem">Nenhuma proposta nova pelos seus jogadores.</div>') + "</div>";
+    var envP = env.sort(function(a, b){ return b.criado - a.criado; }).slice(0, 12);
+    h += '<div class="pt-card"><b>📤 Enviadas</b>' + (envP.length ? envP.map(function(x){ return linha(x, estadoProp(x) === "pendente" ? '<button class="pt-btn" data-cancelarp="' + esc(x.id) + '" style="padding:.35rem .6rem;background:#2a3a55">Cancelar</button>' : ""); }).join("") : '<div style="font-size:.8rem;opacity:.7;margin-top:.3rem">Você ainda não fez propostas.</div>') + "</div>";
+    // meus jogadores emprestados (estão em outros times) e os que peguei emprestado
+    var fora = [], meusEmp = (t.elenco || []).filter(function(j){ return j.emprestimo; });
+    Object.keys(S.ligas).forEach(function(g){ slotsDe(g).forEach(function(o){ (o.elenco || []).forEach(function(j){ if (j.emprestimo && j.emprestimo.id === t.id) fora.push({ j: j, o: o }); }); }); });
+    if (fora.length || meusEmp.length) h += '<div class="pt-card"><b>🔁 Empréstimos</b>' + fora.map(function(x){ return '<div style="font-size:.82rem;margin:.3rem 0">➡️ <b>' + esc(x.j.nome) + "</b> está emprestado ao " + esc(x.o.nome) + " e volta no fim da temporada.</div>"; }).join("") + meusEmp.map(function(j){ return '<div style="font-size:.82rem;margin:.3rem 0">⬅️ <b>' + esc(j.nome) + "</b> está com você, emprestado pelo " + esc(j.emprestimo.nome) + ", até o fim da temporada.</div>"; }).join("") + "</div>";
+    // procurar jogadores: times da divisão escolhida
+    if (!propDiv) propDiv = divDaChave(k);
+    h += '<div class="pt-card"><b>🔎 Procurar jogadores</b><div class="pt-divs">' + (function(){ var b = ""; for (var d = 1; d <= NDIV; d++) b += '<button data-pdiv="' + d + '"' + (d === propDiv ? ' style="background:#7a5a10;color:#fff"' : "") + ">" + esc(nomeDiv(d)) + "</button>"; return b; })() + "</div>" +
+      gruposDaDiv(propDiv).map(function(g){ return slotsDe(g).filter(function(o){ return o.id !== t.id; }).map(function(o){ var melhor = (o.elenco || []).slice().sort(function(a, b){ return (b.nivel || 0) - (a.nivel || 0); })[0];
+        return '<div class="pt-jogo">' + imgEscudo(o.escudo, 24) + '<span class="n"><b>' + esc(o.nome) + "</b> " + (o.bot ? "🤖" : "👤") + '<br><span style="font-size:.72rem;opacity:.8">' + (o.elenco || []).length + " jogadores" + (melhor ? " • melhor: " + esc(melhor.nome) + " (nível " + melhor.nivel + ")" : "") + '</span></span><button class="pt-btn" data-perfil="' + esc(g + "|" + o.id) + '" style="padding:.3rem .6rem;font-size:.78rem">Ver elenco</button></div>'; }).join(""); }).join("") + "</div>";
+    return h;
+  }
+  var propDiv = 0;
+
   function addJogadorReal(j){
     if (!admin()) { alert("Só o SixzOwner99OfcGG pode colocar jogadores no mercado."); return Promise.resolve(false); }
     var id = "r" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
@@ -39128,6 +39275,8 @@ if (typeof module !== "undefined") module.exports = Motor;
       '<div style="font-size:.75rem;opacity:.8">💵 Folha salarial: ' + dinheiro(folha(t)) + "/semana (" + dinheiro(Math.round(folha(t) / 7)) + " sai do caixa depois de cada jogo)" + (t.salariosPagos ? " • já pagou " + dinheiro(t.salariosPagos) : "") + "</div>" +
       (caixa(k, t) < 0 ? '<div style="font-size:.78rem;color:#ff6b6b;font-weight:700">⚠️ Caixa negativo! Venda jogadores ou aumente o estádio.</div>' : "") +
       (t.exBot ? '<div style="font-size:.72rem;opacity:.7;margin-top:.2rem">Entrou no lugar do bot ' + esc(t.exBot) + " e ficou com o histórico dele.</div>" : "") + "</div></div>";
+    var npT = propostas().filter(function(x){ return x.para.id === t.id && estadoProp(x) === "pendente"; }).length;
+    if (npT) h += '<div class="pt-card" style="border-color:#f0c040"><b>📩 Você tem ' + npT + " proposta(s) por jogadores do seu time.</b> Veja na aba 🤝 Propostas.</div>";
     h += trofeusHTML(t);
     if (prox) h += '<div class="pt-card"><b>Próximo jogo</b> <span style="font-size:.75rem;opacity:.8">' + nomeRodada(prox.R) + "</span>" + linhaJogo(k, prox.R, prox.i, prox.par) + "</div>";
     else if (!inicio()) h += '<div class="pt-card">A temporada vai começar logo. Os jogos são todo dia às 21h (Brasília).</div>';
@@ -39142,6 +39291,7 @@ if (typeof module !== "undefined") module.exports = Motor;
     h += '<h3 style="margin:.8rem 0 .2rem">Elenco (' + (t.elenco || []).length + ') <span class="pt-div">🏆 ' + esc(nomeGrupo(k)) + "</span></h3>" + (t.elenco || []).map(function(j){ var mv = S.mercado[j.id];
       var ex = mv ? '<div style="margin-top:.4rem;font-size:.8rem">🏷️ À venda por <b>' + dinheiro(mv.preco) + '</b> <button class="pt-btn" data-tirarvenda="' + esc(j.id) + '" style="padding:.3rem .6rem;background:#7a1f1f">Tirar da venda</button></div>' : '<button class="pt-btn" data-vender="' + esc(j.id) + '" style="margin-top:.4rem;padding:.3rem .7rem;background:#7a5a10">💰 Vender</button>';
       if (foraT[j.id]) ex = '<div style="margin-top:.3rem;font-size:.8rem;color:#ff9f6b;font-weight:700">' + seloFora(foraT[j.id]) + " • volta na " + nomeRodada(foraT[j.id].volta) + "</div>" + ex;
+      if (j.emprestimo) ex = '<div style="margin-top:.3rem;font-size:.8rem;color:#9ecbff">🔁 Emprestado pelo ' + esc(j.emprestimo.nome) + " até o fim da temporada (não pode ser vendido)</div>" + ex.replace(/<button class="pt-btn" data-vender[^>]*>[^<]*<\/button>/, "");
       if (j.idade >= 35 && !j.real) ex = '<div style="margin-top:.2rem;font-size:.75rem;opacity:.8">👴 Pode se aposentar no fim da temporada (' + Math.round(chanceAposentar(j.idade + 1) * 100) + "% de chance)</div>" + ex;
       return cartaoJogador(j, t.cores || ["#1f7a46", "#ffffff"], ex, { nome: t.nome, div: nomeGrupo(k) }); }).join("");
     return h;
@@ -39225,8 +39375,14 @@ if (typeof module !== "undefined") module.exports = Motor;
     p.innerHTML = '<div style="max-width:560px;margin:0 auto;background:#0b1410;border:1px solid #2c5a40;border-radius:14px;padding:.9rem"><div style="display:flex;justify-content:flex-end"><button id="pt-perfil-x" style="width:auto;margin:0;background:#7a1f1f;border:0;color:#fff;border-radius:8px;padding:.35rem .7rem;font-weight:700">✕</button></div>' +
       '<div style="text-align:center">' + imgEscudo(t.escudo, 80) + '<div style="font-weight:900;font-size:1.3rem;margin-top:.3rem">' + esc(t.nome) + '</div><div style="margin:.3rem 0">' + (t.bot ? "🤖 Time bot" : "👤 Dono: <b>" + esc(t.dono || "") + "</b>") + '</div><span style="font-size:.75rem;padding:2px 7px;border-radius:6px;background:#f0c040;color:#1a1300;font-weight:800">🏆 ' + esc(nomeGrupo(k)) + "</span> " + (pos ? pos + "º lugar" : "") +
       '<div style="font-size:.85rem;opacity:.85;margin:.4rem 0">🏟️ ' + esc((t.estadio && t.estadio.nome) || "") + " • " + ((t.estadio && t.estadio.cap) || 0).toLocaleString("pt-BR") + " lugares • elenco de " + (t.elenco || []).length + " jogadores</div>" + (t.exBot ? '<div style="font-size:.75rem;opacity:.7">Antes era o bot ' + esc(t.exBot) + "</div>" : "") + "</div>" +
-      trofeusHTML(t).replace('class="pt-card"', 'style="background:#12231a;border:1px solid #23402f;border-radius:12px;padding:.7rem;margin:.6rem 0"') + "</div>";
+      trofeusHTML(t).replace('class="pt-card"', 'style="background:#12231a;border:1px solid #23402f;border-radius:12px;padding:.7rem;margin:.6rem 0"') +
+      (function(){ var mt = meuTime(), meu = mt && mt.time.id === id;
+        return '<div style="background:#12231a;border:1px solid #23402f;border-radius:12px;padding:.7rem;margin:.6rem 0"><b>👥 Elenco</b>' + (mt && !meu ? '<div style="font-size:.75rem;opacity:.8;margin:.2rem 0">Toque em 🤝 para fazer uma proposta de compra ou empréstimo.</div>' : "") +
+          (t.elenco || []).slice().sort(function(a, b){ return (b.nivel || 0) - (a.nivel || 0); }).map(function(j){
+            return '<div style="display:flex;gap:.5rem;align-items:center;border-top:1px solid #1d3527;padding:.35rem 0">' + fotoHTML(j, t.cores, 36) + '<div style="flex:1;min-width:0;font-size:.8rem"><b>' + esc(j.nome) + "</b>" + (j.real ? " ⭐" : "") + "<br>" + bandeira(j.pais) + " " + j.pos + " • " + j.idade + " anos • nível " + j.nivel + " • " + dinheiro(j.preco || precoSugerido(j.nivel, j.idade)) + (j.emprestimo ? '<br><span style="color:#9ecbff">🔁 emprestado pelo ' + esc(j.emprestimo.nome) + "</span>" : "") + "</div>" +
+              (mt && !meu && !j.emprestimo ? '<button data-propor="' + esc(j.id) + '" style="width:auto;margin:0;padding:.35rem .55rem;border-radius:9px;border:0;background:#1f7a46;color:#fff;font-weight:700;font-size:.75rem">🤝 Comprar / Empréstimo</button>' : "") + "</div>"; }).join("") + "</div>"; })() + "</div>";
     document.body.appendChild(p); $("pt-perfil-x").onclick = function(){ p.remove(); }; p.onclick = function(e){ if (e.target === p) p.remove(); };
+    p.querySelectorAll("[data-propor]").forEach(function(b){ b.onclick = function(){ abrirProposta(k, id, b.getAttribute("data-propor")); }; });
   }
   function resumoTemporadaHTML(k){
     var Tt = temporadaAtual(), ult = null; for (var x = Tt; x >= 0; x--) if (S.temporadas[x] && S.temporadas[x].resumo) { ult = x; break; } if (ult == null) return "";
@@ -39314,9 +39470,9 @@ if (typeof module !== "undefined") module.exports = Motor;
     var c = $("pt-conteudo"); if (!c) return;
     if (aba === "escalacao" && c.querySelector("#pt-form") && document.activeElement && c.contains(document.activeElement) && /SELECT|INPUT/.test(document.activeElement.tagName)) return; // não atrapalha quem está escalando
     var y = ov.scrollTop, abertos = []; c.querySelectorAll("details").forEach(function(d, i){ if (d.open) abertos.push(i); });
-    var mt = meuTime(); if (mt && !redesenhando) { redesenhando = true; try { cobrarSalarios(); if (aba === "treino" || aba === "time") aplicarTreinos(); } finally { redesenhando = false; } mt = meuTime(); }
+    var mt = meuTime(); if (mt && !redesenhando) { redesenhando = true; try { cobrarSalarios(); ofertasDosBots(); if (aba === "treino" || aba === "time") aplicarTreinos(); } finally { redesenhando = false; } mt = meuTime(); }
     c.innerHTML = (S.erro && !S.nuvem ? '<div class="pt-card" style="border-color:#7a4a10">⚠️ A nuvem não respondeu (' + esc(S.erro) + '). Usando a cópia deste aparelho.</div>' : "") +
-      ({ time: telaTime, escalacao: telaEscalacao, treino: telaTreino, olheiros: telaOlheiros, estadio: telaEstadio, liga: telaLiga, mercado: telaMercado }[aba] || telaTime)();
+      ({ time: telaTime, escalacao: telaEscalacao, treino: telaTreino, olheiros: telaOlheiros, estadio: telaEstadio, liga: telaLiga, mercado: telaMercado, propostas: telaPropostas }[aba] || telaTime)();
     c.querySelectorAll("details").forEach(function(d, i){ if (abertos.indexOf(i) >= 0) d.open = true; }); ov.scrollTop = y;
     ov.querySelectorAll(".pt-abas button").forEach(function(b){ b.classList.toggle("on", b.getAttribute("data-a") === aba); });
     var tg = $("pt-minhadiv"); if (tg) tg.textContent = mt ? "🏆 " + nomeGrupo(mt.chave) : "Sem time ainda";
@@ -39339,6 +39495,11 @@ if (typeof module !== "undefined") module.exports = Motor;
     c.querySelectorAll("[data-vender]").forEach(function(b){ b.onclick = function(){ venderJogador(b.getAttribute("data-vender")); }; });
     c.querySelectorAll("[data-tirarvenda]").forEach(function(b){ b.onclick = function(){ tirarDaVenda(b.getAttribute("data-tirarvenda")); }; });
     c.querySelectorAll("[data-comprar]").forEach(function(b){ b.onclick = function(){ comprarJogador(b.getAttribute("data-comprar")); }; });
+    c.querySelectorAll("[data-aceitar]").forEach(function(b){ b.onclick = function(){ responderProposta(b.getAttribute("data-aceitar"), true); }; });
+    c.querySelectorAll("[data-recusar]").forEach(function(b){ b.onclick = function(){ responderProposta(b.getAttribute("data-recusar"), false); }; });
+    c.querySelectorAll("[data-cancelarp]").forEach(function(b){ b.onclick = function(){ cancelarProposta(b.getAttribute("data-cancelarp")); }; });
+    c.querySelectorAll("[data-pdiv]").forEach(function(b){ b.onclick = function(){ propDiv = +b.getAttribute("data-pdiv"); redesenhar(); }; });
+    var bp = ov.querySelector('[data-a="propostas"]'); if (bp) { var np = mt ? propostas().filter(function(x){ return x.para.id === mt.time.id && estadoProp(x) === "pendente"; }).length : 0; bp.textContent = "🤝 Propostas" + (np ? " (" + np + ")" : ""); }
     c.querySelectorAll("[data-perfil]").forEach(function(b){ b.onclick = function(ev){ ev.preventDefault(); ev.stopPropagation(); var x = b.getAttribute("data-perfil").split("|"); abrirPerfil(x[0], x[1]); }; });
     c.querySelectorAll("[data-treino]").forEach(function(b){ b.onclick = function(){ mudarTreino(b.getAttribute("data-treino")); }; });
     c.querySelectorAll("[data-regiao]").forEach(function(b){ b.onclick = function(){ mandarOlheiro(b.getAttribute("data-regiao")); }; });
@@ -39350,7 +39511,7 @@ if (typeof module !== "undefined") module.exports = Motor;
     css(); ouvir(); if (ov) ov.remove();
     ov = document.createElement("div"); ov.id = "penalty-ov";
     ov.innerHTML = '<div class="pt-top"><span style="font-size:1.6rem">⚽</span><h2>PENALTY</h2><span class="pt-div" id="pt-minhadiv"></span><button class="pt-x">✕ Fechar</button></div>' +
-      '<div class="pt-abas"><button data-a="time">🛡️ Meu time</button><button data-a="escalacao">📋 Escalação</button><button data-a="treino">🏋️ Treino</button><button data-a="olheiros">🔭 Olheiros</button><button data-a="estadio">🏟️ Estádio</button><button data-a="liga">🏆 Liga</button><button data-a="mercado">💰 Mercado</button></div><div class="pt-c" id="pt-conteudo"></div>';
+      '<div class="pt-abas"><button data-a="time">🛡️ Meu time</button><button data-a="escalacao">📋 Escalação</button><button data-a="treino">🏋️ Treino</button><button data-a="olheiros">🔭 Olheiros</button><button data-a="estadio">🏟️ Estádio</button><button data-a="liga">🏆 Liga</button><button data-a="mercado">💰 Mercado</button><button data-a="propostas">🤝 Propostas</button></div><div class="pt-c" id="pt-conteudo"></div>';
     document.body.appendChild(ov);
     ov.querySelector(".pt-x").onclick = function(){ ov.remove(); ov = null; fecharJogo(); if (relogio) clearInterval(relogio); relogio = null; };
     ov.querySelectorAll(".pt-abas button").forEach(function(b){ b.onclick = function(){ aba = b.getAttribute("data-a"); ov.scrollTop = 0; redesenhar(); }; });
@@ -39419,7 +39580,7 @@ if (typeof module !== "undefined") module.exports = Motor;
   setInterval(function(){ try { if (admin()) caixaAdmin(); } catch(e){} }, 1500);
 
 
-  window.__penalty = { indisponiveis: indisponiveis, escDe: escDe, envelhecer: envelhecer, cobrarSalarios: cobrarSalarios, folha: folha, fecharTemporada: fecharTemporada, verificarTemporada: verificarTemporada, aplicarTreinos: aplicarTreinos, mudarTreino: mudarTreino, mandarOlheiro: mandarOlheiro, decidirJovem: decidirJovem, venderJogador: venderJogador, comprarJogador: comprarJogador, abrirPerfil: abrirPerfil, grupoDoTime: grupoDoTime, abrir: abrir, abrirJogo: abrirJogo, rostoSVG: rostoSVG, todosEscudos: todosEscudos, addJogadorReal: addJogadorReal, encherLigaComBots: encherLigaComBots, limparBots: limparBots, criarMeuTime: criarMeuTime, precoSugerido: precoSugerido, estado: S, jogadorGerado: jogadorGerado, cartasDe: cartasDe, NDIV: NDIV,
+  window.__penalty = { fazerProposta: fazerProposta, responderProposta: responderProposta, cancelarProposta: cancelarProposta, ofertasDosBots: ofertasDosBots, abrirProposta: abrirProposta, propostas: propostas, minimoBot: minimoBot, indisponiveis: indisponiveis, escDe: escDe, envelhecer: envelhecer, cobrarSalarios: cobrarSalarios, folha: folha, fecharTemporada: fecharTemporada, verificarTemporada: verificarTemporada, aplicarTreinos: aplicarTreinos, mudarTreino: mudarTreino, mandarOlheiro: mandarOlheiro, decidirJovem: decidirJovem, venderJogador: venderJogador, comprarJogador: comprarJogador, abrirPerfil: abrirPerfil, grupoDoTime: grupoDoTime, abrir: abrir, abrirJogo: abrirJogo, rostoSVG: rostoSVG, todosEscudos: todosEscudos, addJogadorReal: addJogadorReal, encherLigaComBots: encherLigaComBots, limparBots: limparBots, criarMeuTime: criarMeuTime, precoSugerido: precoSugerido, estado: S, jogadorGerado: jogadorGerado, cartasDe: cartasDe, NDIV: NDIV,
     simular: simular, escAuto: escAuto, gerarPendentes: gerarPendentes, jogosDaRodada: jogosDaRodada, classificacao: classificacao, slotsDe: slotsDe, meuTime: meuTime, kickoff: kickoff, reiniciarTemporada: reiniciarTemporada, caixa: caixa, partida: partida, rodadaEmFoco: rodadaEmFoco };
 })();
 
