@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
 local TweenService = game:GetService("TweenService")
 
 local C = require(ReplicatedStorage:WaitForChild("LWFConfig"))
@@ -114,7 +115,7 @@ local escala = mk("UIScale", { Scale = 1 }, palco)
 
 -- etiqueta de versao (para saber qual arquivo esta rodando)
 mk("TextLabel", { Name = "Versao", Size = UDim2.fromOffset(220, 18), Position = UDim2.new(1, -228, 0, 4),
-	BackgroundTransparency = 1, Text = "LWF versao 32 (sem colisao interna)", TextColor3 = Color3.new(1, 1, 1),
+	BackgroundTransparency = 1, Text = "LWF versao 33 (corpo novo em corrente)", TextColor3 = Color3.new(1, 1, 1),
 	TextStrokeTransparency = 0.4, TextXAlignment = Enum.TextXAlignment.Right, Font = Enum.Font.GothamBold, TextSize = 14 }, gui)
 
 local function ajustarEscala()
@@ -1260,6 +1261,175 @@ UserInputService.InputBegan:Connect(function(input, processado)
 	elseif k == Enum.KeyCode.LeftShift then
 		local _, hum = meuBoneco()
 		fazerDrible(hum and hum.MoveDirection or Vector3.zero)
+	end
+end)
+
+
+---------------------------------------------------------------------
+-- CORPO DO BONECO: desenhado aqui, em corrente (bacia -> tronco -> cabeca/bracos,
+-- bacia -> pernas). Cada pedaco sai da ponta do anterior, entao nunca fica solto,
+-- mesmo que a fisica do Roblox jogue a peca invisivel para outro lugar.
+---------------------------------------------------------------------
+local pastaCorpos = Instance.new("Folder")
+pastaCorpos.Name = "LWFCorpos"
+pastaCorpos.Parent = workspace
+local CORES_FIXAS = {
+	pele = Color3.fromRGB(242, 242, 242), junta = Color3.fromRGB(140, 146, 158),
+	preto = Color3.fromRGB(20, 20, 24), chuteira = Color3.fromRGB(25, 25, 28),
+}
+local FISICAS = { "LowerTorso", "UpperTorso", "Head", "LeftUpperArm", "LeftLowerArm", "LeftHand",
+	"RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot",
+	"RightUpperLeg", "RightLowerLeg", "RightFoot" }
+local corpos = {} -- [model] = { med, pecas = {Part}, specs, tronco }
+
+local function estampaCorpo(tronco, nome, face, x, y, tam)
+	local old = tronco:FindFirstChild(nome)
+	if old then old:Destroy() end
+	local sg = Instance.new("SurfaceGui")
+	sg.Name = nome
+	sg.Face = face
+	sg.CanvasSize = Vector2.new(120, 160)
+	sg.LightInfluence = 0.6
+	sg.Parent = tronco
+	local h = Instance.new("Frame")
+	h.BackgroundTransparency = 1
+	h.AnchorPoint = Vector2.new(0.5, 0.5)
+	h.Position = UDim2.fromOffset(x, y)
+	h.Size = UDim2.fromOffset(tam, tam)
+	h.Parent = sg
+	return h
+end
+
+local function corDoPapel(model, papel)
+	if CORES_FIXAS[papel] then return CORES_FIXAS[papel] end
+	if papel == "cabelo" then return C.CABELOS[model:GetAttribute("LWFCabelo") or 1] or C.CABELOS[1] end
+	local fonte = ({ camisa = "UpperTorso", calcao = "LowerTorso", meiao = "LeftLowerLeg" })[papel]
+	local p = fonte and model:FindFirstChild(fonte)
+	return p and p.Color or Color3.new(1, 1, 1)
+end
+
+local function pintarCorpo(model, cp)
+	for i, spec in ipairs(cp.specs) do
+		cp.pecas[i].Color = corDoPapel(model, spec.cor)
+	end
+	local tronco = cp.tronco
+	local time = C.PorId[model:GetAttribute("LWFTime") or ""]
+	if not time then return end
+	local gk = model:GetAttribute("LWFGk")
+	local e = estampaCorpo(tronco, "LWFEscudo", Enum.NormalId.Front, 84, 48, 34)
+	local id = time.escudoId or 0
+	if id > 0 then
+		local img = Instance.new("ImageLabel")
+		img.BackgroundTransparency = 1
+		img.Size = UDim2.fromScale(1, 1)
+		img.Image = "rbxassetid://" .. id
+		img.ScaleType = Enum.ScaleType.Fit
+		img.Parent = e
+	else
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency = 1
+		t.Size = UDim2.fromScale(1, 1)
+		t.Text = time.sigla
+		t.TextScaled = true
+		t.Font = Enum.Font.GothamBlack
+		t.TextColor3 = gk and time.camisa or time.calcao
+		t.Parent = e
+	end
+	local nb = estampaCorpo(tronco, "LWFNumero", Enum.NormalId.Back, 60, 70, 80)
+	local num = Instance.new("TextLabel")
+	num.BackgroundTransparency = 1
+	num.Size = UDim2.fromScale(1, 1)
+	num.Text = tostring(model:GetAttribute("LWFNumero") or (gk and 1 or 10))
+	num.TextScaled = true
+	num.Font = Enum.Font.GothamBlack
+	local c = tronco.Color
+	num.TextColor3 = (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) > 0.6 and Color3.fromRGB(20, 20, 24) or Color3.fromRGB(255, 255, 255)
+	num.Parent = nb
+end
+
+local function removerCorpo(model)
+	local cp = corpos[model]
+	if not cp then return end
+	corpos[model] = nil
+	if cp.pasta then cp.pasta:Destroy() end
+end
+
+local function criarCorpo(model)
+	if corpos[model] or not model:IsDescendantOf(workspace) then return end
+	if not model:WaitForChild("LowerTorso", 5) or not model:WaitForChild("UpperTorso", 5) then return end
+	task.wait(0.3) -- juntas ja escaladas pelo servidor
+	if corpos[model] or not model.Parent then return end
+	local med = C.corpoMedidas(model)
+	local specs = C.corpoPecas(med)
+	local pasta = Instance.new("Folder")
+	pasta.Name = model.Name
+	local cp = { med = med, specs = specs, pecas = {}, pasta = pasta }
+	for i, spec in ipairs(specs) do
+		local p = Instance.new("Part")
+		p.Name = spec.nome
+		p.Shape = spec.forma == "bola" and Enum.PartType.Ball or spec.forma == "tubo" and Enum.PartType.Cylinder or Enum.PartType.Block
+		p.Size = spec.tam
+		p.Material = Enum.Material.SmoothPlastic
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanTouch = false
+		p.CanQuery = false
+		p.Parent = pasta
+		cp.pecas[i] = p
+		if spec.nome == "tronco" then cp.tronco = p end
+	end
+	pasta.Parent = pastaCorpos
+	corpos[model] = cp
+	pintarCorpo(model, cp)
+	for _, at in ipairs({ "LWFTime", "LWFGk", "LWFNumero", "LWFCabelo" }) do
+		model:GetAttributeChangedSignal(at):Connect(function()
+			if corpos[model] == cp then pintarCorpo(model, cp) end
+		end)
+	end
+	model.AncestryChanged:Connect(function()
+		if not model:IsDescendantOf(workspace) then removerCorpo(model) end
+	end)
+end
+
+CollectionService:GetInstanceAddedSignal("LWFBoneco"):Connect(function(m) task.spawn(criarCorpo, m) end)
+CollectionService:GetInstanceRemovedSignal("LWFBoneco"):Connect(removerCorpo)
+for _, m in ipairs(CollectionService:GetTagged("LWFBoneco")) do task.spawn(criarCorpo, m) end
+
+-- cores do uniforme mudam (troca de time / goleiro): repinta de vez em quando
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		for model, cp in pairs(corpos) do
+			for i, spec in ipairs(cp.specs) do
+				if spec.cor == "camisa" or spec.cor == "calcao" or spec.cor == "meiao" then
+					cp.pecas[i].Color = corDoPapel(model, spec.cor)
+				end
+			end
+		end
+	end
+end)
+
+RunService:BindToRenderStep("LWFCorpo", Enum.RenderPriority.Camera.Value + 1, function()
+	local todasPecas, todosCF = {}, {}
+	for model, cp in pairs(corpos) do
+		local cf = {}
+		local ok = true
+		for _, n in ipairs(FISICAS) do
+			local p = model:FindFirstChild(n)
+			if p then cf[n] = p.CFrame elseif n == "LowerTorso" then ok = false end
+		end
+		if ok then
+			local lista = C.corpoPose(cp.med, cf)
+			for i, x in ipairs(lista) do
+				table.insert(todasPecas, cp.pecas[i])
+				table.insert(todosCF, x)
+			end
+		end
+	end
+	if #todasPecas > 0 then
+		workspace:BulkMoveTo(todasPecas, todosCF, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end)
 

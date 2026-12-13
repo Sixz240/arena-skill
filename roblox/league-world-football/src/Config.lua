@@ -154,4 +154,145 @@ function C.alvoJunta(nome, t, vel, pose)
 	return CFrame.new()
 end
 
+
+---------------------------------------------------------------------
+-- CORPO DO BONECO (desenhado no cliente, em corrente)
+-- A bacia fica no LowerTorso fisico; cada pedaco sai da ponta do anterior
+-- e so copia o ANGULO da peca fisica. Assim nada fica solto, nunca.
+---------------------------------------------------------------------
+C.CABELOS = { Color3.fromRGB(28, 22, 18), Color3.fromRGB(60, 38, 22), Color3.fromRGB(110, 70, 35),
+	Color3.fromRGB(190, 140, 60), Color3.fromRGB(15, 15, 15) }
+C.OMBRO_X = 0.62 -- ombro colado no tronco
+C.QUADRIL_X = 0.3 -- pernas juntas
+C.RAIO_CABECA = 0.86
+
+-- medidas tiradas das juntas do Roblox (ja na escala do boneco)
+function C.corpoMedidas(model)
+	local cima, baixo = {}, {}
+	for _, m in ipairs(model:GetDescendants()) do
+		if m:IsA("Motor6D") and m.Part0 and m.Part1 and m.Name ~= "Root" and m.Name ~= "RootJoint" then
+			cima[m.Part1.Name] = m.C1.Position
+			baixo[m.Part0.Name] = baixo[m.Part0.Name] or {}
+			baixo[m.Part0.Name][m.Name] = m.C0.Position
+		end
+	end
+	local function b(parte, junta, padrao) return (baixo[parte] and baixo[parte][junta]) or padrao end
+	local function c(parte, padrao) return cima[parte] or padrao end
+	-- braco e coxa saem reto da junta de cima (sem o desvio lateral da junta do Roblox)
+	local function reto(parte, padrao) local v = c(parte, padrao) return Vector3.new(0, v.Y, v.Z) end
+	local s = 1.18
+	local med = {}
+	med.cintura = b("LowerTorso", "Waist", Vector3.new(0, 0.2 * s, 0))
+	local cinturaUT = c("UpperTorso", Vector3.new(0, -0.8 * s, 0))
+	med.pescoco = b("UpperTorso", "Neck", Vector3.new(0, 0.8 * s, 0)) - cinturaUT
+	med.ombroY = b("UpperTorso", "RightShoulder", Vector3.new(0, 0.56 * s, 0)).Y - cinturaUT.Y
+	med.quadril = b("LowerTorso", "RightHip", Vector3.new(0, -0.2 * s, 0))
+	med.cabeca = Vector3.new(0, 0.22, 0) - c("Head", Vector3.new(0, -0.5 * s, 0))
+	for _, l in ipairs({ "Left", "Right" }) do
+		med[l .. "Braco"] = b(l .. "UpperArm", l .. "Elbow", Vector3.new(0, -0.33 * s, 0)) - reto(l .. "UpperArm", Vector3.new(0, 0.4 * s, 0))
+		med[l .. "Antebraco"] = b(l .. "LowerArm", l .. "Wrist", Vector3.new(0, -0.5 * s, 0)) - c(l .. "LowerArm", Vector3.new(0, 0.2 * s, 0))
+		med[l .. "Coxa"] = b(l .. "UpperLeg", l .. "Knee", Vector3.new(0, -0.4 * s, 0)) - reto(l .. "UpperLeg", Vector3.new(0, 0.4 * s, 0))
+		med[l .. "Canela"] = b(l .. "LowerLeg", l .. "Ankle", Vector3.new(0, -0.55 * s, 0)) - c(l .. "LowerLeg", Vector3.new(0, 0.4 * s, 0))
+		med[l .. "Pe"] = c(l .. "Foot", Vector3.new(0, 0.1 * s, 0))
+	end
+	return med
+end
+
+-- lista de pecas do corpo: { nome, forma ("bola"/"bloco"/"tubo"), tamanho, papel da cor }
+function C.corpoPecas(med)
+	local R = C.RAIO_CABECA
+	local P = {}
+	local function add(nome, forma, tam, cor) table.insert(P, { nome = nome, forma = forma, tam = tam, cor = cor }) end
+	local function tubo(nome, v, g, cor) add(nome, "tubo", Vector3.new(math.max(0.15, v.Magnitude - 0.34), g, g), cor) end
+	add("bacia", "bloco", Vector3.new(0.82, med.cintura.Y - med.quadril.Y + 0.15, 0.44), "calcao")
+	add("cintura", "bola", Vector3.new(0.5, 0.5, 0.5), "junta")
+	add("tronco", "bloco", Vector3.new(0.9, med.pescoco.Y - 0.24, 0.46), "camisa")
+	add("pescoco", "bola", Vector3.new(0.42, 0.42, 0.42), "junta")
+	add("cabeca", "bola", Vector3.new(R * 2, R * 2, R * 2), "pele")
+	add("cabelo", "bola", Vector3.new(R * 2.08, R * 2.08, R * 2.08), "cabelo")
+	for _, sx in ipairs({ -1, 1 }) do
+		add("olho" .. sx, "bola", Vector3.new(R * 0.22, R * 0.22, R * 0.22), "preto")
+		add("sobrancelha" .. sx, "bloco", Vector3.new(R * 0.3, R * 0.06, R * 0.08), "preto")
+	end
+	add("boca", "bloco", Vector3.new(R * 0.34, R * 0.07, R * 0.08), "preto")
+	for _, l in ipairs({ "Left", "Right" }) do
+		add(l .. "ombro", "bola", Vector3.new(0.44, 0.44, 0.44), "junta")
+		tubo(l .. "braco", med[l .. "Braco"], 0.24, "camisa")
+		add(l .. "cotovelo", "bola", Vector3.new(0.36, 0.36, 0.36), "junta")
+		tubo(l .. "antebraco", med[l .. "Antebraco"], 0.2, "pele")
+		add(l .. "pulso", "bola", Vector3.new(0.3, 0.3, 0.3), "junta")
+		add(l .. "mao", "bola", Vector3.new(0.32, 0.32, 0.32), "pele")
+		add(l .. "quadril", "bola", Vector3.new(0.46, 0.46, 0.46), "junta")
+		tubo(l .. "coxa", med[l .. "Coxa"], 0.3, "calcao")
+		add(l .. "joelho", "bola", Vector3.new(0.42, 0.42, 0.42), "junta")
+		tubo(l .. "canela", med[l .. "Canela"], 0.24, "meiao")
+		add(l .. "tornozelo", "bola", Vector3.new(0.34, 0.34, 0.34), "junta")
+		add(l .. "chuteira", "bloco", Vector3.new(0.36, 0.3, 0.88), "chuteira")
+	end
+	return P
+end
+
+local function tuboCF(a, b)
+	local d = b - a
+	local meio = (a + b) / 2
+	if d.Magnitude < 1e-3 then return CFrame.new(meio) end
+	local u = d.Unit
+	local up = math.abs(u.Z) > 0.95 and Vector3.new(1, 0, 0) or Vector3.new(0, 0, 1)
+	-- cilindro do Roblox fica no eixo X
+	return CFrame.lookAt(meio, meio + d, up) * CFrame.Angles(0, math.rad(90), 0)
+end
+
+-- onde fica cada peca agora. cf[nome da peca fisica] = CFrame da peca fisica.
+-- devolve um CFrame por peca, na mesma ordem de C.corpoPecas
+function C.corpoPose(med, cf)
+	local R = C.RAIO_CABECA
+	local out = {}
+	local function put(x) table.insert(out, x) end
+	local lt = cf.LowerTorso
+	local function rot(n) return (cf[n] or lt).Rotation end
+	local cintura = (lt * CFrame.new(0, med.cintura.Y, med.cintura.Z)).Position
+	local quadrilY = med.quadril.Y
+	put(lt * CFrame.new(0, (med.cintura.Y + quadrilY) / 2 - 0.12, 0)) -- bacia
+	put(CFrame.new(cintura)) -- cintura
+	local U = CFrame.new(cintura) * rot("UpperTorso")
+	put(U * CFrame.new(0, med.pescoco.Y / 2, 0)) -- tronco
+	local pesc = (U * CFrame.new(0, med.pescoco.Y, 0)).Position
+	put(CFrame.new(pesc)) -- pescoco
+	local H = CFrame.new(pesc) * rot("Head") * CFrame.new(med.cabeca)
+	put(H) -- cabeca
+	put(H * CFrame.new(0, R * 0.12, R * 0.08)) -- cabelo
+	local function naCasca(x, y)
+		local z = -math.sqrt(math.max(0, 1 - x * x - y * y)) * R
+		local p = Vector3.new(x * R, y * R, z)
+		return H * CFrame.lookAt(p, p * 2)
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		put(naCasca(sx * 0.3, 0.02) * CFrame.new(0, 0, R * 0.06)) -- olho
+		put(naCasca(sx * 0.3, 0.27) * CFrame.Angles(0, 0, math.rad(-sx * 6))) -- sobrancelha
+	end
+	put(naCasca(0, -0.38)) -- boca
+	for _, l in ipairs({ "Left", "Right" }) do
+		local sx = l == "Left" and -1 or 1
+		local ombro = (U * CFrame.new(sx * C.OMBRO_X, med.ombroY, 0)).Position
+		put(CFrame.new(ombro))
+		local cot = ombro + rot(l .. "UpperArm"):VectorToWorldSpace(med[l .. "Braco"])
+		put(tuboCF(ombro, cot))
+		put(CFrame.new(cot))
+		local pul = cot + rot(l .. "LowerArm"):VectorToWorldSpace(med[l .. "Antebraco"])
+		put(tuboCF(cot, pul))
+		put(CFrame.new(pul))
+		put(CFrame.new(pul + rot(l .. "Hand"):VectorToWorldSpace(Vector3.new(0, -0.3, 0))))
+		local quad = (lt * CFrame.new(sx * C.QUADRIL_X, quadrilY, med.quadril.Z)).Position
+		put(CFrame.new(quad))
+		local joe = quad + rot(l .. "UpperLeg"):VectorToWorldSpace(med[l .. "Coxa"])
+		put(tuboCF(quad, joe))
+		put(CFrame.new(joe))
+		local tor = joe + rot(l .. "LowerLeg"):VectorToWorldSpace(med[l .. "Canela"])
+		put(tuboCF(joe, tor))
+		put(CFrame.new(tor))
+		put(CFrame.new(tor) * rot(l .. "Foot") * CFrame.new(Vector3.new(0, -0.02, -0.2) - med[l .. "Pe"]))
+	end
+	return out
+end
+
 return C

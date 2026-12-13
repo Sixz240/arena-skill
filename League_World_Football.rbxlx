@@ -154,6 +154,147 @@ function C.alvoJunta(nome, t, vel, pose)
 	return CFrame.new()
 end
 
+
+---------------------------------------------------------------------
+-- CORPO DO BONECO (desenhado no cliente, em corrente)
+-- A bacia fica no LowerTorso fisico; cada pedaco sai da ponta do anterior
+-- e so copia o ANGULO da peca fisica. Assim nada fica solto, nunca.
+---------------------------------------------------------------------
+C.CABELOS = { Color3.fromRGB(28, 22, 18), Color3.fromRGB(60, 38, 22), Color3.fromRGB(110, 70, 35),
+	Color3.fromRGB(190, 140, 60), Color3.fromRGB(15, 15, 15) }
+C.OMBRO_X = 0.62 -- ombro colado no tronco
+C.QUADRIL_X = 0.3 -- pernas juntas
+C.RAIO_CABECA = 0.86
+
+-- medidas tiradas das juntas do Roblox (ja na escala do boneco)
+function C.corpoMedidas(model)
+	local cima, baixo = {}, {}
+	for _, m in ipairs(model:GetDescendants()) do
+		if m:IsA("Motor6D") and m.Part0 and m.Part1 and m.Name ~= "Root" and m.Name ~= "RootJoint" then
+			cima[m.Part1.Name] = m.C1.Position
+			baixo[m.Part0.Name] = baixo[m.Part0.Name] or {}
+			baixo[m.Part0.Name][m.Name] = m.C0.Position
+		end
+	end
+	local function b(parte, junta, padrao) return (baixo[parte] and baixo[parte][junta]) or padrao end
+	local function c(parte, padrao) return cima[parte] or padrao end
+	-- braco e coxa saem reto da junta de cima (sem o desvio lateral da junta do Roblox)
+	local function reto(parte, padrao) local v = c(parte, padrao) return Vector3.new(0, v.Y, v.Z) end
+	local s = 1.18
+	local med = {}
+	med.cintura = b("LowerTorso", "Waist", Vector3.new(0, 0.2 * s, 0))
+	local cinturaUT = c("UpperTorso", Vector3.new(0, -0.8 * s, 0))
+	med.pescoco = b("UpperTorso", "Neck", Vector3.new(0, 0.8 * s, 0)) - cinturaUT
+	med.ombroY = b("UpperTorso", "RightShoulder", Vector3.new(0, 0.56 * s, 0)).Y - cinturaUT.Y
+	med.quadril = b("LowerTorso", "RightHip", Vector3.new(0, -0.2 * s, 0))
+	med.cabeca = Vector3.new(0, 0.22, 0) - c("Head", Vector3.new(0, -0.5 * s, 0))
+	for _, l in ipairs({ "Left", "Right" }) do
+		med[l .. "Braco"] = b(l .. "UpperArm", l .. "Elbow", Vector3.new(0, -0.33 * s, 0)) - reto(l .. "UpperArm", Vector3.new(0, 0.4 * s, 0))
+		med[l .. "Antebraco"] = b(l .. "LowerArm", l .. "Wrist", Vector3.new(0, -0.5 * s, 0)) - c(l .. "LowerArm", Vector3.new(0, 0.2 * s, 0))
+		med[l .. "Coxa"] = b(l .. "UpperLeg", l .. "Knee", Vector3.new(0, -0.4 * s, 0)) - reto(l .. "UpperLeg", Vector3.new(0, 0.4 * s, 0))
+		med[l .. "Canela"] = b(l .. "LowerLeg", l .. "Ankle", Vector3.new(0, -0.55 * s, 0)) - c(l .. "LowerLeg", Vector3.new(0, 0.4 * s, 0))
+		med[l .. "Pe"] = c(l .. "Foot", Vector3.new(0, 0.1 * s, 0))
+	end
+	return med
+end
+
+-- lista de pecas do corpo: { nome, forma ("bola"/"bloco"/"tubo"), tamanho, papel da cor }
+function C.corpoPecas(med)
+	local R = C.RAIO_CABECA
+	local P = {}
+	local function add(nome, forma, tam, cor) table.insert(P, { nome = nome, forma = forma, tam = tam, cor = cor }) end
+	local function tubo(nome, v, g, cor) add(nome, "tubo", Vector3.new(math.max(0.15, v.Magnitude - 0.34), g, g), cor) end
+	add("bacia", "bloco", Vector3.new(0.82, med.cintura.Y - med.quadril.Y + 0.15, 0.44), "calcao")
+	add("cintura", "bola", Vector3.new(0.5, 0.5, 0.5), "junta")
+	add("tronco", "bloco", Vector3.new(0.9, med.pescoco.Y - 0.24, 0.46), "camisa")
+	add("pescoco", "bola", Vector3.new(0.42, 0.42, 0.42), "junta")
+	add("cabeca", "bola", Vector3.new(R * 2, R * 2, R * 2), "pele")
+	add("cabelo", "bola", Vector3.new(R * 2.08, R * 2.08, R * 2.08), "cabelo")
+	for _, sx in ipairs({ -1, 1 }) do
+		add("olho" .. sx, "bola", Vector3.new(R * 0.22, R * 0.22, R * 0.22), "preto")
+		add("sobrancelha" .. sx, "bloco", Vector3.new(R * 0.3, R * 0.06, R * 0.08), "preto")
+	end
+	add("boca", "bloco", Vector3.new(R * 0.34, R * 0.07, R * 0.08), "preto")
+	for _, l in ipairs({ "Left", "Right" }) do
+		add(l .. "ombro", "bola", Vector3.new(0.44, 0.44, 0.44), "junta")
+		tubo(l .. "braco", med[l .. "Braco"], 0.24, "camisa")
+		add(l .. "cotovelo", "bola", Vector3.new(0.36, 0.36, 0.36), "junta")
+		tubo(l .. "antebraco", med[l .. "Antebraco"], 0.2, "pele")
+		add(l .. "pulso", "bola", Vector3.new(0.3, 0.3, 0.3), "junta")
+		add(l .. "mao", "bola", Vector3.new(0.32, 0.32, 0.32), "pele")
+		add(l .. "quadril", "bola", Vector3.new(0.46, 0.46, 0.46), "junta")
+		tubo(l .. "coxa", med[l .. "Coxa"], 0.3, "calcao")
+		add(l .. "joelho", "bola", Vector3.new(0.42, 0.42, 0.42), "junta")
+		tubo(l .. "canela", med[l .. "Canela"], 0.24, "meiao")
+		add(l .. "tornozelo", "bola", Vector3.new(0.34, 0.34, 0.34), "junta")
+		add(l .. "chuteira", "bloco", Vector3.new(0.36, 0.3, 0.88), "chuteira")
+	end
+	return P
+end
+
+local function tuboCF(a, b)
+	local d = b - a
+	local meio = (a + b) / 2
+	if d.Magnitude < 1e-3 then return CFrame.new(meio) end
+	local u = d.Unit
+	local up = math.abs(u.Z) > 0.95 and Vector3.new(1, 0, 0) or Vector3.new(0, 0, 1)
+	-- cilindro do Roblox fica no eixo X
+	return CFrame.lookAt(meio, meio + d, up) * CFrame.Angles(0, math.rad(90), 0)
+end
+
+-- onde fica cada peca agora. cf[nome da peca fisica] = CFrame da peca fisica.
+-- devolve um CFrame por peca, na mesma ordem de C.corpoPecas
+function C.corpoPose(med, cf)
+	local R = C.RAIO_CABECA
+	local out = {}
+	local function put(x) table.insert(out, x) end
+	local lt = cf.LowerTorso
+	local function rot(n) return (cf[n] or lt).Rotation end
+	local cintura = (lt * CFrame.new(0, med.cintura.Y, med.cintura.Z)).Position
+	local quadrilY = med.quadril.Y
+	put(lt * CFrame.new(0, (med.cintura.Y + quadrilY) / 2 - 0.12, 0)) -- bacia
+	put(CFrame.new(cintura)) -- cintura
+	local U = CFrame.new(cintura) * rot("UpperTorso")
+	put(U * CFrame.new(0, med.pescoco.Y / 2, 0)) -- tronco
+	local pesc = (U * CFrame.new(0, med.pescoco.Y, 0)).Position
+	put(CFrame.new(pesc)) -- pescoco
+	local H = CFrame.new(pesc) * rot("Head") * CFrame.new(med.cabeca)
+	put(H) -- cabeca
+	put(H * CFrame.new(0, R * 0.12, R * 0.08)) -- cabelo
+	local function naCasca(x, y)
+		local z = -math.sqrt(math.max(0, 1 - x * x - y * y)) * R
+		local p = Vector3.new(x * R, y * R, z)
+		return H * CFrame.lookAt(p, p * 2)
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		put(naCasca(sx * 0.3, 0.02) * CFrame.new(0, 0, R * 0.06)) -- olho
+		put(naCasca(sx * 0.3, 0.27) * CFrame.Angles(0, 0, math.rad(-sx * 6))) -- sobrancelha
+	end
+	put(naCasca(0, -0.38)) -- boca
+	for _, l in ipairs({ "Left", "Right" }) do
+		local sx = l == "Left" and -1 or 1
+		local ombro = (U * CFrame.new(sx * C.OMBRO_X, med.ombroY, 0)).Position
+		put(CFrame.new(ombro))
+		local cot = ombro + rot(l .. "UpperArm"):VectorToWorldSpace(med[l .. "Braco"])
+		put(tuboCF(ombro, cot))
+		put(CFrame.new(cot))
+		local pul = cot + rot(l .. "LowerArm"):VectorToWorldSpace(med[l .. "Antebraco"])
+		put(tuboCF(cot, pul))
+		put(CFrame.new(pul))
+		put(CFrame.new(pul + rot(l .. "Hand"):VectorToWorldSpace(Vector3.new(0, -0.3, 0))))
+		local quad = (lt * CFrame.new(sx * C.QUADRIL_X, quadrilY, med.quadril.Z)).Position
+		put(CFrame.new(quad))
+		local joe = quad + rot(l .. "UpperLeg"):VectorToWorldSpace(med[l .. "Coxa"])
+		put(tuboCF(quad, joe))
+		put(CFrame.new(joe))
+		local tor = joe + rot(l .. "LowerLeg"):VectorToWorldSpace(med[l .. "Canela"])
+		put(tuboCF(joe, tor))
+		put(CFrame.new(tor))
+		put(CFrame.new(tor) * rot(l .. "Foot") * CFrame.new(Vector3.new(0, -0.02, -0.2) - med[l .. "Pe"]))
+	end
+	return out
+end
+
 return C
 ]]></ProtectedString></Properties></Item></Item><Item class="ServerScriptService" referent="RBX000000C3"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX000000C2"><Properties><string name="Name">LWFServer</string><ProtectedString name="Source"><![CDATA[-- League World Football - servidor
 local Players = game:GetService("Players")
@@ -167,6 +308,7 @@ local C = require(ReplicatedStorage:WaitForChild("LWFConfig"))
 -- As imagens enviadas como "Decal" tem um ID de decal; camisas e escudos precisam
 -- do ID da imagem. Aqui o servidor descobre o ID certo (InsertService) e avisa os clientes.
 local InsertService = game:GetService("InsertService")
+local CollectionService = game:GetService("CollectionService")
 local function idDaImagem(id)
 	id = tonumber(id) or 0
 	if id <= 0 then return 0 end
@@ -453,66 +595,9 @@ local function descricaoPadrao()
 	return desc
 end
 
--- boneco estilo ragdoll: as pecas do Roblox ficam invisiveis e por cima vai
--- o nosso boneco (cabeca redonda grande com rosto, bracos e pernas finos).
--- As pecas visuais sao soldadas nas originais, entao seguem animacao e ragdoll.
-local CHUTEIRA = Color3.fromRGB(25, 25, 28)
-local JUNTA = Color3.fromRGB(140, 146, 158) -- bolinhas das articulacoes
+-- boneco estilo ragdoll: as pecas do Roblox ficam invisiveis (so fisica) e o corpo
+-- que aparece e desenhado no cliente, em corrente (ver Client.lua).
 local ESCALA = 1.18 -- boneco mais alto: bracos e pernas compridos
-local CABELOS = { Color3.fromRGB(28, 22, 18), Color3.fromRGB(60, 38, 22), Color3.fromRGB(110, 70, 35),
-	Color3.fromRGB(190, 140, 60), Color3.fromRGB(15, 15, 15) }
-
-local function pecaVisual(nome, parte, tamanho, forma, cf, cor)
-	local v = Instance.new("Part")
-	v.Name = nome
-	v.Shape = forma
-	v.Size = tamanho
-	v.Material = Enum.Material.SmoothPlastic
-	v.TopSurface = Enum.SurfaceType.Smooth
-	v.BottomSurface = Enum.SurfaceType.Smooth
-	v.CanCollide = false
-	v.CanTouch = false
-	v.CanQuery = false
-	v.Massless = true
-	v.Color = cor or parte.Color
-	v.CFrame = parte.CFrame * cf
-	local w = Instance.new("WeldConstraint")
-	w.Part0 = parte
-	w.Part1 = v
-	w.Parent = v
-	v.Parent = parte
-	return v
-end
-
--- cilindro em pe (o do Roblox fica deitado no eixo X)
-local function tubo(nome, parte, comp, grossura, cf, cor)
-	return pecaVisual(nome, parte, Vector3.new(comp, grossura, grossura), Enum.PartType.Cylinder,
-		cf * CFrame.Angles(0, 0, math.rad(90)), cor)
-end
-local function bolinha(nome, parte, d, cf, cor)
-	return pecaVisual(nome, parte, Vector3.new(d, d, d), Enum.PartType.Ball, cf, cor)
-end
-
-local function rostinho(cabeca, raio)
-	-- rosto feito de pecas de verdade soldadas na cabeca (sempre aparece, de qualquer angulo)
-	local PRETO = Color3.fromRGB(20, 20, 24)
-	local function naCasca(x, y) -- ponto na superficie da frente da bola (frente = -Z)
-		local z = -math.sqrt(math.max(0, 1 - x * x - y * y)) * raio
-		return CFrame.lookAt(Vector3.new(x * raio, y * raio, z), Vector3.new(x * raio, y * raio, z) * 2)
-	end
-	for _, sx in ipairs({ -1, 1 }) do
-		bolinha("LWFRosto", cabeca, raio * 0.22, naCasca(sx * 0.3, 0.02) * CFrame.new(0, 0, raio * 0.06), PRETO) -- olho
-		pecaVisual("LWFRosto", cabeca, Vector3.new(raio * 0.3, raio * 0.06, raio * 0.08), Enum.PartType.Block,
-			naCasca(sx * 0.3, 0.27) * CFrame.Angles(0, 0, math.rad(-sx * 6)), PRETO) -- sobrancelha
-	end
-	pecaVisual("LWFRosto", cabeca, Vector3.new(raio * 0.34, raio * 0.07, raio * 0.08), Enum.PartType.Block,
-		naCasca(0, -0.38), PRETO) -- boca
-end
-
-local function lado(nome) -- +1 para pecas da esquerda (deslocar para dentro = +X)
-	return string.sub(nome, 1, 4) == "Left" and 1 or -1
-end
-
 -- posicao fixa do ombro e do quadril (corpo fino): o braco fica colado no tronco,
 -- pendurado bem embaixo do ombro, e as pernas ficam juntas. Nao depende das juntas
 -- do Roblox (que ele remonta sozinho), porque as articulacoes fisicas usam isto.
@@ -537,182 +622,25 @@ local function estilizarBoneco(model)
 	local humE = model:FindFirstChildOfClass("Humanoid")
 	if humE then pcall(function() humE.AutomaticScalingEnabled = false end) end
 	pcall(function() model:ScaleTo(ESCALA) end)
-	local S = model:GetScale()
 	for _, a in ipairs(model:GetChildren()) do
 		if a:IsA("Accessory") or a:IsA("ShirtGraphic") then a:Destroy() end
 	end
-	local _ = S
-	-- onde ficam as juntas em cada peca (para montar os segmentos entre elas)
-	local juntaCima, juntasBaixo = {}, {}
-	for _, mt in ipairs(model:GetDescendants()) do
-		if mt:IsA("Motor6D") and mt.Part0 and mt.Part1 and mt.Name ~= "Root" then
-			local c0, c1 = juntaAjustada(mt)
-			juntaCima[mt.Part1] = c1.Position
-			juntasBaixo[mt.Part0] = juntasBaixo[mt.Part0] or {}
-			table.insert(juntasBaixo[mt.Part0], { nome = mt.Name, pos = c0.Position })
-		end
-	end
-	local function juntaFilha(parte, prefixo)
-		for _, j in ipairs(juntasBaixo[parte] or {}) do
-			if string.find(j.nome, prefixo) then return j.pos end
-		end
-		return nil
-	end
-	-- segmento (tubo) entre duas juntas, com folga para a bolinha da junta aparecer
-	local function segmento(nome, parte, a, b, grossura, cor)
-		local d = b - a
-		local L = d.Magnitude
-		if L < 0.2 then return end
-		local meio = (a + b) / 2
-		local cf = CFrame.lookAt(meio, meio + d, Vector3.new(0, 0, 1)) * CFrame.Angles(0, math.rad(90), 0)
-		return pecaVisual(nome, parte, Vector3.new(math.max(0.15, L - 0.34), grossura, grossura), Enum.PartType.Cylinder, cf, cor)
-	end
+	-- as pecas do Roblox ficam invisiveis (so fisica). O corpo que aparece e desenhado
+	-- no cliente (Client.lua, "CORPO DO BONECO"), montado em corrente a partir da bacia.
 	for _, parte in ipairs(model:GetChildren()) do
-		if parte:IsA("BasePart") and parte.Name ~= "HumanoidRootPart" then
+		if parte:IsA("BasePart") then
 			parte.Transparency = 1
 			for _, d in ipairs(parte:GetChildren()) do
 				if d:IsA("Decal") then d:Destroy() end
 			end
-			local n, Y = parte.Name, parte.Size.Y
-			local sx = lado(n)
-			if n == "Head" then
-				local raio = 0.86
-				local cab = bolinha("LWFCabeca", parte, raio * 2, CFrame.new(0, 0.22, 0), BRANCO)
-				rostinho(cab, raio)
-				-- cabelo: bola quase do tamanho da cabeca, so um pouco acima e atras = touca justa
-				-- (de frente aparece a franja na testa, de lado nao vira uma segunda bola)
-				local cor = CABELOS[math.random(1, #CABELOS)]
-				bolinha("LWFCabelo", cab, raio * 2.08, CFrame.new(0, raio * 0.12, raio * 0.08), cor)
-				bolinha("LWFJunta", parte, 0.42, CFrame.new(juntaCima[parte] or Vector3.new(0, -raio * 0.85, 0)), JUNTA) -- pescoco
-			elseif n == "UpperTorso" then
-				local cint = juntaCima[parte] or Vector3.new(0, -Y / 2, 0)
-				local pesc = juntaFilha(parte, "Neck") or Vector3.new(0, Y / 2, 0)
-				local alto = (pesc.Y - cint.Y) - 0.12
-				local t = pecaVisual("LWFVis", parte, Vector3.new(0.9, alto - 0.12, 0.46), Enum.PartType.Block,
-					CFrame.new(0, (pesc.Y + cint.Y) / 2 - 0.02, 0))
-				t:SetAttribute("Tronco", true)
-				for _, j in ipairs(juntasBaixo[parte] or {}) do
-					if string.find(j.nome, "Shoulder") then
-						bolinha("LWFJunta", parte, 0.44, CFrame.new(j.pos), JUNTA) -- ombro -- ombro (cor da camisa)
-					end
-				end
-			elseif n == "Torso" then
-				local t = pecaVisual("LWFVis", parte, Vector3.new(1.4, Y, 0.66), Enum.PartType.Block, CFrame.new())
-				t:SetAttribute("Tronco", true)
-			elseif n == "LowerTorso" then
-				local topo = juntaFilha(parte, "Waist") or Vector3.new(0, Y / 2, 0)
-				local quadril = juntaFilha(parte, "Hip") or Vector3.new(0, -Y / 2, 0)
-				local alto = (topo.Y - quadril.Y) + 0.15
-				pecaVisual("LWFVis", parte, Vector3.new(0.82, alto, 0.44), Enum.PartType.Block,
-					CFrame.new(0, (topo.Y + quadril.Y) / 2 - 0.12, 0))
-				bolinha("LWFJunta", parte, 0.5, CFrame.new(topo), JUNTA) -- cintura
-			elseif n == "LeftUpperArm" or n == "RightUpperArm" then
-				local a = juntaCima[parte] or Vector3.new(0, Y / 2, 0)
-				local b = juntaFilha(parte, "Elbow") or Vector3.new(0, -Y / 2, 0)
-				segmento("LWFVis", parte, a, b, 0.24) -- manga (cor da camisa)
-			elseif n == "LeftLowerArm" or n == "RightLowerArm" then
-				local a = juntaCima[parte] or Vector3.new(0, Y / 2, 0)
-				local b = juntaFilha(parte, "Wrist") or Vector3.new(0, -Y / 2, 0)
-				bolinha("LWFJunta", parte, 0.36, CFrame.new(a), JUNTA) -- cotovelo
-				segmento("LWFPele", parte, a, b, 0.2, BRANCO)
-			elseif n == "LeftHand" or n == "RightHand" then
-				local a = juntaCima[parte] or Vector3.new(0, Y / 2, 0)
-				bolinha("LWFJunta", parte, 0.3, CFrame.new(a), JUNTA) -- pulso
-				bolinha("LWFPele", parte, 0.32, CFrame.new(a + Vector3.new(0, -0.32, 0)), BRANCO)
-			elseif n == "LeftUpperLeg" or n == "RightUpperLeg" then
-				local a = juntaCima[parte] or Vector3.new(0, Y / 2, 0)
-				local b = juntaFilha(parte, "Knee") or Vector3.new(0, -Y / 2, 0)
-				bolinha("LWFJunta", parte, 0.46, CFrame.new(a), JUNTA) -- quadril
-				segmento("LWFVis", parte, a, b, 0.3) -- calcao
-			elseif n == "LeftLowerLeg" or n == "RightLowerLeg" then
-				local a = juntaCima[parte] or Vector3.new(0, Y / 2, 0)
-				local b = juntaFilha(parte, "Ankle") or Vector3.new(0, -Y / 2, 0)
-				bolinha("LWFJunta", parte, 0.42, CFrame.new(a), JUNTA) -- joelho
-				segmento("LWFVis", parte, a, b, 0.24) -- meiao
-			elseif n == "LeftFoot" or n == "RightFoot" then
-				local a = juntaCima[parte] or Vector3.new(0, Y / 2, 0)
-				bolinha("LWFJunta", parte, 0.34, CFrame.new(a), JUNTA) -- tornozelo
-				pecaVisual("LWFChuteira", parte, Vector3.new(0.36, 0.3, 0.88), Enum.PartType.Block,
-					CFrame.new(0, -0.02, -0.2), CHUTEIRA)
-			elseif n == "Left Arm" or n == "Right Arm" then
-				tubo("LWFVis", parte, Y * 0.4, 0.42, CFrame.new(0, Y * 0.3, 0))
-				tubo("LWFPele", parte, Y * 0.65, 0.28, CFrame.new(0, -Y * 0.18, 0), BRANCO)
-			elseif n == "Left Leg" or n == "Right Leg" then
-				tubo("LWFVis", parte, Y + 0.05, 0.4, CFrame.new())
-			end
 		end
 	end
+	model:SetAttribute("LWFCabelo", math.random(1, #C.CABELOS))
+	CollectionService:AddTag(model, "LWFBoneco")
 end
 
--- escudo no peito e numero nas costas
-local function estampa(tronco, nome, face, x, y, tam)
-	local old = tronco:FindFirstChild(nome)
-	if old then old:Destroy() end
-	local sg = Instance.new("SurfaceGui")
-	sg.Name = nome
-	sg.Face = face
-	sg.CanvasSize = Vector2.new(120, 160)
-	sg.LightInfluence = 0.6
-	sg.Parent = tronco
-	local h = Instance.new("Frame")
-	h.BackgroundTransparency = 1
-	h.AnchorPoint = Vector2.new(0.5, 0.5)
-	h.Position = UDim2.fromOffset(x, y)
-	h.Size = UDim2.fromOffset(tam, tam)
-	h.Parent = sg
-	return h
-end
-
--- copia as cores do uniforme (pecas originais) para o boneco visual
-local function sincronizarVisual(model)
-	for _, parte in ipairs(model:GetChildren()) do
-		if parte:IsA("BasePart") then
-			for _, v in ipairs(parte:GetChildren()) do
-				if v.Name == "LWFVis" then
-					v.Color = parte.Color
-				elseif v.Name == "LWFVisOmbro" then
-					v.Color = parte.Color
-				end
-			end
-		end
-	end
-	local up = model:FindFirstChild("UpperTorso") or model:FindFirstChild("Torso")
-	local tronco = up and up:FindFirstChild("LWFVis")
-	local time = C.PorId[model:GetAttribute("LWFTime") or ""]
-	if not tronco or not time then return end
-	local gk = model:GetAttribute("LWFGk")
-	-- escudo do lado esquerdo do peito
-	local e = estampa(tronco, "LWFEscudo", Enum.NormalId.Front, 84, 48, 34)
-	local id = time.escudoId or 0
-	if id > 0 then
-		local img = Instance.new("ImageLabel")
-		img.BackgroundTransparency = 1
-		img.Size = UDim2.fromScale(1, 1)
-		img.Image = "rbxassetid://" .. id
-		img.ScaleType = Enum.ScaleType.Fit
-		img.Parent = e
-	else
-		local t = Instance.new("TextLabel")
-		t.BackgroundTransparency = 1
-		t.Size = UDim2.fromScale(1, 1)
-		t.Text = time.sigla
-		t.TextScaled = true
-		t.Font = Enum.Font.GothamBlack
-		t.TextColor3 = gk and time.camisa or time.calcao
-		t.Parent = e
-	end
-	-- numero nas costas
-	local nb = estampa(tronco, "LWFNumero", Enum.NormalId.Back, 60, 70, 80)
-	local num = Instance.new("TextLabel")
-	num.BackgroundTransparency = 1
-	num.Size = UDim2.fromScale(1, 1)
-	num.Text = tostring(model:GetAttribute("LWFNumero") or (gk and 1 or 10))
-	num.TextScaled = true
-	num.Font = Enum.Font.GothamBlack
-	local c = tronco.Color
-	num.TextColor3 = (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) > 0.6 and Color3.fromRGB(20, 20, 24) or Color3.fromRGB(255, 255, 255)
-	num.Parent = nb
-end
+-- cores, escudo e numero do corpo sao desenhados no cliente (atributos LWFTime/LWFGk/LWFNumero)
+local function sincronizarVisual(_) end
 
 local NOMES = {
 	camisa = { UpperTorso = true, Torso = true, LeftUpperArm = true, RightUpperArm = true,
@@ -2968,6 +2896,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
 local TweenService = game:GetService("TweenService")
 
 local C = require(ReplicatedStorage:WaitForChild("LWFConfig"))
@@ -3079,7 +3008,7 @@ local escala = mk("UIScale", { Scale = 1 }, palco)
 
 -- etiqueta de versao (para saber qual arquivo esta rodando)
 mk("TextLabel", { Name = "Versao", Size = UDim2.fromOffset(220, 18), Position = UDim2.new(1, -228, 0, 4),
-	BackgroundTransparency = 1, Text = "LWF versao 32 (sem colisao interna)", TextColor3 = Color3.new(1, 1, 1),
+	BackgroundTransparency = 1, Text = "LWF versao 33 (corpo novo em corrente)", TextColor3 = Color3.new(1, 1, 1),
 	TextStrokeTransparency = 0.4, TextXAlignment = Enum.TextXAlignment.Right, Font = Enum.Font.GothamBold, TextSize = 14 }, gui)
 
 local function ajustarEscala()
@@ -4225,6 +4154,175 @@ UserInputService.InputBegan:Connect(function(input, processado)
 	elseif k == Enum.KeyCode.LeftShift then
 		local _, hum = meuBoneco()
 		fazerDrible(hum and hum.MoveDirection or Vector3.zero)
+	end
+end)
+
+
+---------------------------------------------------------------------
+-- CORPO DO BONECO: desenhado aqui, em corrente (bacia -> tronco -> cabeca/bracos,
+-- bacia -> pernas). Cada pedaco sai da ponta do anterior, entao nunca fica solto,
+-- mesmo que a fisica do Roblox jogue a peca invisivel para outro lugar.
+---------------------------------------------------------------------
+local pastaCorpos = Instance.new("Folder")
+pastaCorpos.Name = "LWFCorpos"
+pastaCorpos.Parent = workspace
+local CORES_FIXAS = {
+	pele = Color3.fromRGB(242, 242, 242), junta = Color3.fromRGB(140, 146, 158),
+	preto = Color3.fromRGB(20, 20, 24), chuteira = Color3.fromRGB(25, 25, 28),
+}
+local FISICAS = { "LowerTorso", "UpperTorso", "Head", "LeftUpperArm", "LeftLowerArm", "LeftHand",
+	"RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot",
+	"RightUpperLeg", "RightLowerLeg", "RightFoot" }
+local corpos = {} -- [model] = { med, pecas = {Part}, specs, tronco }
+
+local function estampaCorpo(tronco, nome, face, x, y, tam)
+	local old = tronco:FindFirstChild(nome)
+	if old then old:Destroy() end
+	local sg = Instance.new("SurfaceGui")
+	sg.Name = nome
+	sg.Face = face
+	sg.CanvasSize = Vector2.new(120, 160)
+	sg.LightInfluence = 0.6
+	sg.Parent = tronco
+	local h = Instance.new("Frame")
+	h.BackgroundTransparency = 1
+	h.AnchorPoint = Vector2.new(0.5, 0.5)
+	h.Position = UDim2.fromOffset(x, y)
+	h.Size = UDim2.fromOffset(tam, tam)
+	h.Parent = sg
+	return h
+end
+
+local function corDoPapel(model, papel)
+	if CORES_FIXAS[papel] then return CORES_FIXAS[papel] end
+	if papel == "cabelo" then return C.CABELOS[model:GetAttribute("LWFCabelo") or 1] or C.CABELOS[1] end
+	local fonte = ({ camisa = "UpperTorso", calcao = "LowerTorso", meiao = "LeftLowerLeg" })[papel]
+	local p = fonte and model:FindFirstChild(fonte)
+	return p and p.Color or Color3.new(1, 1, 1)
+end
+
+local function pintarCorpo(model, cp)
+	for i, spec in ipairs(cp.specs) do
+		cp.pecas[i].Color = corDoPapel(model, spec.cor)
+	end
+	local tronco = cp.tronco
+	local time = C.PorId[model:GetAttribute("LWFTime") or ""]
+	if not time then return end
+	local gk = model:GetAttribute("LWFGk")
+	local e = estampaCorpo(tronco, "LWFEscudo", Enum.NormalId.Front, 84, 48, 34)
+	local id = time.escudoId or 0
+	if id > 0 then
+		local img = Instance.new("ImageLabel")
+		img.BackgroundTransparency = 1
+		img.Size = UDim2.fromScale(1, 1)
+		img.Image = "rbxassetid://" .. id
+		img.ScaleType = Enum.ScaleType.Fit
+		img.Parent = e
+	else
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency = 1
+		t.Size = UDim2.fromScale(1, 1)
+		t.Text = time.sigla
+		t.TextScaled = true
+		t.Font = Enum.Font.GothamBlack
+		t.TextColor3 = gk and time.camisa or time.calcao
+		t.Parent = e
+	end
+	local nb = estampaCorpo(tronco, "LWFNumero", Enum.NormalId.Back, 60, 70, 80)
+	local num = Instance.new("TextLabel")
+	num.BackgroundTransparency = 1
+	num.Size = UDim2.fromScale(1, 1)
+	num.Text = tostring(model:GetAttribute("LWFNumero") or (gk and 1 or 10))
+	num.TextScaled = true
+	num.Font = Enum.Font.GothamBlack
+	local c = tronco.Color
+	num.TextColor3 = (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) > 0.6 and Color3.fromRGB(20, 20, 24) or Color3.fromRGB(255, 255, 255)
+	num.Parent = nb
+end
+
+local function removerCorpo(model)
+	local cp = corpos[model]
+	if not cp then return end
+	corpos[model] = nil
+	if cp.pasta then cp.pasta:Destroy() end
+end
+
+local function criarCorpo(model)
+	if corpos[model] or not model:IsDescendantOf(workspace) then return end
+	if not model:WaitForChild("LowerTorso", 5) or not model:WaitForChild("UpperTorso", 5) then return end
+	task.wait(0.3) -- juntas ja escaladas pelo servidor
+	if corpos[model] or not model.Parent then return end
+	local med = C.corpoMedidas(model)
+	local specs = C.corpoPecas(med)
+	local pasta = Instance.new("Folder")
+	pasta.Name = model.Name
+	local cp = { med = med, specs = specs, pecas = {}, pasta = pasta }
+	for i, spec in ipairs(specs) do
+		local p = Instance.new("Part")
+		p.Name = spec.nome
+		p.Shape = spec.forma == "bola" and Enum.PartType.Ball or spec.forma == "tubo" and Enum.PartType.Cylinder or Enum.PartType.Block
+		p.Size = spec.tam
+		p.Material = Enum.Material.SmoothPlastic
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanTouch = false
+		p.CanQuery = false
+		p.Parent = pasta
+		cp.pecas[i] = p
+		if spec.nome == "tronco" then cp.tronco = p end
+	end
+	pasta.Parent = pastaCorpos
+	corpos[model] = cp
+	pintarCorpo(model, cp)
+	for _, at in ipairs({ "LWFTime", "LWFGk", "LWFNumero", "LWFCabelo" }) do
+		model:GetAttributeChangedSignal(at):Connect(function()
+			if corpos[model] == cp then pintarCorpo(model, cp) end
+		end)
+	end
+	model.AncestryChanged:Connect(function()
+		if not model:IsDescendantOf(workspace) then removerCorpo(model) end
+	end)
+end
+
+CollectionService:GetInstanceAddedSignal("LWFBoneco"):Connect(function(m) task.spawn(criarCorpo, m) end)
+CollectionService:GetInstanceRemovedSignal("LWFBoneco"):Connect(removerCorpo)
+for _, m in ipairs(CollectionService:GetTagged("LWFBoneco")) do task.spawn(criarCorpo, m) end
+
+-- cores do uniforme mudam (troca de time / goleiro): repinta de vez em quando
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		for model, cp in pairs(corpos) do
+			for i, spec in ipairs(cp.specs) do
+				if spec.cor == "camisa" or spec.cor == "calcao" or spec.cor == "meiao" then
+					cp.pecas[i].Color = corDoPapel(model, spec.cor)
+				end
+			end
+		end
+	end
+end)
+
+RunService:BindToRenderStep("LWFCorpo", Enum.RenderPriority.Camera.Value + 1, function()
+	local todasPecas, todosCF = {}, {}
+	for model, cp in pairs(corpos) do
+		local cf = {}
+		local ok = true
+		for _, n in ipairs(FISICAS) do
+			local p = model:FindFirstChild(n)
+			if p then cf[n] = p.CFrame elseif n == "LowerTorso" then ok = false end
+		end
+		if ok then
+			local lista = C.corpoPose(cp.med, cf)
+			for i, x in ipairs(lista) do
+				table.insert(todasPecas, cp.pecas[i])
+				table.insert(todosCF, x)
+			end
+		end
+	end
+	if #todasPecas > 0 then
+		workspace:BulkMoveTo(todasPecas, todosCF, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end)
 
