@@ -300,7 +300,7 @@ end
 -- o nosso boneco (cabeca redonda grande com rosto, bracos e pernas finos).
 -- As pecas visuais sao soldadas nas originais, entao seguem animacao e ragdoll.
 local CHUTEIRA = Color3.fromRGB(25, 25, 28)
-local JUNTA = Color3.fromRGB(205, 207, 212) -- bolinhas das articulacoes
+local JUNTA = Color3.fromRGB(140, 146, 158) -- bolinhas das articulacoes
 local ESCALA = 1.18 -- boneco mais alto: bracos e pernas compridos
 local CABELOS = { Color3.fromRGB(28, 22, 18), Color3.fromRGB(60, 38, 22), Color3.fromRGB(110, 70, 35),
 	Color3.fromRGB(190, 140, 60), Color3.fromRGB(15, 15, 15) }
@@ -433,7 +433,7 @@ local function estilizarBoneco(model)
 		if L < 0.2 then return end
 		local meio = (a + b) / 2
 		local cf = CFrame.lookAt(meio, meio + d, Vector3.new(0, 0, 1)) * CFrame.Angles(0, math.rad(90), 0)
-		return pecaVisual(nome, parte, Vector3.new(math.max(0.2, L - 0.2), grossura, grossura), Enum.PartType.Cylinder, cf, cor)
+		return pecaVisual(nome, parte, Vector3.new(math.max(0.15, L - 0.34), grossura, grossura), Enum.PartType.Cylinder, cf, cor)
 	end
 	for _, parte in ipairs(model:GetChildren()) do
 		if parte:IsA("BasePart") and parte.Name ~= "HumanoidRootPart" then
@@ -450,17 +450,17 @@ local function estilizarBoneco(model)
 				-- cabelo: bola um pouco maior, para cima e para tras (franja em cima da testa)
 				local cor = CABELOS[math.random(1, #CABELOS)]
 				bolinha("LWFCabelo", cab, raio * 1.96, CFrame.new(0, raio * 0.42, raio * 0.18), cor)
-				bolinha("LWFJunta", parte, 0.34, CFrame.new(juntaCima[parte] or Vector3.new(0, -raio * 0.85, 0)), JUNTA) -- pescoco
+				bolinha("LWFJunta", parte, 0.42, CFrame.new(juntaCima[parte] or Vector3.new(0, -raio * 0.85, 0)), JUNTA) -- pescoco
 			elseif n == "UpperTorso" then
 				local cint = juntaCima[parte] or Vector3.new(0, -Y / 2, 0)
 				local pesc = juntaFilha(parte, "Neck") or Vector3.new(0, Y / 2, 0)
 				local alto = (pesc.Y - cint.Y) - 0.12
-				local t = pecaVisual("LWFVis", parte, Vector3.new(1.02, alto, 0.5), Enum.PartType.Block,
+				local t = pecaVisual("LWFVis", parte, Vector3.new(0.9, alto - 0.12, 0.46), Enum.PartType.Block,
 					CFrame.new(0, (pesc.Y + cint.Y) / 2 - 0.02, 0))
 				t:SetAttribute("Tronco", true)
 				for _, j in ipairs(juntasBaixo[parte] or {}) do
 					if string.find(j.nome, "Shoulder") then
-						bolinha("LWFVisOmbro", parte, 0.38, CFrame.new(j.pos)) -- ombro (cor da camisa)
+						bolinha("LWFJunta", parte, 0.44, CFrame.new(j.pos), JUNTA) -- ombro -- ombro (cor da camisa)
 					end
 				end
 			elseif n == "Torso" then
@@ -470,35 +470,35 @@ local function estilizarBoneco(model)
 				local topo = juntaFilha(parte, "Waist") or Vector3.new(0, Y / 2, 0)
 				local quadril = juntaFilha(parte, "Hip") or Vector3.new(0, -Y / 2, 0)
 				local alto = (topo.Y - quadril.Y) + 0.15
-				pecaVisual("LWFVis", parte, Vector3.new(0.92, alto, 0.48), Enum.PartType.Block,
+				pecaVisual("LWFVis", parte, Vector3.new(0.82, alto, 0.44), Enum.PartType.Block,
 					CFrame.new(0, (topo.Y + quadril.Y) / 2 - 0.12, 0))
-				bolinha("LWFJunta", parte, 0.4, CFrame.new(topo), JUNTA) -- cintura
+				bolinha("LWFJunta", parte, 0.5, CFrame.new(topo), JUNTA) -- cintura
 			elseif n == "LeftUpperArm" or n == "RightUpperArm" then
 				local a = juntaCima[parte] or Vector3.new(0, Y / 2, 0)
 				local b = juntaFilha(parte, "Elbow") or Vector3.new(0, -Y / 2, 0)
-				segmento("LWFVis", parte, a, b, 0.3) -- manga (cor da camisa)
+				segmento("LWFVis", parte, a, b, 0.24) -- manga (cor da camisa)
 			elseif n == "LeftLowerArm" or n == "RightLowerArm" then
 				local a = juntaCima[parte] or Vector3.new(0, Y / 2, 0)
 				local b = juntaFilha(parte, "Wrist") or Vector3.new(0, -Y / 2, 0)
-				bolinha("LWFJunta", parte, 0.3, CFrame.new(a), JUNTA) -- cotovelo
-				segmento("LWFPele", parte, a, b, 0.24, BRANCO)
+				bolinha("LWFJunta", parte, 0.36, CFrame.new(a), JUNTA) -- cotovelo
+				segmento("LWFPele", parte, a, b, 0.2, BRANCO)
 			elseif n == "LeftHand" or n == "RightHand" then
 				local a = juntaCima[parte] or Vector3.new(0, Y / 2, 0)
-				bolinha("LWFJunta", parte, 0.24, CFrame.new(a), JUNTA) -- pulso
-				bolinha("LWFPele", parte, 0.34, CFrame.new(a + Vector3.new(0, -0.28, 0)), BRANCO)
+				bolinha("LWFJunta", parte, 0.3, CFrame.new(a), JUNTA) -- pulso
+				bolinha("LWFPele", parte, 0.32, CFrame.new(a + Vector3.new(0, -0.32, 0)), BRANCO)
 			elseif n == "LeftUpperLeg" or n == "RightUpperLeg" then
 				local a = juntaCima[parte] or Vector3.new(0, Y / 2, 0)
 				local b = juntaFilha(parte, "Knee") or Vector3.new(0, -Y / 2, 0)
-				bolinha("LWFJunta", parte, 0.38, CFrame.new(a), JUNTA) -- quadril
-				segmento("LWFVis", parte, a, b, 0.38) -- calcao
+				bolinha("LWFJunta", parte, 0.46, CFrame.new(a), JUNTA) -- quadril
+				segmento("LWFVis", parte, a, b, 0.3) -- calcao
 			elseif n == "LeftLowerLeg" or n == "RightLowerLeg" then
 				local a = juntaCima[parte] or Vector3.new(0, Y / 2, 0)
 				local b = juntaFilha(parte, "Ankle") or Vector3.new(0, -Y / 2, 0)
-				bolinha("LWFJunta", parte, 0.34, CFrame.new(a), JUNTA) -- joelho
-				segmento("LWFVis", parte, a, b, 0.28) -- meiao
+				bolinha("LWFJunta", parte, 0.42, CFrame.new(a), JUNTA) -- joelho
+				segmento("LWFVis", parte, a, b, 0.24) -- meiao
 			elseif n == "LeftFoot" or n == "RightFoot" then
 				local a = juntaCima[parte] or Vector3.new(0, Y / 2, 0)
-				bolinha("LWFJunta", parte, 0.28, CFrame.new(a), JUNTA) -- tornozelo
+				bolinha("LWFJunta", parte, 0.34, CFrame.new(a), JUNTA) -- tornozelo
 				pecaVisual("LWFChuteira", parte, Vector3.new(0.36, 0.3, 0.88), Enum.PartType.Block,
 					CFrame.new(0, -0.02, -0.2), CHUTEIRA)
 			elseif n == "Left Arm" or n == "Right Arm" then
