@@ -29795,7 +29795,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.205", DATA_V = "13/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.206", DATA_V = "13/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -38719,9 +38719,18 @@ if (typeof module !== "undefined") module.exports = Motor;
 
   // ---------- simulação da partida (90 min + acréscimos, intervalo de 12, 14 ou 15 min) ----------
   function tempos(sem){ var r = gerador("tempo:" + sem); return { a1: entre(r, 1, 4), iv: pega(r, [12, 14, 15]), a2: entre(r, 2, 6) }; }
-  function segDoEvento(ev, T){ return ev[0] === 1 ? ev[1] * 60 : (45 + T.a1 + T.iv) * 60 + (ev[1] - 45) * 60; }
-  function duracao(T){ return (45 + T.a1 + T.iv + 45 + T.a2) * 60; }
-  function minutoTxt(h, m){ return h === 1 ? (m > 45 ? "45+" + (m - 45) : m) + "'" : (m > 90 ? "90+" + (m - 90) : m) + "'"; }
+  // h: 1 e 2 = tempos normais, 3 e 4 = prorrogação (91-105 e 106-120), 5 = pênaltis (m = número da cobrança)
+  function fimNormal(T){ return (45 + T.a1 + T.iv + 45 + T.a2) * 60; }
+  function inicioPror(T){ return fimNormal(T) + (T.iv2 || 5) * 60; }
+  function segDoEvento(ev, T){
+    if (ev[0] === 1) return ev[1] * 60;
+    if (ev[0] === 2) return (45 + T.a1 + T.iv) * 60 + (ev[1] - 45) * 60;
+    if (ev[0] === 3) return inicioPror(T) + (ev[1] - 90) * 60;
+    if (ev[0] === 4) return inicioPror(T) + 16 * 60 + (ev[1] - 106) * 60;
+    return inicioPror(T) + 31 * 60 + 120 + ev[1] * 40;
+  }
+  function duracao(T){ return !T.pr ? fimNormal(T) : !T.pk ? inicioPror(T) + 31 * 60 : inicioPror(T) + 31 * 60 + 120 + (T.pk + 1) * 40; }
+  function minutoTxt(h, m){ return h === 5 ? "Pên." : h >= 3 ? m + "'" : h === 1 ? (m > 45 ? "45+" + (m - 45) : m) + "'" : (m > 90 ? "90+" + (m - 90) : m) + "'"; }
   function condicao(j, m, entrou){ var h = j.hab || {}, f = 0.82 + (h.forma || 5) * 0.03, jog = m - entrou; if (jog > 55) f *= 1 - Math.min(0.25, (jog - 55) / 35 * (0.16 - (h.resistencia || 5) * 0.012)); return f; }
   function setores(time, campo, m){
     var s = { meio: 0.5, def: 0.5, atk: 0.5 };
@@ -38757,7 +38766,7 @@ if (typeof module !== "undefined") module.exports = Motor;
       if (sai && entra) { subs.push({ min: minutos[n], sai: sai, entra: entra.id }); banco.splice(banco.indexOf(entra), 1); } });
     return subs;
   }
-  function simular(sem, A, B, eA, eB){
+  function simular(sem, A, B, eA, eB, mata){
     var r = gerador("jogo:" + sem), T = tempos(sem), ev = [], g = [0, 0], times = [A, B], escs = [eA, eB];
     var subs = [eA.subs && eA.subs.length ? eA.subs : (A.bot ? subsDoBot(A, eA) : []), eB.subs && eB.subs.length ? eB.subs : (B.bot ? subsDoBot(B, eB) : [])];
     var campo = escs.map(function(e){ var c = {}; e.xi.forEach(function(id, i){ c[id] = { role: FORM[e.form][i], entrou: 0 }; }); return c; });
@@ -38810,10 +38819,38 @@ if (typeof module !== "undefined") module.exports = Motor;
     add(1, 45 + T.a1, "fim1", -1, "⏸️ Fim do primeiro tempo! " + A.nome + " " + g[0] + " x " + g[1] + " " + B.nome + ". Intervalo de " + T.iv + " minutos.");
     add(2, 45, "inicio2", -1, "▶️ Bola rolando para o segundo tempo!");
     for (m = 46; m <= 90 + T.a2; m++) { if (m === 90) add(2, 90, "acr", -1, "⏱️ Mais " + T.a2 + " minuto(s) de acréscimo no segundo tempo."); jogaMinuto(2, m); }
-    var fim = g[0] > g[1] ? "Vitória do " + A.nome + "!" : g[1] > g[0] ? "Vitória do " + B.nome + " fora de casa!" : "Empate!";
-    add(2, 90 + T.a2, "fim", -1, "🏁 Fim de jogo! " + A.nome + " " + g[0] + " x " + g[1] + " " + B.nome + ". " + fim);
+    var pen = null;
+    if (mata && g[0] === g[1]) { // jogo de mata-mata: prorrogação e, se precisar, pênaltis
+      T.pr = 1; T.iv2 = 5;
+      add(2, 90 + T.a2, "fim2", -1, "⏸️ Fim do tempo normal! " + A.nome + " " + g[0] + " x " + g[1] + " " + B.nome + ". Vai ter PRORROGAÇÃO! Intervalo de 5 minutos.");
+      add(3, 90, "inicio3", -1, "▶️ Começa a prorrogação! Dois tempos de 15 minutos.");
+      for (m = 91; m <= 105; m++) jogaMinuto(3, m);
+      add(3, 105, "fim3", -1, "🔄 Fim do primeiro tempo da prorrogação: " + A.nome + " " + g[0] + " x " + g[1] + " " + B.nome + ". Troca de lado!");
+      add(4, 106, "inicio4", -1, "▶️ Bola rolando para o segundo tempo da prorrogação!");
+      for (m = 106; m <= 120; m++) jogaMinuto(4, m);
+      if (g[0] === g[1]) {
+        add(4, 120, "fim4", -1, "⏸️ Fim da prorrogação! " + A.nome + " " + g[0] + " x " + g[1] + " " + B.nome + ". Vai para os PÊNALTIS!");
+        pen = [0, 0]; var batidos = [0, 0], n = 0;
+        var fila = [0, 1].map(function(l){ return Object.keys(campo[l]).map(function(id){ return jogPorId(times[l], id); }).filter(Boolean).sort(function(a, b){ var ha = a.hab || {}, hb = b.hab || {}; return ((hb.bolaParada || 1) + (hb.finalizacao || 1)) - ((ha.bolaParada || 1) + (ha.finalizacao || 1)); }); });
+        var gol = [0, 1].map(function(l){ var id = Object.keys(campo[l]).filter(function(x){ return campo[l][x].role === "GOL"; })[0]; return id ? jogPorId(times[l], id) : null; });
+        function cobra(l){ var o = 1 - l, q = fila[l][batidos[l] % Math.max(1, fila[l].length)], hq = (q && q.hab) || {}, gk = gol[o], hg = (gk && gk.hab) || {};
+          var chance = Math.max(0.55, Math.min(0.92, 0.72 + ((hq.bolaParada || 5) + (hq.finalizacao || 5)) / 2 * 0.012 - (hg.goleiro || 5) * 0.012)); batidos[l]++; n++;
+          var fez = r() < chance; if (fez) pen[l]++;
+          var txt = (fez ? "⚽ " + sobrenome(q) + " bate e converte!" : "❌ " + sobrenome(q) + (r() < 0.6 ? " bate e " + (gk ? sobrenome(gk) : "o goleiro") + " defende!" : " manda para fora!")) + " " + A.nome + " " + pen[0] + " x " + pen[1] + " " + B.nome + " nos pênaltis.";
+          ev.push([5, n, "pen", l, txt, g[0], g[1], pen[0], pen[1]]); }
+        add(5, 0, "inicio5", -1, "🥅 Disputa de pênaltis! Cinco cobranças para cada lado. Começa o " + A.nome + ".");
+        for (var k5 = 0; k5 < 5; k5++) { [0, 1].forEach(function(l){ var falta = [5 - batidos[0], 5 - batidos[1]]; if (pen[0] + falta[0] < pen[1] || pen[1] + falta[1] < pen[0]) return; cobra(l); }); var f2 = [5 - batidos[0], 5 - batidos[1]]; if (pen[0] + f2[0] < pen[1] || pen[1] + f2[1] < pen[0]) break; }
+        var extra = 0; while (pen[0] === pen[1] && extra < 20) { cobra(0); cobra(1); extra++; }
+        T.pk = n;
+      }
+    }
+    var fim, venc = g[0] > g[1] ? 0 : g[1] > g[0] ? 1 : pen ? (pen[0] > pen[1] ? 0 : 1) : -1;
+    if (mata) fim = (venc === 0 ? A.nome : B.nome) + " vence" + (pen ? " nos pênaltis por " + pen[0] + " x " + pen[1] : T.pr ? " na prorrogação" : "") + "!";
+    else fim = g[0] > g[1] ? "Vitória do " + A.nome + "!" : g[1] > g[0] ? "Vitória do " + B.nome + " fora de casa!" : "Empate!";
+    var hFim = pen ? 5 : T.pr ? 4 : 2, mFim = pen ? T.pk + 1 : T.pr ? 120 : 90 + T.a2;
+    ev.push([hFim, mFim, "fim", -1, "🏁 Fim de jogo! " + A.nome + " " + g[0] + " x " + g[1] + " " + B.nome + (pen ? " (" + pen[0] + " x " + pen[1] + " nos pênaltis)" : "") + ". " + fim, g[0], g[1]].concat(pen ? [pen[0], pen[1]] : []));
     function lista(lado){ return escs[lado].xi.map(function(id, i){ return [nm(lado, id), FORM[escs[lado].form][i]]; }); }
-    return { T: T, ev: ev, g: g, publico: publico, renda: publico * 35, estadio: est, xi: [lista(0), lista(1)], form: [eA.form, eB.form], part: part, les: les, exp: exp };
+    return { T: T, ev: ev, g: g, publico: publico, renda: publico * 35, estadio: est, xi: [lista(0), lista(1)], form: [eA.form, eB.form], part: part, les: les, exp: exp, pen: pen, venc: venc };
   }
   // cria as partidas que já começaram e ainda não existem (a primeira pessoa que abrir grava pra todos)
   var gerando = {};
@@ -38821,7 +38858,7 @@ if (typeof module !== "undefined") module.exports = Motor;
     if (!inicio()) return Promise.resolve(); if (gerando[k]) return gerando[k]; var pr = [], ini = r0(k), fimR = Math.floor((agora() - inicio()) / passo());
     for (var R = Math.max(ini, fimR - RODADAS * 2); R <= fimR; R++) {
       if (kickoff(R) > agora()) break;
-      if (R > 0 && R % RODADAS === 0 && !temporadaFechada(R / RODADAS - 1)) { setTimeout(verificarTemporada, 0); break; } // primeiro fecha a temporada (subida/rebaixamento)
+      if (R > 0 && R % RODADAS === 0 && (!temporadaFechada(R / RODADAS - 1) || !playoffsResolvidos(R / RODADAS - 1))) { setTimeout(verificarTemporada, 0); break; } // e espera os playoffs // primeiro fecha a temporada (subida/rebaixamento)
       jogosDaRodada(k, R).forEach(function(par, i){
         if (S.partidas[k] && S.partidas[k][R] && S.partidas[k][R][i]) return;
         var A = timePorId(k, par[0]), B = timePorId(k, par[1]); if (!A || !B) return;
@@ -38917,14 +38954,45 @@ if (typeof module !== "undefined") module.exports = Motor;
           pr.push(addTrofeu(s.de, s.id, { tipo: "acesso", txt: "Acesso para a " + nomeDiv(d - 1), temporada: T + 1, dono: s.t.bot ? "" : (s.t.dono || ""), time: s.t.nome, t: agora() }));
           if (!s.t.bot) pr.push(somar("ligas/" + s.de + "/" + s.id + "/caixaBase", PREMIO_ACESSO)); });
       }
+      // playoffs: 3º e 4º de baixo contra 6º e 5º de cima, jogo único na casa do time de cima (prorrogação e pênaltis)
+      var po = [], Rn = (T + 1) * RODADAS, koPO = Math.max(kickoff(ultimaRodadaDa(T)) + DUR_MAX, kickoff(Rn) - 3 * HORA); // 18h do dia seguinte à última rodada
+      for (var d2 = 2; d2 <= NDIV; d2++) {
+        var gb = gruposDaDiv(d2), gc = gruposDaDiv(d2 - 1); if (gb.length !== 1 || gc.length !== 1) continue;
+        var tb = tabs[gb[0]], tc = tabs[gc[0]]; [[2, 5], [3, 4]].forEach(function(pp){ var bx = tb[pp[0]], cm = tc[pp[1]]; if (!bx || !cm || !bx.j || !cm.j) return;
+          var i = po.length, A = cm.t, B = bx.t, res = simular("po:" + T + ":" + i + ":" + inicio(), A, B, escDe(A, Rn), escDe(B, Rn), true);
+          var rec = { casa: A.id, fora: B.id, nc: A.nome, nf: B.nome, ec: A.escudo, ef: B.escudo, ko: koPO, T: res.T, ev: res.ev, g: res.g, publico: res.publico, renda: res.renda, estadio: res.estadio, xi: res.xi, form: res.form, part: res.part, les: res.les, exp: res.exp, pen: res.pen, venc: res.venc,
+            po: { T: T, sup: gc[0], inf: gb[0], dsup: d2 - 1, dinf: d2, posSup: pp[1] + 1, posInf: pp[0] + 1 } };
+          pr.push(gravar("partidas/po" + T + "/" + Rn + "/" + i, rec));
+          po.push({ k: "po" + T, R: Rn, i: i, sup: { id: A.id, nome: A.nome, escudo: A.escudo || "", pos: pp[1] + 1, d: d2 - 1 }, inf: { id: B.id, nome: B.nome, escudo: B.escudo || "", pos: pp[0] + 1, d: d2 }, ko: koPO }); }); }
+      if (po.length) pr.push(gravar("temporadas/" + T + "/playoffs", { jogos: po, ok: false }));
       return Promise.all(pr).then(function(){ return movs.reduce(function(p, m){ return p.then(function(){ return moverTime(m[0], m[1], m[2]); }); }, Promise.resolve()); })
         .then(function(){ return gravar("temporadas/" + T + "/resumo", resumo); }).then(function(){ fechando[T] = 0; redesenhar(); return true; });
+    });
+  }
+  function ehPlayoff(k){ return String(k).indexOf("po") === 0; }
+  function playoffsDe(T){ return S.temporadas[T] && S.temporadas[T].playoffs; }
+  function playoffsResolvidos(T){ var x = playoffsDe(T); return !x || !!x.ok; }
+  var resolvendo = {};
+  function resolverPlayoffs(T){
+    var x = playoffsDe(T); if (!x || x.ok || resolvendo[T]) return Promise.resolve(false);
+    var jogos = x.jogos || []; if (!jogos.every(function(j){ var p = partida(j.k, j.R, j.i); return p && acabou(p); })) return Promise.resolve(false);
+    resolvendo[T] = 1;
+    return transacao("temporadas/" + T + "/playoffs/ok", function(cur){ if (cur) return; return true; }).then(function(res){
+      if (!res.committed) { resolvendo[T] = 0; return false; }
+      var pr = [], movs = [], out = [];
+      jogos.forEach(function(j){ var p = partida(j.k, j.R, j.i), venceuBaixo = p.venc === 1, kSup = grupoDoTime(j.sup.id), kInf = grupoDoTime(j.inf.id);
+        out.push({ sobe: venceuBaixo ? j.inf.nome : "", desce: venceuBaixo ? j.sup.nome : "", fica: venceuBaixo ? "" : j.sup.nome });
+        if (venceuBaixo && kSup && kInf) { movs.push([kSup, kInf, j.sup.id], [kInf, kSup, j.inf.id]); var tB = timePorId(kInf, j.inf.id);
+          pr.push(addTrofeu(kInf, j.inf.id, { tipo: "acesso", txt: "Acesso pelo playoff para a " + nomeDiv(j.sup.d), temporada: T + 1, dono: tB && !tB.bot ? (tB.dono || "") : "", time: j.inf.nome, t: agora() }));
+          if (tB && !tB.bot) pr.push(somar("ligas/" + kInf + "/" + j.inf.id + "/caixaBase", PREMIO_ACESSO)); } });
+      pr.push(gravar("temporadas/" + T + "/playoffs/res", out));
+      return Promise.all(pr).then(function(){ return movs.reduce(function(q, m){ return q.then(function(){ return moverTime(m[0], m[1], m[2]); }); }, Promise.resolve()); }).then(function(){ resolvendo[T] = 0; redesenhar(); return true; });
     });
   }
   // fecha a temporada que já acabou (a última rodada terminou) e ainda não foi fechada
   function verificarTemporada(){
     if (!inicio()) return; var Rn = Math.floor((agora() - inicio()) / passo()); if (Rn < RODADAS - 1) return;
-    var T = Math.floor(Rn / RODADAS); [T - 1, T].forEach(function(x){ if (x >= 0 && !temporadaFechada(x) && agora() >= kickoff(ultimaRodadaDa(x)) + DUR_MAX) fecharTemporada(x); });
+    var T = Math.floor(Rn / RODADAS); [T - 1, T].forEach(function(x){ if (x >= 0 && !temporadaFechada(x) && agora() >= kickoff(ultimaRodadaDa(x)) + DUR_MAX) fecharTemporada(x); else if (x >= 0 && temporadaFechada(x) && !playoffsResolvidos(x)) resolverPlayoffs(x); });
   }
   function temporadaAtual(){ return inicio() ? Math.floor(Math.max(0, Math.floor((agora() - inicio()) / passo())) / RODADAS) : 0; }
 
@@ -39243,6 +39311,11 @@ if (typeof module !== "undefined") module.exports = Motor;
     if (el >= duracao(T)) return { txt: "Encerrado", vivo: false, fim: true };
     if (el < (45 + T.a1) * 60) { var m = Math.floor(el / 60) + 1; return { txt: "🔴 " + minutoTxt(1, m) + " 1º tempo", vivo: true }; }
     if (el < (45 + T.a1 + T.iv) * 60) { var falta = (45 + T.a1 + T.iv) * 60 - el; return { txt: "⏸️ Intervalo (volta em " + Math.floor(falta / 60) + ":" + ("0" + Math.floor(falta % 60)).slice(-2) + ")", vivo: true, intervalo: true }; }
+    if (T.pr && el >= fimNormal(T)) {
+      if (el < inicioPror(T)) return { txt: "⏸️ Intervalo antes da prorrogação", vivo: true, intervalo: true };
+      var sp = el - inicioPror(T); if (sp < 31 * 60) { var mp = sp < 15 * 60 ? 91 + Math.floor(sp / 60) : 106 + Math.max(0, Math.floor((sp - 16 * 60) / 60)); return { txt: "🔴 " + Math.min(120, mp) + "' prorrogação", vivo: true }; }
+      return { txt: "🔴 Disputa de pênaltis", vivo: true };
+    }
     var m2 = 45 + Math.floor((el - (45 + T.a1 + T.iv) * 60) / 60) + 1; return { txt: "🔴 " + minutoTxt(2, m2) + " 2º tempo", vivo: true };
   }
   function placarAte(p){ var el = (agora() - p.ko) / 1000, g = [0, 0]; p.ev.forEach(function(e){ if (segDoEvento(e, p.T) <= el) { g = [e[5], e[6]]; } }); return g; }
@@ -39276,6 +39349,8 @@ if (typeof module !== "undefined") module.exports = Motor;
       (caixa(k, t) < 0 ? '<div style="font-size:.78rem;color:#ff6b6b;font-weight:700">⚠️ Caixa negativo! Venda jogadores ou aumente o estádio.</div>' : "") +
       (t.exBot ? '<div style="font-size:.72rem;opacity:.7;margin-top:.2rem">Entrou no lugar do bot ' + esc(t.exBot) + " e ficou com o histórico dele.</div>" : "") + "</div></div>";
     var npT = propostas().filter(function(x){ return x.para.id === t.id && estadoProp(x) === "pendente"; }).length;
+    (function(){ var Tt = temporadaAtual(); [Tt - 1, Tt].forEach(function(x){ var P = x >= 0 && playoffsDe(x); if (!P) return; (P.jogos || []).forEach(function(j){ if (j.sup.id !== t.id && j.inf.id !== t.id) return; var p = partida(j.k, j.R, j.i), st = estadoJogo(p); if (st.fim) return;
+      h += '<div class="pt-card" style="border-color:#f0883e"><b>⚔️ Você está no playoff de acesso!</b><div style="font-size:.82rem;margin-top:.2rem">' + esc(j.sup.nome) + " x " + esc(j.inf.nome) + " • " + (p ? esc(st.txt) : dataHora(j.ko)) + " • no estádio do " + esc(j.sup.nome) + ". " + (j.inf.id === t.id ? "Se vencer, sobe para a " + nomeDiv(j.sup.d) + "!" : "Se perder, cai para a " + nomeDiv(j.inf.d) + ".") + " Empate vai para prorrogação e pênaltis. Veja na aba 🏆 Liga.</div></div>"; }); }); })();
     if (npT) h += '<div class="pt-card" style="border-color:#f0c040"><b>📩 Você tem ' + npT + " proposta(s) por jogadores do seu time.</b> Veja na aba 🤝 Propostas.</div>";
     h += trofeusHTML(t);
     if (prox) h += '<div class="pt-card"><b>Próximo jogo</b> <span style="font-size:.75rem;opacity:.8">' + nomeRodada(prox.R) + "</span>" + linhaJogo(k, prox.R, prox.i, prox.par) + "</div>";
@@ -39349,11 +39424,13 @@ if (typeof module !== "undefined") module.exports = Motor;
     var cl = classificacao(k);
     h += resumoTemporadaHTML(k);
     var dk = divDaChave(k), Tt = temporadaAtual(), fech = temporadaFechada(Tt) && S.temporadas[Tt].resumo && S.temporadas[Tt].resumo[k];
-    h += '<div style="font-size:.72rem;opacity:.75;margin:.2rem 0">' + "Temporada " + (Tt + 1) + (dk > 1 ? (gruposDaDiv(dk).length > 1 ? " • o campeão de cada grupo sobe" : " • os 2 primeiros sobem") : " • o 1º é o campeão da Divisão 1") + (dk < NDIV ? " • os últimos descem" : "") + " • toque no nome do time para ver o perfil</div>";
+    h += playoffsHTML(k);
+    var poBaixo = dk > 1 && gruposDaDiv(dk).length === 1 && gruposDaDiv(dk - 1).length === 1, poCima = dk < NDIV && gruposDaDiv(dk).length === 1 && gruposDaDiv(dk + 1).length === 1;
+    h += '<div style="font-size:.72rem;opacity:.75;margin:.2rem 0">' + "Temporada " + (Tt + 1) + (dk > 1 ? (gruposDaDiv(dk).length > 1 ? " • o campeão de cada grupo sobe" : " • os 2 primeiros sobem") : " • o 1º é o campeão da Divisão 1") + (poBaixo ? " • 🔶 3º e 4º jogam o playoff de acesso contra o 6º e o 5º da " + nomeDiv(dk - 1) : "") + (dk < NDIV ? " • os últimos descem" : "") + (poCima ? " • 🔷 5º e 6º jogam o playoff contra o 4º e o 3º da " + nomeDiv(dk + 1) + " (em casa, com prorrogação e pênaltis)" : "") + " • toque no nome do time para ver o perfil</div>";
     if (fech) {
       h += '<div class="pt-card" style="overflow:auto"><b>Classificação final da temporada ' + (Tt + 1) + '</b><div style="font-size:.72rem;opacity:.75">A próxima temporada começa ' + dataHora(kickoff((Tt + 1) * RODADAS)) + ', já com os times que subiram e desceram.</div><table class="pt-tab"><tr><th>#</th><th>Time</th><th>P</th><th>J</th><th>V</th><th>E</th><th>D</th><th>SG</th></tr>' + fech.tabela.map(function(l, i){ var mk = (fech.sobe || []).indexOf(l.id) >= 0 ? " ⬆️" : (fech.desce || []).indexOf(l.id) >= 0 ? " ⬇️" : ""; var g2 = grupoDoTime(l.id); return '<tr' + (mt && mt.time.id === l.id ? ' class="eu"' : "") + "><td>" + (i + 1) + "</td><td" + (g2 ? ' data-perfil="' + esc(g2 + "|" + l.id) + '" style="cursor:pointer;text-decoration:underline dotted"' : "") + ">" + (i === 0 ? "🏆 " : "") + imgEscudo(l.escudo, 18) + " " + esc(l.nome) + (l.bot ? " 🤖" : "") + mk + "</td><td><b>" + l.pts + "</b></td><td>" + l.j + "</td><td>" + l.v + "</td><td>" + l.e + "</td><td>" + l.d + "</td><td>" + l.sg + "</td></tr>"; }).join("") + "</table></div>";
     } else
-    h += '<div class="pt-card" style="overflow:auto"><table class="pt-tab"><tr><th>#</th><th>Time</th><th>P</th><th>J</th><th>V</th><th>E</th><th>D</th><th>SG</th></tr>' + cl.map(function(l, i){ return '<tr' + (mt && mt.time.id === l.t.id ? ' class="eu"' : "") + "><td>" + (i + 1) + '</td><td data-perfil="' + esc(k + "|" + l.t.id) + '" style="cursor:pointer;text-decoration:underline dotted">' + imgEscudo(l.t.escudo, 18) + " " + esc(l.t.nome) + (l.t.bot ? " 🤖" : "") + ((l.t.trofeus || []).some(function(x){ return x.tipo === "campeao"; }) ? " 🏆" : "") + "</td><td><b>" + l.pts + "</b></td><td>" + l.j + "</td><td>" + l.v + "</td><td>" + l.e + "</td><td>" + l.d + "</td><td>" + (l.gp - l.gc) + "</td></tr>"; }).join("") + "</table></div>";
+    h += '<div class="pt-card" style="overflow:auto"><table class="pt-tab"><tr><th>#</th><th>Time</th><th>P</th><th>J</th><th>V</th><th>E</th><th>D</th><th>SG</th></tr>' + cl.map(function(l, i){ return '<tr' + (mt && mt.time.id === l.t.id ? ' class="eu"' : "") + "><td>" + (i + 1) + (poBaixo && (i === 2 || i === 3) ? "🔶" : poCima && (i === 4 || i === 5) ? "🔷" : "") + '</td><td data-perfil="' + esc(k + "|" + l.t.id) + '" style="cursor:pointer;text-decoration:underline dotted">' + imgEscudo(l.t.escudo, 18) + " " + esc(l.t.nome) + (l.t.bot ? " 🤖" : "") + ((l.t.trofeus || []).some(function(x){ return x.tipo === "campeao"; }) ? " 🏆" : "") + "</td><td><b>" + l.pts + "</b></td><td>" + l.j + "</td><td>" + l.v + "</td><td>" + l.e + "</td><td>" + l.d + "</td><td>" + (l.gp - l.gc) + "</td></tr>"; }).join("") + "</table></div>";
     if (inicio()) {
       var R = rodadaEmFoco();
       h += '<div class="pt-card"><b>' + nomeRodada(R) + "</b> • " + dataHora(kickoff(R)) + jogosDaRodada(k, R).map(function(par, i){ return linhaJogo(k, R, i, par); }).join("") + "</div>";
@@ -39383,6 +39460,16 @@ if (typeof module !== "undefined") module.exports = Motor;
               (mt && !meu && !j.emprestimo ? '<button data-propor="' + esc(j.id) + '" style="width:auto;margin:0;padding:.35rem .55rem;border-radius:9px;border:0;background:#1f7a46;color:#fff;font-weight:700;font-size:.75rem">🤝 Comprar / Empréstimo</button>' : "") + "</div>"; }).join("") + "</div>"; })() + "</div>";
     document.body.appendChild(p); $("pt-perfil-x").onclick = function(){ p.remove(); }; p.onclick = function(e){ if (e.target === p) p.remove(); };
     p.querySelectorAll("[data-propor]").forEach(function(b){ b.onclick = function(){ abrirProposta(k, id, b.getAttribute("data-propor")); }; });
+  }
+  function playoffsHTML(kVer){
+    var Tt = temporadaAtual(), T = null; for (var x = Tt; x >= Math.max(0, Tt - 1); x--) if (playoffsDe(x)) { T = x; break; } if (T == null) return "";
+    var P = playoffsDe(T), mt = meuTime(), dVer = kVer ? divDaChave(kVer) : 0, jogos = (P.jogos || []).filter(function(j){ return !dVer || j.sup.d === dVer || j.inf.d === dVer; });
+    if (!jogos.length) return "";
+    return '<div class="pt-card" style="border-color:#f0883e"><b>⚔️ Playoffs de acesso • fim da temporada ' + (T + 1) + '</b><div style="font-size:.72rem;opacity:.8;margin:.2rem 0">Jogo único na casa do time da divisão de cima. Empate leva para a prorrogação e, se continuar empatado, pênaltis. Quem vem de baixo e vence, sobe; quem é de cima e perde, desce.</div>' +
+      jogos.map(function(j){ var p = partida(j.k, j.R, j.i), st = estadoJogo(p), pc = p && !st.antes ? (st.fim ? p.g : placarAte(p)) : null, meu = mt && (mt.time.id === j.sup.id || mt.time.id === j.inf.id);
+        var fimTxt = p && st.fim ? (p.venc === 1 ? "⬆️ " + esc(j.inf.nome) + " sobe para a " + nomeDiv(j.sup.d) + " e ⬇️ " + esc(j.sup.nome) + " desce" : "✅ " + esc(j.sup.nome) + " fica na " + nomeDiv(j.sup.d)) : "";
+        return '<div class="pt-jogo"' + (meu ? ' style="background:#1d2a10"' : "") + '>' + imgEscudo(j.sup.escudo, 22) + '<span class="n">' + esc(j.sup.nome) + ' <small style="opacity:.7">(' + j.sup.pos + "º " + nomeDiv(j.sup.d).replace("Divisão ", "D") + ')</small></span><b style="min-width:42px;text-align:center">' + (pc ? pc[0] + " x " + pc[1] : "x") + (p && st.fim && p.pen ? '<br><small>(' + p.pen[0] + " x " + p.pen[1] + " pên.)</small>" : "") + '</b><span class="n" style="text-align:right"><small style="opacity:.7">(' + j.inf.pos + "º " + nomeDiv(j.inf.d).replace("Divisão ", "D") + ")</small> " + esc(j.inf.nome) + "</span>" + imgEscudo(j.inf.escudo, 22) + "</div>" +
+          '<div style="display:flex;justify-content:space-between;align-items:center;font-size:.72rem;opacity:.9;margin:2px 0 6px"><span class="' + (st.vivo ? "pt-vivo" : "") + '">' + (st.fim ? fimTxt : esc(p ? st.txt : dataHora(j.ko))) + "</span>" + (p && !st.antes ? '<button class="pt-btn" data-ver="' + esc(j.k + "|" + j.R + "|" + j.i) + '" style="padding:.25rem .6rem;font-size:.75rem;background:' + (st.vivo ? "#b3261e" : "#1f4f7a") + '">' + (st.vivo ? "📺 Assistir ao vivo" : "📺 Ver o jogo") + "</button>" : "") + "</div>"; }).join("") + "</div>";
   }
   function resumoTemporadaHTML(k){
     var Tt = temporadaAtual(), ult = null; for (var x = Tt; x >= 0; x--) if (S.temporadas[x] && S.temporadas[x].resumo) { ult = x; break; } if (ult == null) return "";
@@ -39439,7 +39526,7 @@ if (typeof module !== "undefined") module.exports = Motor;
     css(); fecharJogo(); var p = partida(k, R, i); if (!p) { gerarPendentes(k).then(function(){ if (partida(k, R, i)) abrirJogo(k, R, i); }); return; }
     jogoAberto = { k: k, R: R, i: i }; var d = document.createElement("div"); d.id = "pt-tela-jogo"; document.body.appendChild(d);
     var el0 = (agora() - p.ko) / 1000; falados = p.ev.filter(function(e){ return segDoEvento(e, p.T) <= el0; }).length;
-    d.innerHTML = '<div class="pl"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.3rem"><span style="font-size:.75rem;opacity:.8">' + esc(nomeGrupo(k)) + " • " + nomeRodada(R) + '</span><button id="pt-jogo-x" style="background:#7a1f1f;border:0;color:#fff;border-radius:8px;padding:.35rem .7rem;font-weight:700">✕</button></div>' +
+    d.innerHTML = '<div class="pl"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.3rem"><span style="font-size:.75rem;opacity:.8">' + (ehPlayoff(k) ? "⚔️ Playoff de acesso • temporada " + (+String(k).slice(2) + 1) + (p.po ? " • " + esc(nomeDiv(p.po.dsup)) + " x " + esc(nomeDiv(p.po.dinf)) : "") : esc(nomeGrupo(k)) + " • " + nomeRodada(R)) + '</span><button id="pt-jogo-x" style="background:#7a1f1f;border:0;color:#fff;border-radius:8px;padding:.35rem .7rem;font-weight:700">✕</button></div>' +
       '<div class="lin"><div class="tn">' + imgEscudo(p.ec, 40) + "<br>" + esc(p.nc) + '</div><div class="pc" id="pt-jogo-pc">0 x 0</div><div class="tn">' + imgEscudo(p.ef, 40) + "<br>" + esc(p.nf) + "</div></div>" +
       '<div class="rel" id="pt-jogo-rel"></div><div style="font-size:.72rem;opacity:.8">🏟️ ' + esc(p.estadio) + " • público " + (p.publico || 0).toLocaleString("pt-BR") + '</div><button id="pt-jogo-voz" style="margin-top:.35rem;border:1px solid #2c5a40;background:#0a1510;color:#cfe;border-radius:8px;padding:.3rem .7rem"></button></div>' +
       '<div id="pt-jogo-ev"></div><div style="padding:.8rem;font-size:.8rem;opacity:.85" id="pt-jogo-xi"></div>';
@@ -39454,10 +39541,10 @@ if (typeof module !== "undefined") module.exports = Motor;
       var el = (agora() - p.ko) / 1000, st = estadoJogo(p), vis = p.ev.filter(function(e){ return segDoEvento(e, p.T) <= el; });
       if (st.antes) $("pt-jogo-rel").textContent = "Começa " + dataHora(p.ko);
       else $("pt-jogo-rel").textContent = st.txt;
-      var g = vis.length ? [vis[vis.length - 1][5], vis[vis.length - 1][6]] : [0, 0]; $("pt-jogo-pc").textContent = g[0] + " x " + g[1];
+      var ul = vis.length ? vis[vis.length - 1] : null, g = ul ? [ul[5], ul[6]] : [0, 0]; $("pt-jogo-pc").textContent = g[0] + " x " + g[1] + (ul && ul[7] != null ? " (" + ul[7] + " x " + ul[8] + " pên.)" : "");
       if (vis.length !== mostrados) {
         mostrados = vis.length;
-        $("pt-jogo-ev").innerHTML = vis.slice().reverse().map(function(e){ var cls = e[2] === "gol" ? "gol" : /inicio|apito|fim|acr/.test(e[2]) ? "fase" : ""; return '<div class="ev ' + cls + '"><b>' + minutoTxt(e[0], e[1]) + "</b>" + esc(e[4]) + "</div>"; }).join("");
+        $("pt-jogo-ev").innerHTML = vis.slice().reverse().map(function(e){ var cls = e[2] === "gol" || (e[2] === "pen" && /^⚽/.test(e[4])) ? "gol" : /inicio|apito|fim|acr/.test(e[2]) ? "fase" : ""; return '<div class="ev ' + cls + '"><b>' + minutoTxt(e[0], e[1]) + "</b>" + esc(e[4]) + "</div>"; }).join("");
         while (falados < vis.length) { var e2 = vis[falados++]; if (e2[2] !== "texto" || Math.random() < 0.5) falar(e2[4]); }
       }
     }
@@ -39580,7 +39667,7 @@ if (typeof module !== "undefined") module.exports = Motor;
   setInterval(function(){ try { if (admin()) caixaAdmin(); } catch(e){} }, 1500);
 
 
-  window.__penalty = { fazerProposta: fazerProposta, responderProposta: responderProposta, cancelarProposta: cancelarProposta, ofertasDosBots: ofertasDosBots, abrirProposta: abrirProposta, propostas: propostas, minimoBot: minimoBot, indisponiveis: indisponiveis, escDe: escDe, envelhecer: envelhecer, cobrarSalarios: cobrarSalarios, folha: folha, fecharTemporada: fecharTemporada, verificarTemporada: verificarTemporada, aplicarTreinos: aplicarTreinos, mudarTreino: mudarTreino, mandarOlheiro: mandarOlheiro, decidirJovem: decidirJovem, venderJogador: venderJogador, comprarJogador: comprarJogador, abrirPerfil: abrirPerfil, grupoDoTime: grupoDoTime, abrir: abrir, abrirJogo: abrirJogo, rostoSVG: rostoSVG, todosEscudos: todosEscudos, addJogadorReal: addJogadorReal, encherLigaComBots: encherLigaComBots, limparBots: limparBots, criarMeuTime: criarMeuTime, precoSugerido: precoSugerido, estado: S, jogadorGerado: jogadorGerado, cartasDe: cartasDe, NDIV: NDIV,
+  window.__penalty = { resolverPlayoffs: resolverPlayoffs, playoffsDe: playoffsDe, partida: partida, fazerProposta: fazerProposta, responderProposta: responderProposta, cancelarProposta: cancelarProposta, ofertasDosBots: ofertasDosBots, abrirProposta: abrirProposta, propostas: propostas, minimoBot: minimoBot, indisponiveis: indisponiveis, escDe: escDe, envelhecer: envelhecer, cobrarSalarios: cobrarSalarios, folha: folha, fecharTemporada: fecharTemporada, verificarTemporada: verificarTemporada, aplicarTreinos: aplicarTreinos, mudarTreino: mudarTreino, mandarOlheiro: mandarOlheiro, decidirJovem: decidirJovem, venderJogador: venderJogador, comprarJogador: comprarJogador, abrirPerfil: abrirPerfil, grupoDoTime: grupoDoTime, abrir: abrir, abrirJogo: abrirJogo, rostoSVG: rostoSVG, todosEscudos: todosEscudos, addJogadorReal: addJogadorReal, encherLigaComBots: encherLigaComBots, limparBots: limparBots, criarMeuTime: criarMeuTime, precoSugerido: precoSugerido, estado: S, jogadorGerado: jogadorGerado, cartasDe: cartasDe, NDIV: NDIV,
     simular: simular, escAuto: escAuto, gerarPendentes: gerarPendentes, jogosDaRodada: jogosDaRodada, classificacao: classificacao, slotsDe: slotsDe, meuTime: meuTime, kickoff: kickoff, reiniciarTemporada: reiniciarTemporada, caixa: caixa, partida: partida, rodadaEmFoco: rodadaEmFoco };
 })();
 
