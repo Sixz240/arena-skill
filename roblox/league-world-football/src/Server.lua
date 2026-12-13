@@ -300,22 +300,11 @@ end
 -- o nosso boneco (cabeca redonda grande com rosto, bracos e pernas finos).
 -- As pecas visuais sao soldadas nas originais, entao seguem animacao e ragdoll.
 local CHUTEIRA = Color3.fromRGB(25, 25, 28)
-local FORMA = {
-	-- nome = { tipo, largura, profundidade, extraComprimento, deslocX, deslocY }
-	UpperTorso = { "bloco", 1.15, 0.7, 0.45, 0, 0.2 }, LowerTorso = { "bloco", 1.1, 0.68, 0.25, 0, 0 },
-	Torso = { "bloco", 1.15, 0.7, 0.2, 0, 0.1 },
-	-- bracos colados no tronco (as pecas do Roblox ficam longe do corpo)
-	LeftUpperArm = { "cil", 0.4, 0, 0.15, 0.42, 0 }, RightUpperArm = { "cil", 0.4, 0, 0.15, -0.42, 0 },
-	LeftLowerArm = { "cil", 0.35, 0, 0.15, 0.42, 0 }, RightLowerArm = { "cil", 0.35, 0, 0.15, -0.42, 0 },
-	LeftHand = { "bola", 0.44, 0, 0, 0.42, 0 }, RightHand = { "bola", 0.44, 0, 0, -0.42, 0 },
-	LeftUpperLeg = { "cil", 0.5, 0, 0.15, 0.08, 0 }, RightUpperLeg = { "cil", 0.5, 0, 0.15, -0.08, 0 },
-	LeftLowerLeg = { "cil", 0.44, 0, 0.15, 0.08, 0 }, RightLowerLeg = { "cil", 0.44, 0, 0.15, -0.08, 0 },
-	LeftFoot = { "pe", 0, 0, 0, 0.08, 0 }, RightFoot = { "pe", 0, 0, 0, -0.08, 0 },
-	["Left Arm"] = { "cil", 0.4, 0, 0, 0.42, 0 }, ["Right Arm"] = { "cil", 0.4, 0, 0, -0.42, 0 },
-	["Left Leg"] = { "cil", 0.5, 0, 0, 0.08, 0 }, ["Right Leg"] = { "cil", 0.5, 0, 0, -0.08, 0 },
-}
+local ESCALA = 1.18 -- boneco mais alto: bracos e pernas compridos
+local CABELOS = { Color3.fromRGB(28, 22, 18), Color3.fromRGB(60, 38, 22), Color3.fromRGB(110, 70, 35),
+	Color3.fromRGB(205, 165, 90), Color3.fromRGB(15, 15, 15) }
 
-local function pecaVisual(nome, parte, tamanho, forma, cf)
+local function pecaVisual(nome, parte, tamanho, forma, cf, cor)
 	local v = Instance.new("Part")
 	v.Name = nome
 	v.Shape = forma
@@ -327,16 +316,23 @@ local function pecaVisual(nome, parte, tamanho, forma, cf)
 	v.CanTouch = false
 	v.CanQuery = false
 	v.Massless = true
-	v.CastShadow = true
-	v.Color = parte.Color
+	v.Color = cor or parte.Color
 	v.CFrame = parte.CFrame * cf
 	local w = Instance.new("WeldConstraint")
 	w.Part0 = parte
 	w.Part1 = v
 	w.Parent = v
-	v:SetAttribute("LWFVis", parte.Name)
 	v.Parent = parte
 	return v
+end
+
+-- cilindro em pe (o do Roblox fica deitado no eixo X)
+local function tubo(nome, parte, comp, grossura, cf, cor)
+	return pecaVisual(nome, parte, Vector3.new(comp, grossura, grossura), Enum.PartType.Cylinder,
+		cf * CFrame.Angles(0, 0, math.rad(90)), cor)
+end
+local function bolinha(nome, parte, d, cf, cor)
+	return pecaVisual(nome, parte, Vector3.new(d, d, d), Enum.PartType.Ball, cf, cor)
 end
 
 local function rostinho(cabeca, raio)
@@ -348,7 +344,7 @@ local function rostinho(cabeca, raio)
 	placa.CanTouch = false
 	placa.CanQuery = false
 	placa.Massless = true
-	placa.CFrame = cabeca.CFrame * CFrame.new(0, -raio * 0.05, -(raio + 0.02))
+	placa.CFrame = cabeca.CFrame * CFrame.new(0, -raio * 0.12, -(raio + 0.02))
 	local w = Instance.new("WeldConstraint")
 	w.Part0 = cabeca
 	w.Part1 = placa
@@ -358,72 +354,164 @@ local function rostinho(cabeca, raio)
 	sg.CanvasSize = Vector2.new(130, 110)
 	sg.LightInfluence = 0
 	sg.Parent = placa
-	local function pedaco(x, y, lx, ly, arred)
+	local function pedaco(x, y, lx, ly, cor)
 		local f = Instance.new("Frame")
 		f.AnchorPoint = Vector2.new(0.5, 0.5)
 		f.Position = UDim2.fromOffset(x, y)
 		f.Size = UDim2.fromOffset(lx, ly)
-		f.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+		f.BackgroundColor3 = cor or Color3.fromRGB(20, 20, 24)
 		f.BorderSizePixel = 0
 		local c = Instance.new("UICorner")
-		c.CornerRadius = UDim.new(arred, 0)
+		c.CornerRadius = UDim.new(1, 0)
 		c.Parent = f
 		f.Parent = sg
 	end
-	pedaco(44, 44, 13, 22, 1)  -- olho esquerdo
-	pedaco(86, 44, 13, 22, 1)  -- olho direito
-	pedaco(65, 80, 26, 6, 1)   -- boquinha
+	pedaco(46, 46, 12, 20)  -- olho esquerdo
+	pedaco(84, 46, 12, 20)  -- olho direito
+	pedaco(46, 26, 20, 5)   -- sobrancelha
+	pedaco(84, 26, 20, 5)   -- sobrancelha
+	pedaco(65, 82, 24, 6)   -- boca
 	placa.Parent = cabeca
+end
+
+local function lado(nome) -- +1 para pecas da esquerda (deslocar para dentro = +X)
+	return string.sub(nome, 1, 4) == "Left" and 1 or -1
 end
 
 local function estilizarBoneco(model)
 	if model:GetAttribute("LWFBoneco") then return end
 	model:SetAttribute("LWFBoneco", true)
+	pcall(function() model:ScaleTo(ESCALA) end)
+	local S = model:GetScale()
 	for _, a in ipairs(model:GetChildren()) do
 		if a:IsA("Accessory") or a:IsA("ShirtGraphic") then a:Destroy() end
 	end
+	local braco = 1.5 * S - 0.92 -- quanto puxar o braco para encostar no tronco
 	for _, parte in ipairs(model:GetChildren()) do
 		if parte:IsA("BasePart") and parte.Name ~= "HumanoidRootPart" then
 			parte.Transparency = 1
 			for _, d in ipairs(parte:GetChildren()) do
 				if d:IsA("Decal") then d:Destroy() end
 			end
-			local f = FORMA[parte.Name]
-			if parte.Name == "Head" then
-				local raio = 1.1
-				local cab = pecaVisual("LWFCabeca", parte, Vector3.new(raio * 2, raio * 2, raio * 2),
-					Enum.PartType.Ball, CFrame.new(0, 0.12, 0))
-				cab.Color = BRANCO
+			local n, Y = parte.Name, parte.Size.Y
+			local sx = lado(n)
+			if n == "Head" then
+				local raio = 0.98
+				local cab = bolinha("LWFCabeca", parte, raio * 2, CFrame.new(0, 0.05, 0), BRANCO)
 				rostinho(cab, raio)
-			elseif f then
-				local comp = parte.Size.Y + (f[4] or 0)
-				local desloc = CFrame.new(f[5] or 0, f[6] or 0, 0)
-				if f[1] == "bloco" then
-					pecaVisual("LWFVis", parte, Vector3.new(f[2], comp, f[3]), Enum.PartType.Block, desloc)
-				elseif f[1] == "cil" then
-					-- cilindro do Roblox fica deitado no eixo X; gira para ficar em pe
-					pecaVisual("LWFVis", parte, Vector3.new(comp, f[2], f[2]), Enum.PartType.Cylinder,
-						desloc * CFrame.Angles(0, 0, math.rad(90)))
-				elseif f[1] == "bola" then
-					pecaVisual("LWFVis", parte, Vector3.new(f[2], f[2], f[2]), Enum.PartType.Ball, desloc)
-				elseif f[1] == "pe" then
-					local p = pecaVisual("LWFVis", parte, Vector3.new(0.5, 0.38, 0.95), Enum.PartType.Block,
-						desloc * CFrame.new(0, 0, -0.18))
-					p.Color = CHUTEIRA
-				end
+				-- cabelo: bola um pouco maior, para cima e para tras (franja em cima da testa)
+				local cor = CABELOS[math.random(1, #CABELOS)]
+				bolinha("LWFCabelo", cab, raio * 2.06, CFrame.new(0, raio * 0.3, raio * 0.16), cor)
+				tubo("LWFPescoco", parte, 0.6, 0.42, CFrame.new(0, -raio * 0.85, 0), BRANCO)
+			elseif n == "UpperTorso" or n == "Torso" then
+				local t = pecaVisual("LWFVis", parte, Vector3.new(1.2, Y + 0.3, 0.62), Enum.PartType.Block, CFrame.new(0, 0.1, 0))
+				t:SetAttribute("Tronco", true)
+				-- ombros arredondados
+				bolinha("LWFVisOmbro", parte, 0.55, CFrame.new(0.62, Y * 0.32, 0))
+				bolinha("LWFVisOmbro", parte, 0.55, CFrame.new(-0.62, Y * 0.32, 0))
+			elseif n == "LowerTorso" then
+				pecaVisual("LWFVis", parte, Vector3.new(1.12, Y + 0.35, 0.62), Enum.PartType.Block, CFrame.new(0, 0, 0))
+			elseif n == "LeftUpperArm" or n == "RightUpperArm" then
+				local dx = sx * braco
+				-- manga curta (cor da camisa) e braco fino branco
+				tubo("LWFVis", parte, Y * 0.5, 0.42, CFrame.new(dx, Y * 0.25, 0))
+				tubo("LWFPele", parte, Y * 0.6, 0.28, CFrame.new(dx, -Y * 0.25, 0), BRANCO)
+			elseif n == "LeftLowerArm" or n == "RightLowerArm" then
+				local dx = sx * braco
+				bolinha("LWFJunta", parte, 0.34, CFrame.new(dx, Y * 0.5, 0), BRANCO) -- cotovelo
+				tubo("LWFPele", parte, Y + 0.05, 0.26, CFrame.new(dx, 0, 0), BRANCO)
+			elseif n == "LeftHand" or n == "RightHand" then
+				bolinha("LWFPele", parte, 0.36, CFrame.new(sx * braco, 0, 0), BRANCO)
+			elseif n == "LeftUpperLeg" or n == "RightUpperLeg" then
+				local dx = sx * 0.1
+				-- calcao (mais largo) em cima e coxa fina embaixo
+				tubo("LWFVis", parte, Y * 0.58, 0.56, CFrame.new(dx, Y * 0.22, 0))
+				tubo("LWFPele", parte, Y * 0.55, 0.34, CFrame.new(dx, -Y * 0.25, 0), BRANCO)
+			elseif n == "LeftLowerLeg" or n == "RightLowerLeg" then
+				local dx = sx * 0.1
+				bolinha("LWFJunta", parte, 0.4, CFrame.new(dx, Y * 0.5, 0), BRANCO) -- joelho
+				tubo("LWFVis", parte, Y + 0.05, 0.34, CFrame.new(dx, -0.02, 0)) -- meiao
+			elseif n == "LeftFoot" or n == "RightFoot" then
+				pecaVisual("LWFChuteira", parte, Vector3.new(0.42, 0.34, 0.95), Enum.PartType.Block,
+					CFrame.new(sx * 0.1, 0, -0.2), CHUTEIRA)
+			elseif n == "Left Arm" or n == "Right Arm" then
+				tubo("LWFVis", parte, Y * 0.4, 0.42, CFrame.new(sx * braco, Y * 0.3, 0))
+				tubo("LWFPele", parte, Y * 0.65, 0.28, CFrame.new(sx * braco, -Y * 0.18, 0), BRANCO)
+			elseif n == "Left Leg" or n == "Right Leg" then
+				tubo("LWFVis", parte, Y + 0.05, 0.4, CFrame.new(sx * 0.1, 0, 0))
 			end
 		end
 	end
+end
+
+-- escudo no peito e numero nas costas
+local function estampa(tronco, nome, face, x, y, tam)
+	local old = tronco:FindFirstChild(nome)
+	if old then old:Destroy() end
+	local sg = Instance.new("SurfaceGui")
+	sg.Name = nome
+	sg.Face = face
+	sg.CanvasSize = Vector2.new(120, 160)
+	sg.LightInfluence = 0.6
+	sg.Parent = tronco
+	local h = Instance.new("Frame")
+	h.BackgroundTransparency = 1
+	h.AnchorPoint = Vector2.new(0.5, 0.5)
+	h.Position = UDim2.fromOffset(x, y)
+	h.Size = UDim2.fromOffset(tam, tam)
+	h.Parent = sg
+	return h
 end
 
 -- copia as cores do uniforme (pecas originais) para o boneco visual
 local function sincronizarVisual(model)
 	for _, parte in ipairs(model:GetChildren()) do
 		if parte:IsA("BasePart") then
-			local v = parte:FindFirstChild("LWFVis")
-			if v and not string.find(parte.Name, "Foot") then v.Color = parte.Color end
+			for _, v in ipairs(parte:GetChildren()) do
+				if v.Name == "LWFVis" then
+					v.Color = parte.Color
+				elseif v.Name == "LWFVisOmbro" then
+					v.Color = parte.Color
+				end
+			end
 		end
 	end
+	local up = model:FindFirstChild("UpperTorso") or model:FindFirstChild("Torso")
+	local tronco = up and up:FindFirstChild("LWFVis")
+	local time = C.PorId[model:GetAttribute("LWFTime") or ""]
+	if not tronco or not time then return end
+	local gk = model:GetAttribute("LWFGk")
+	-- escudo do lado esquerdo do peito
+	local e = estampa(tronco, "LWFEscudo", Enum.NormalId.Front, 84, 48, 34)
+	local id = time.escudoId or 0
+	if id > 0 then
+		local img = Instance.new("ImageLabel")
+		img.BackgroundTransparency = 1
+		img.Size = UDim2.fromScale(1, 1)
+		img.Image = "rbxassetid://" .. id
+		img.ScaleType = Enum.ScaleType.Fit
+		img.Parent = e
+	else
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency = 1
+		t.Size = UDim2.fromScale(1, 1)
+		t.Text = time.sigla
+		t.TextScaled = true
+		t.Font = Enum.Font.GothamBlack
+		t.TextColor3 = gk and time.camisa or time.calcao
+		t.Parent = e
+	end
+	-- numero nas costas
+	local nb = estampa(tronco, "LWFNumero", Enum.NormalId.Back, 60, 70, 80)
+	local num = Instance.new("TextLabel")
+	num.BackgroundTransparency = 1
+	num.Size = UDim2.fromScale(1, 1)
+	num.Text = tostring(model:GetAttribute("LWFNumero") or (gk and 1 or 10))
+	num.TextScaled = true
+	num.Font = Enum.Font.GothamBlack
+	local c = tronco.Color
+	num.TextColor3 = (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) > 0.6 and Color3.fromRGB(20, 20, 24) or Color3.fromRGB(255, 255, 255)
+	num.Parent = nb
 end
 
 local NOMES = {
@@ -436,6 +524,8 @@ local NOMES = {
 
 local function aplicarUniforme(model, time, goleiro)
 	if not model or not time then return end
+	model:SetAttribute("LWFTime", time.id)
+	model:SetAttribute("LWFGk", goleiro and true or false)
 	for _, obj in ipairs(model:GetChildren()) do
 		if obj:IsA("Accessory") or obj:IsA("Shirt") or obj:IsA("Pants") or obj:IsA("ShirtGraphic") or obj:IsA("BodyColors") then
 			obj:Destroy()
@@ -719,6 +809,7 @@ local function criarBot(time, lado, slot, gk, numero)
 	hum.WalkSpeed = 18
 	hum.UseJumpPower = true
 	hum.JumpPower = 40
+	rig:SetAttribute("LWFNumero", numero)
 	rig.Parent = botsFolder
 	aplicarUniforme(rig, time, gk)
 	estilizarBoneco(rig)
