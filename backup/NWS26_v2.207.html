@@ -452,6 +452,10 @@ footer{text-align:center;padding:1.2rem;background:#010409;color:#8b949e;margin-
           <h3>⚽ Penalty</h3>
           <p>Modo manager: crie seu time, escolha o escudo e suba da Divisão 5 até a 1</p>
         </button>
+        <button type="button" class="menu-btn" id="btn-beisebol" style="border-color:#c9a227!important" onclick="if(window.__beisebol)window.__beisebol.abrir();else alert('O Beisebol ainda está carregando, tente de novo.')">
+          <h3>⚾ Brasileiro de Beisebol</h3>
+          <p>79º Campeonato Brasileiro Adulto 2026: grupos A, B e C, fase final, jogos ao vivo e a edição real</p>
+        </button>
         <button type="button" class="menu-btn" id="btn-amigos">
           <h3>👥 Amigos & Chat</h3>
           <p>Pesquisa nick, pedido, convite pra ao vivo e Pokémon</p>
@@ -29795,7 +29799,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.206", DATA_V = "13/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.207", DATA_V = "13/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -39671,6 +39675,528 @@ if (typeof module !== "undefined") module.exports = Motor;
     simular: simular, escAuto: escAuto, gerarPendentes: gerarPendentes, jogosDaRodada: jogosDaRodada, classificacao: classificacao, slotsDe: slotsDe, meuTime: meuTime, kickoff: kickoff, reiniciarTemporada: reiniciarTemporada, caixa: caixa, partida: partida, rodadaEmFoco: rodadaEmFoco };
 })();
 
+</script>
+<script id="beisebol-modo">
+// ===== BRASILEIRO DE BEISEBOL (79º Campeonato Brasileiro de Beisebol Adulto 2026, formato da CBBS) =====
+// Fase Classificatória: 15 times em 3 grupos (A com 7, B e C com 4), turno único dentro do grupo.
+// Classificação por VITÓRIAS e DERROTAS (não tem pontos nem empate). Desempate: confronto direto e depois
+// TQB (corridas marcadas por entrada menos corridas sofridas por entrada). Passam 6 do A, 3 do B e 3 do C.
+// Fase Final: 12 times em 4 grupos de 3 (2 jogos cada); os 4 primeiros de grupo fazem semifinal e final.
+// Jogo de 9 entradas; regra de misericórdia (15 corridas depois da 5ª, 10 depois da 7ª) e, empatado
+// depois da 9ª, entrada extra com corredor na segunda base (regra WBSC). Escudos desenhados aqui
+// (não são os logos oficiais); jogadores com nomes inventados.
+(function(){
+  "use strict";
+  var CHAVE = "nws_beisebol_v1";
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
+  function hash(s){ var h = 2166136261; s = String(s); for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function gerador(sem){ var a = hash(sem) || 1; return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function pega(r, l){ return l[Math.floor(r() * l.length)]; }
+
+  // ---------- times (cores tiradas dos uniformes; força pelo desempenho em 2026) ----------
+  var TIMES = [
+    { id:"anh", nome:"Anhanguera", sigla:"ANH", cidade:"Santana de Parnaíba - SP", c1:"#d81f26", c2:"#ffffff", f:64 },
+    { id:"coo", nome:"Cooper Clube", sigla:"COO", cidade:"Cotia - SP", c1:"#1f2b4d", c2:"#e8e8e8", f:79 },
+    { id:"gec", nome:"Gecebs", sigla:"GEC", cidade:"Arujá - SP", c1:"#3f7fa6", c2:"#0f1f3a", f:75 },
+    { id:"gig", nome:"Gigante", sigla:"GIG", cidade:"São Paulo - SP", c1:"#141414", c2:"#e0461f", f:70 },
+    { id:"ibi", nome:"Ibiúna", sigla:"IBI", cidade:"Ibiúna - SP", c1:"#1f2f5e", c2:"#4f8fd0", f:55 },
+    { id:"lat", nome:"América Latina", sigla:"LAT", cidade:"São Paulo - SP", c1:"#006666", c2:"#bfe0e0", f:50 },
+    { id:"nbj", nome:"Nippon Blue Jays", sigla:"NBJ", cidade:"Arujá - SP", c1:"#0a4a8c", c2:"#e02a10", f:90 },
+    { id:"faz", nome:"Fazenda Alvorada", sigla:"FAZ", cidade:"Dourados - MS", c1:"#111111", c2:"#f0c800", f:93 },
+    { id:"mar", nome:"Marília", sigla:"MAR", cidade:"Marília - SP", c1:"#0f2a2a", c2:"#c4002a", f:80 },
+    { id:"pbr", nome:"Pereira Barreto", sigla:"PBR", cidade:"Pereira Barreto - SP", c1:"#1a1a1a", c2:"#b01414", f:52 },
+    { id:"ppr", nome:"Presidente Prudente", sigla:"PPR", cidade:"Presidente Prudente - SP", c1:"#a01010", c2:"#14903a", f:66 },
+    { id:"lon", nome:"Londrina", sigla:"LON", cidade:"Londrina - PR", c1:"#7a0f0f", c2:"#d09a2a", f:57 },
+    { id:"mga", nome:"Maringá", sigla:"MGA", cidade:"Maringá - PR", c1:"#0f1a4a", c2:"#d81f1f", f:72 },
+    { id:"nkc", nome:"Nikkei Curitiba", sigla:"NKC", cidade:"Curitiba - PR", c1:"#2fa8a8", c2:"#ffffff", f:60 },
+    { id:"pin", nome:"Pinheiros", sigla:"PIN", cidade:"Curitiba - PR", c1:"#2a4a9c", c2:"#ffffff", f:85 }
+  ];
+  var T = {}; TIMES.forEach(function(t){ T[t.id] = t; });
+  var GRUPOS = { A:["anh","nbj","coo","gig","lat","ibi","gec"], B:["ppr","mar","faz","pbr"], C:["mga","pin","lon","nkc"] };
+  var PASSAM = { A:6, B:3, C:3 };
+  var SEDES = { A:["Anhanguera Nikkei Clube","Anhanguera Nikkei Clube","Gecebs (Arujá)","Gecebs (Arujá)","Estádio Mie Nishi","Estádio Mie Nishi","Estádio Mie Nishi","Estádio Mie Nishi"], B:"ACAE (Presidente Prudente)", C:"Estádio Municipal de Beisebol (Curitiba)", F:"Marília - SP" };
+
+  // tabela oficial 2026 (visitante = time da esquerda, ataca primeiro) com os placares reais
+  var REAL = [
+    ["J01","A","11/07","nbj",7,1,"gec"],["J02","A","11/07","coo",9,4,"ibi"],["J03","A","11/07","gig",21,4,"lat"],
+    ["J04","A","12/07","anh",12,13,"nbj"],["J05","A","12/07","gec",2,16,"coo"],["J06","A","12/07","ibi",5,8,"gig"],
+    ["J07","A","18/07","coo",6,7,"anh"],["J08","A","18/07","gig",0,11,"gec"],["J09","A","18/07","lat",10,16,"ibi"],
+    ["J10","A","19/07","gec",24,5,"lat"],["J11","A","19/07","anh",9,12,"gig"],["J12","A","19/07","nbj",7,1,"coo"],
+    ["J13","A","25/07","gig",5,15,"nbj"],["J14","A","25/07","lat",4,3,"anh"],["J15","A","25/07","ibi",0,10,"gec"],
+    ["J16","A","26/07","anh",16,2,"ibi"],["J17","A","26/07","nbj",18,3,"lat"],
+    ["J18","A","01/08","lat",1,8,"coo"],["J19","A","01/08","ibi",3,12,"nbj"],
+    ["J20","A","02/08","gec",5,4,"anh"],["J21","A","02/08","coo",10,4,"gig"],
+    ["J22","B","25/07","ppr",7,10,"mar"],["J23","B","25/07","ppr",5,7,"faz"],["J24","B","25/07","faz",14,3,"pbr"],["J25","B","25/07","mar",6,3,"pbr"],
+    ["J26","B","26/07","pbr",1,5,"ppr"],["J27","B","26/07","mar",1,9,"faz"],
+    ["J28","C","01/08","mga",4,8,"pin"],["J29","C","01/08","mga",4,2,"lon"],["J30","C","01/08","lon",0,1,"nkc"],["J31","C","01/08","pin",13,5,"nkc"],
+    ["J32","C","02/08","nkc",5,8,"mga"],["J33","C","02/08","pin",15,11,"lon"]
+  ];
+  // o que se sabe da Fase Final real (Marília, 22 e 23/08/2026)
+  var REAL_FINAL = [
+    ["Grupo (Fase Final)","22/08","faz",13,5,"gig"],["Grupo (Fase Final)","22/08","faz",17,7,"ibi"],
+    ["Semifinal","23/08","faz",15,4,"mar"],["FINAL","23/08","faz",5,0,"nbj"]
+  ];
+
+  // ---------- escudo desenhado (escudo com faixa, bola de beisebol e sigla) ----------
+  function escudo(id, tam){
+    var t = T[id]; tam = tam || 28; if (!t) return "";
+    var claro = /^#(f|e|d|c)/i.test(t.c2);
+    return '<svg width="' + tam + '" height="' + tam + '" viewBox="0 0 40 44" style="vertical-align:middle;flex:none"><path d="M3 3h34v18c0 11-8 17-17 21C11 38 3 32 3 21z" fill="' + t.c1 + '" stroke="' + t.c2 + '" stroke-width="2.4"/>' +
+      '<path d="M3 13h34v6H3z" fill="' + t.c2 + '" opacity=".95"/>' +
+      '<circle cx="20" cy="16" r="7.2" fill="#fbfaf3" stroke="#222" stroke-width=".6"/><path d="M15.2 11.2c2 2.6 2 7 0 9.6M24.8 11.2c-2 2.6-2 7 0 9.6" stroke="#d22" stroke-width="1" fill="none" stroke-dasharray="1.2 .9"/>' +
+      '<text x="20" y="35" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="8.5" fill="' + (claro ? t.c2 : "#fff") + '">' + t.sigla + '</text></svg>';
+  }
+
+  // ---------- elencos inventados (sempre os mesmos para cada time) ----------
+  var NOMES = ["Kenji","Lucas","Rafael","Hiro","Thiago","Daniel","Bruno","Felipe","Yuki","Gabriel","Mateus","Diego","Kaito","Renan","Leo","Vitor","Ryo","Caio","André","Igor","Shun","Eduardo","Murilo","Takumi","Pedro","Henrique","Sho","Gustavo","Akira","Fábio"];
+  var SOBRES = ["Tanaka","Oshiro","Yamada","Silva","Kato","Nakamura","Souza","Higa","Matsuda","Okada","Ferreira","Sato","Watanabe","Ito","Kimura","Lima","Hayashi","Shimizu","Costa","Inoue","Mori","Ikeda","Abe","Pereira","Fujii","Okamoto","Ueda","Ribeiro","Kondo","Ishii","Nogueira","Yoshida","Miura","Takeda","Arakaki"];
+  var POS = ["C","1B","2B","3B","SS","LF","CF","RF","DH"];
+  var POS_NOME = { P:"arremessador", C:"receptor", "1B":"primeira-base", "2B":"segunda-base", "3B":"terceira-base", SS:"interbases", LF:"campista esquerdo", CF:"campista central", RF:"campista direito", DH:"rebatedor designado" };
+  var elencoCache = {};
+  function elenco(id){
+    if (elencoCache[id]) return elencoCache[id];
+    var t = T[id], r = gerador("elenco-" + id), usados = {}, nums = {};
+    function nome(){ for (var k = 0; k < 50; k++) { var n = pega(r, NOMES).charAt(0) + ". " + pega(r, SOBRES); if (!usados[n]) { usados[n] = 1; return n; } } return "J. Silva"; }
+    function num(){ for (;;) { var n = 1 + Math.floor(r() * 99); if (!nums[n]) { nums[n] = 1; return n; } } }
+    var bat = POS.map(function(p){ var b = t.f + (r() - 0.5) * 26; return { nome:nome(), num:num(), pos:p, bat:Math.max(25, Math.min(99, Math.round(b))), pod:Math.round(20 + r() * 70) }; });
+    bat.sort(function(a, b){ return (b.bat + b.pod * 0.2) - (a.bat + a.pod * 0.2); });
+    var ordem = [bat[1], bat[2], bat[0], bat[3], bat[4], bat[5], bat[6], bat[7], bat[8]]; // o melhor rebate em 3º
+    var arr = [0, 1, 2].map(function(i){ return { nome:nome(), num:num(), pos:"P", arr:Math.max(30, Math.min(99, Math.round(t.f + (i ? -8 : 4) + (r() - 0.5) * 16))) }; });
+    elencoCache[id] = { ordem:ordem, arr:arr };
+    return elencoCache[id];
+  }
+
+  // ---------- simulação arremesso por arremesso ----------
+  var CAMPOS = ["campo esquerdo","campo central","campo direito"];
+  function simular(sem, idV, idM){
+    var r = gerador("jogo-" + sem), E = [elenco(idV), elenco(idM)], ids = [idV, idM];
+    var placar = [0, 0], linha = [[], []], hits = [0, 0], erros = [0, 0], ev = [], prox = [0, 0];
+    var arrAtual = [0, 0], arremessos = [0, 0], entradasDef = [0, 0], outsBat = [0, 0];
+    var ent = 1, fim = false, misericordia = false, venc = -1;
+    function nomeT(l){ return T[ids[l]].nome; }
+    function arremessador(l){ return E[l].arr[arrAtual[l]]; }
+    function nota(txt, tipo, st){ ev.push({ e:ent, b:st.lado, t:txt, k:tipo || "", p:[placar[0], placar[1]], s:[st.b[0] ? 1 : 0, st.b[1] ? 1 : 0, st.b[2] ? 1 : 0], o:st.outs, bo:st.bolas, st:st.str, bt:st.bat ? st.bat.nome : "", ar:arremessador(1 - st.lado).nome, pc:arremessos[1 - st.lado] }); }
+    function lideranca(){ return Math.abs(placar[0] - placar[1]); }
+    function meiaEntrada(lado){
+      var st = { lado:lado, outs:0, b:[null, null, null], bolas:0, str:0, bat:null }, def = 1 - lado, corridas = 0;
+      linha[lado][ent - 1] = 0;
+      if (ent >= 10) { st.b[1] = { nome:"corredor" }; }
+      nota((lado ? "▼ Baixa" : "▲ Alta") + " da " + ent + "ª entrada • " + nomeT(lado) + " no ataque" + (ent >= 10 ? " (corredor começa na 2ª base)" : ""), "ent", st);
+      function marca(n){ if (!n) return; placar[lado] += n; linha[lado][ent - 1] += n; corridas += n; }
+      function walkoff(){ return lado === 1 && ent >= 9 && placar[1] > placar[0]; }
+      function avancaForcado(){ // base por bolas / atingido
+        var n = 0;
+        if (st.b[0]) { if (st.b[1]) { if (st.b[2]) n = 1; st.b[2] = st.b[1]; } st.b[1] = st.b[0]; }
+        st.b[0] = st.bat; marca(n); return n;
+      }
+      while (st.outs < 3) {
+        // troca de arremessador cansado
+        var limite = arrAtual[def] === 0 ? 95 + Math.floor(r() * 20) : 60;
+        if (arremessos[def] > limite && arrAtual[def] < 2) { arrAtual[def]++; arremessos[def] = 0; nota("🔄 Troca de arremessador no " + nomeT(def) + ": entra #" + arremessador(def).num + " " + arremessador(def).nome, "troca", st); }
+        var bat = E[lado].ordem[prox[lado] % 9]; prox[lado]++;
+        st.bat = bat; st.bolas = 0; st.str = 0;
+        var ar = arremessador(def), cans = Math.max(0, arremessos[def] - 70) * 0.004;
+        var dif = (bat.bat - ar.arr) / 100 + cans;
+        nota("Rebatedor: #" + bat.num + " " + bat.nome + " (" + POS_NOME[bat.pos] + ")", "bat", st);
+        var res = null;
+        while (!res) {
+          // roubo de base
+          if (st.b[0] && !st.b[1] && st.outs < 2 && r() < 0.035) {
+            if (r() < 0.7) { st.b[1] = st.b[0]; st.b[0] = null; nota("🏃 Base roubada! O corredor vai para a 2ª base.", "roubo", st); }
+            else { st.b[0] = null; st.outs++; nota("🎯 O receptor joga e pega o corredor roubando a 2ª base. " + st.outs + " out" + (st.outs > 1 ? "s" : "") + ".", "out", st); if (st.outs >= 3) break; }
+          }
+          arremessos[def]++;
+          var x = r(), pBola = 0.39 - dif * 0.10, pStr = 0.16, pSw = 0.10 - dif * 0.07, pFoul = 0.16;
+          if (x < pBola) {
+            st.bolas++;
+            if (st.bolas >= 4) { res = "bb"; break; }
+            if ((st.b[0] || st.b[1] || st.b[2]) && r() < 0.025) {
+              var n0 = st.b[2] ? 1 : 0; st.b[2] = st.b[1]; st.b[1] = st.b[0]; st.b[0] = null; marca(n0);
+              nota("Arremesso selvagem! Os corredores avançam" + (n0 ? " e entra uma corrida" : "") + ".", n0 ? "corrida" : "", st);
+              if (walkoff()) { res = "fim"; break; }
+            } else nota("Bola " + st.bolas + ".", "bola", st);
+          } else if (x < pBola + pStr) { st.str++; if (st.str >= 3) { res = "k"; break; } nota("Strike " + st.str + " (olhando).", "strike", st); }
+          else if (x < pBola + pStr + pSw) { st.str++; if (st.str >= 3) { res = "ks"; break; } nota("Strike " + st.str + " (girou e errou).", "strike", st); }
+          else if (x < pBola + pStr + pSw + pFoul) { if (st.str < 2) st.str++; nota("Bola de falta" + (st.str >= 2 ? ", segue a contagem." : ". Strike " + st.str + "."), "falta", st); }
+          else if (r() < 0.012) { res = "hbp"; break; }
+          else res = "jogo";
+        }
+        if (res === "fim") break;
+        if (st.outs >= 3) break;
+        var campo = pega(r, CAMPOS);
+        if (res === "k" || res === "ks") { st.outs++; nota("❌ STRIKEOUT! " + bat.nome + " " + (res === "k" ? "fica olhando o terceiro strike" : "gira no terceiro strike") + ". " + st.outs + " out" + (st.outs > 1 ? "s" : "") + ".", "out", st); }
+        else if (res === "bb") { var nb = avancaForcado(); nota("Base por bolas para " + bat.nome + "." + (nb ? " Corrida forçada!" : ""), nb ? "corrida" : "base", st); }
+        else if (res === "hbp") { var nh = avancaForcado(); nota("Atingido pelo arremesso! " + bat.nome + " vai para a 1ª base." + (nh ? " Corrida forçada!" : ""), nh ? "corrida" : "base", st); }
+        else {
+          // bola em jogo
+          var q = r(), pHR = 0.018 + bat.pod * 0.0006 + dif * 0.02, p3 = 0.012, p2 = 0.065 + dif * 0.05, p1 = 0.225 + dif * 0.22, pE = 0.06;
+          if (q < pHR) {
+            var nhr = 1 + (st.b[0] ? 1 : 0) + (st.b[1] ? 1 : 0) + (st.b[2] ? 1 : 0); st.b = [null, null, null]; marca(nhr); hits[lado]++;
+            nota("💥 HOME RUN de " + bat.nome + " no " + campo + "! " + (nhr === 4 ? "GRAND SLAM! " : "") + nhr + " corrida" + (nhr > 1 ? "s" : "") + ".", "hr", st);
+          } else if (q < pHR + p3) {
+            var n3 = (st.b[0] ? 1 : 0) + (st.b[1] ? 1 : 0) + (st.b[2] ? 1 : 0); st.b = [null, null, bat]; marca(n3); hits[lado]++;
+            nota("Rebatida TRIPLA de " + bat.nome + " no fundo do " + campo + "!" + (n3 ? " " + n3 + " corrida" + (n3 > 1 ? "s" : "") + "." : ""), n3 ? "corrida" : "hit", st);
+          } else if (q < pHR + p3 + p2) {
+            var n2 = (st.b[1] ? 1 : 0) + (st.b[2] ? 1 : 0), c1 = st.b[0]; st.b = [null, bat, null];
+            if (c1) { if (r() < 0.45) n2++; else st.b[2] = c1; }
+            marca(n2); hits[lado]++;
+            nota("Rebatida DUPLA de " + bat.nome + " no " + campo + "." + (n2 ? " " + n2 + " corrida" + (n2 > 1 ? "s" : "") + "!" : ""), n2 ? "corrida" : "hit", st);
+          } else if (q < pHR + p3 + p2 + p1 + pE) {
+            var erro = q >= pHR + p3 + p2 + p1, n1 = st.b[2] ? 1 : 0, nb3 = null, nb2 = null;
+            if (st.b[1]) { if (r() < 0.6) n1++; else nb3 = st.b[1]; }
+            if (st.b[0]) { if (!nb3 && r() < 0.3) nb3 = st.b[0]; else nb2 = st.b[0]; }
+            st.b = [bat, nb2, nb3]; marca(n1);
+            if (erro) { erros[def]++; nota("Erro do " + POS_NOME[pega(r, ["SS","2B","3B","1B","LF","RF"])] + " do " + nomeT(def) + "! " + bat.nome + " chega salvo." + (n1 ? " " + n1 + " corrida" + (n1 > 1 ? "s" : "") + "." : ""), n1 ? "corrida" : "base", st); }
+            else { hits[lado]++; nota("Rebatida simples de " + bat.nome + " para o " + campo + "." + (n1 ? " " + n1 + " corrida" + (n1 > 1 ? "s" : "") + "!" : ""), n1 ? "corrida" : "hit", st); }
+          } else {
+            // eliminado: rolinho ou bola alta
+            if (r() < 0.52) {
+              var pos = pega(r, ["SS","2B","3B","1B","P"]);
+              if (st.b[0] && st.outs < 2 && r() < 0.42) {
+                st.outs += 2; st.b[0] = null;
+                var nd = 0; if (st.outs < 3 && st.b[2]) { nd = 1; st.b[2] = null; } if (st.outs < 3 && st.b[1]) { st.b[2] = st.b[1]; st.b[1] = null; } marca(nd);
+                nota("Rolinho para o " + POS_NOME[pos] + ": DUPLA JOGADA! " + st.outs + " outs.", "out", st);
+              } else {
+                st.outs++;
+                var ng = 0; if (st.outs < 3) { if (st.b[2] && r() < 0.5) { ng = 1; st.b[2] = null; } if (st.b[1] && !st.b[2] && r() < 0.5) { st.b[2] = st.b[1]; st.b[1] = null; } if (st.b[0] && !st.b[1] && r() < 0.6) { st.b[1] = st.b[0]; st.b[0] = null; } }
+                marca(ng);
+                nota("Rolinho para o " + POS_NOME[pos] + ", eliminado na 1ª base. " + st.outs + " out" + (st.outs > 1 ? "s" : "") + "." + (ng ? " Entra uma corrida." : ""), ng ? "corrida" : "out", st);
+              }
+            } else {
+              var pf = pega(r, ["LF","CF","RF","SS","2B"]); st.outs++;
+              var ns = 0; if (st.outs < 3 && st.b[2] && (pf === "LF" || pf === "CF" || pf === "RF") && r() < 0.62) { ns = 1; st.b[2] = null; }
+              marca(ns);
+              nota((ns ? "Voo de sacrifício! " : "Bola alta pega pelo ") + (ns ? "O " + POS_NOME[pf] + " pega e o corredor da 3ª anota." : POS_NOME[pf] + ".") + " " + st.outs + " out" + (st.outs > 1 ? "s" : "") + ".", ns ? "corrida" : "out", st);
+            }
+          }
+        }
+        if (walkoff()) { nota("🏆 WALK-OFF! " + nomeT(1) + " vira na última entrada e vence!", "fim", st); break; }
+        // misericórdia no meio da baixa (time da casa abriu a vantagem)
+        if (lado === 1 && placar[1] > placar[0] && ((ent >= 5 && lideranca() >= 15) || (ent >= 7 && lideranca() >= 10))) { misericordia = true; break; }
+      }
+      outsBat[lado] += Math.min(3, st.outs) || 3;
+      entradasDef[def]++;
+      st.bat = null;
+      nota("Fim da " + (lado ? "baixa" : "alta") + " da " + ent + "ª: " + corridas + " corrida" + (corridas === 1 ? "" : "s") + ". " + T[idV].sigla + " " + placar[0] + " x " + placar[1] + " " + T[idM].sigla, "fimmeia", st);
+    }
+    while (!fim) {
+      meiaEntrada(0);
+      // casa na frente depois da alta da 9ª (ou extra): nem precisa rebater
+      if (ent >= 9 && placar[1] > placar[0]) { linha[1][ent - 1] = "X"; fim = true; break; }
+      if ((ent >= 5 && placar[1] - placar[0] >= 15) || (ent >= 7 && placar[1] - placar[0] >= 10)) { linha[1][ent - 1] = "X"; misericordia = true; fim = true; break; }
+      meiaEntrada(1);
+      if (misericordia) { fim = true; break; }
+      if (ent >= 9 && placar[0] !== placar[1]) { fim = true; break; }
+      if ((ent >= 5 && lideranca() >= 15) || (ent >= 7 && lideranca() >= 10)) { misericordia = true; fim = true; break; }
+      if (ent >= 18) { // nunca acontece na prática: decide no sorteio
+        if (r() < 0.5) placar[0]++; else placar[1]++; fim = true; break;
+      }
+      ent++;
+    }
+    venc = placar[0] > placar[1] ? 0 : 1;
+    var ultimo = ev[ev.length - 1];
+    ev.push({ e:ent, b:ultimo.b, t:"🏁 FIM DE JOGO" + (misericordia ? " (regra de misericórdia)" : ent > 9 ? " em " + ent + " entradas" : "") + ": " + T[idV].nome + " " + placar[0] + " x " + placar[1] + " " + T[idM].nome + ". Vitória do " + T[ids[venc]].nome + "!", k:"fim", p:[placar[0], placar[1]], s:[0,0,0], o:3, bo:0, st:0, bt:"", ar:"", pc:0 });
+    return { v:idV, m:idM, rv:placar[0], rm:placar[1], linha:linha, h:hits, er:erros, ent:ent, mis:misericordia, venc:ids[venc], ev:ev, ob:outsBat };
+  }
+
+  // ---------- estado salvo ----------
+  var S = null;
+  function salvar(){ try { localStorage.setItem(CHAVE, JSON.stringify(S)); } catch(e){} }
+  function carregar(){ try { S = JSON.parse(localStorage.getItem(CHAVE) || "null"); } catch(e){ S = null; } if (!S || !S.jogos) novaTemporada(S && S.meu); }
+  function novaTemporada(meu){
+    S = { semente:String(Date.now()) + Math.floor(Math.random() * 1e6), meu:meu || null, jogos:[], final:null, campeao:null };
+    function dk(d){ var x = d.split("/"); return +x[1] * 100 + +x[0]; }
+    REAL.slice().sort(function(a, b){ return dk(a[2]) - dk(b[2]) || (a[0] < b[0] ? -1 : 1); }).forEach(function(j){ S.jogos.push({ id:j[0], fase:"C", g:j[1], dia:j[2], v:j[3], m:j[6], res:null }); });
+    salvar();
+  }
+  function resumo(res){ return { rv:res.rv, rm:res.rm, h:res.h, er:res.er, ent:res.ent, mis:res.mis, venc:res.venc, linha:res.linha, ob:res.ob }; }
+  function jogar(j){ if (j.res) return; j.res = resumo(simular(S.semente + "-" + j.id, j.v, j.m)); }
+
+  // ---------- classificação: vitórias e derrotas; desempate confronto direto e TQB ----------
+  function tabela(lista, jogos){
+    var L = {}; lista.forEach(function(id){ L[id] = { id:id, v:0, d:0, cm:0, cs:0, eb:0, ed:0 }; });
+    jogos.forEach(function(j){
+      if (!j.res || !L[j.v] || !L[j.m]) return;
+      var a = L[j.v], b = L[j.m], r = j.res;
+      a.cm += r.rv; a.cs += r.rm; b.cm += r.rm; b.cs += r.rv;
+      var obv = r.ob ? r.ob[0] / 3 : r.ent, obm = r.ob ? r.ob[1] / 3 : r.ent;
+      a.eb += obv; a.ed += obm; b.eb += obm; b.ed += obv;
+      if (r.venc === j.v) { a.v++; b.d++; } else { b.v++; a.d++; }
+    });
+    var arr = lista.map(function(id){ var x = L[id]; x.j = x.v + x.d; x.pct = x.j ? x.v / x.j : 0; x.tqb = (x.eb ? x.cm / x.eb : 0) - (x.ed ? x.cs / x.ed : 0); return x; });
+    function cd(grupoIds){ // vitórias só entre os empatados
+      var w = {}; grupoIds.forEach(function(id){ w[id] = 0; });
+      jogos.forEach(function(j){ if (j.res && w[j.v] != null && w[j.m] != null) w[j.res.venc]++; });
+      return w;
+    }
+    arr.sort(function(a, b){ return b.pct - a.pct || b.v - a.v; });
+    // aplica o confronto direto dentro de cada bloco empatado
+    var out = [], i = 0;
+    while (i < arr.length) {
+      var k = i; while (k + 1 < arr.length && arr[k + 1].pct === arr[i].pct && arr[k + 1].v === arr[i].v) k++;
+      var bloco = arr.slice(i, k + 1);
+      if (bloco.length > 1) { var w = cd(bloco.map(function(x){ return x.id; })); bloco.sort(function(a, b){ return w[b.id] - w[a.id] || b.tqb - a.tqb || T[a.id].nome.localeCompare(T[b.id].nome); }); }
+      out = out.concat(bloco); i = k + 1;
+    }
+    var lider = out[0];
+    out.forEach(function(x){ x.gb = lider ? ((lider.v - x.v) + (x.d - lider.d)) / 2 : 0; });
+    return out;
+  }
+  function pctTxt(x){ return x.j ? (x.pct === 1 ? "1.000" : "." + String(Math.round(x.pct * 1000)).padStart(3, "0")) : ".000"; }
+
+  // ---------- fase final ----------
+  function classificados(){
+    var cl = {}; Object.keys(GRUPOS).forEach(function(g){ cl[g] = tabela(GRUPOS[g], S.jogos.filter(function(j){ return j.fase === "C" && j.g === g; })).slice(0, PASSAM[g]); });
+    return cl;
+  }
+  function montarFinal(){
+    if (S.final) return;
+    var cl = classificados(), r = gerador(S.semente + "-sorteio");
+    var cabecas = [cl.A[0].id, cl.B[0].id, cl.C[0].id, cl.A[1].id];
+    var resto = [cl.A[2], cl.A[3], cl.A[4], cl.A[5], cl.B[1], cl.B[2], cl.C[1], cl.C[2]].map(function(x){ return x.id; });
+    for (var i = resto.length - 1; i > 0; i--) { var k = Math.floor(r() * (i + 1)); var t = resto[i]; resto[i] = resto[k]; resto[k] = t; }
+    var grupos = { 1:[cabecas[0]], 2:[cabecas[1]], 3:[cabecas[2]], 4:[cabecas[3]] };
+    resto.forEach(function(id, n){ grupos[1 + (n % 4)].push(id); });
+    S.final = { grupos:grupos };
+    Object.keys(grupos).forEach(function(g){
+      var l = grupos[g];
+      [[l[1], l[0]], [l[2], l[1]], [l[0], l[2]]].forEach(function(p, n){ S.jogos.push({ id:"F" + g + n, fase:"F", g:g, dia:"22/08", v:p[0], m:p[1], res:null }); });
+    });
+    salvar();
+  }
+  function lideresFinal(){
+    return Object.keys(S.final.grupos).map(function(g){ return tabela(S.final.grupos[g], S.jogos.filter(function(j){ return j.fase === "F" && j.g === g; }))[0]; });
+  }
+  function montarSemis(){
+    if (S.jogos.some(function(j){ return j.fase === "S"; })) return;
+    var l = lideresFinal().sort(function(a, b){ return b.pct - a.pct || b.tqb - a.tqb; });
+    S.jogos.push({ id:"S1", fase:"S", g:"Semifinal", dia:"23/08", v:l[3].id, m:l[0].id, res:null });
+    S.jogos.push({ id:"S2", fase:"S", g:"Semifinal", dia:"23/08", v:l[2].id, m:l[1].id, res:null });
+    salvar();
+  }
+  function montarFinalissima(){
+    if (S.jogos.some(function(j){ return j.fase === "X"; })) return;
+    var s = S.jogos.filter(function(j){ return j.fase === "S"; });
+    var r = gerador(S.semente + "-final"), a = s[0].res.venc, b = s[1].res.venc;
+    if (r() < 0.5) { var t = a; a = b; b = t; } // ataque e defesa por sorteio
+    S.jogos.push({ id:"X", fase:"X", g:"FINAL", dia:"23/08", v:a, m:b, res:null });
+    salvar();
+  }
+  // libera a próxima fase quando a atual termina
+  function avancar(){
+    var pend = function(f){ return S.jogos.some(function(j){ return j.fase === f && !j.res; }); };
+    var tem = function(f){ return S.jogos.some(function(j){ return j.fase === f; }); };
+    if (!pend("C") && !S.final) montarFinal();
+    if (S.final && !pend("F") && !tem("S")) montarSemis();
+    if (tem("S") && !pend("S") && !tem("X")) montarFinalissima();
+    if (tem("X") && !pend("X") && !S.campeao) { S.campeao = S.jogos.filter(function(j){ return j.fase === "X"; })[0].res.venc; }
+    salvar();
+  }
+  function proximos(){ // jogos do próximo dia sem resultado
+    var p = S.jogos.filter(function(j){ return !j.res; });
+    if (!p.length) return [];
+    var dia = p[0].dia, fase = p[0].fase;
+    return p.filter(function(j){ return j.dia === dia && j.fase === fase; });
+  }
+  function nomeFase(j){ return j.fase === "C" ? "Grupo " + j.g : j.fase === "F" ? "Fase Final • Grupo " + j.g : j.fase === "S" ? "Semifinal" : "🏆 FINAL"; }
+  function sede(j){ if (j.fase !== "C") return SEDES.F; if (j.g === "A") return SEDES.A[Math.min(7, Math.floor((+j.id.slice(1) - 1) / 3))]; return SEDES[j.g]; }
+
+  // ---------- tela ----------
+  var CSS = '#bb-ov button{width:auto;margin:0;min-height:0;box-shadow:none;text-transform:none;letter-spacing:normal}#bb-ov h2{min-width:0}#bb-ov .bb-x{flex:none}#bb-ov{position:fixed;inset:0;z-index:99990;background:#0d1a10;color:#f3efe0;overflow:auto;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}' +
+    '#bb-ov *{box-sizing:border-box}#bb-ov .bb-top{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:.5rem;padding:.6rem .8rem;background:linear-gradient(90deg,#123d1d,#1d5e2e);border-bottom:3px solid #c9a227}' +
+    '#bb-ov h2{margin:0;font-size:1.05rem;letter-spacing:.04em;flex:1}#bb-ov .bb-x{background:#7a1f1f;border:0;color:#fff;border-radius:8px;padding:.4rem .7rem;font-weight:800}' +
+    '#bb-ov .bb-tabs{display:flex;gap:.3rem;padding:.5rem .6rem;flex-wrap:wrap;background:#102414}#bb-ov .bb-tab{flex:1;min-width:84px;border:1px solid #2f5a37;background:#16301b;color:#f3efe0;border-radius:9px;padding:.5rem;font-weight:700}' +
+    '#bb-ov .bb-tab.on{background:#c9a227;color:#1a1406;border-color:#c9a227}#bb-ov .bb-w{max-width:760px;margin:0 auto;padding:.7rem}' +
+    '#bb-ov .bb-card{background:#14271a;border:1px solid #2f5a37;border-radius:12px;padding:.7rem;margin-bottom:.7rem}#bb-ov .bb-card h3{margin:0 0 .45rem;font-size:1rem;color:#e9c95a}' +
+    '#bb-ov table{width:100%;border-collapse:collapse;font-size:.86rem}#bb-ov th{font-size:.72rem;opacity:.8;font-weight:700;padding:.25rem;text-align:center;border-bottom:1px solid #2f5a37}#bb-ov td{padding:.3rem .25rem;text-align:center;border-bottom:1px solid #1f3a25}' +
+    '#bb-ov td.tn{text-align:left;white-space:nowrap}#bb-ov tr.cl td{background:#1b3a22}#bb-ov tr.meu td{outline:1px solid #c9a227}#bb-ov .bb-btn{border:0;border-radius:10px;padding:.55rem .8rem;font-weight:800;background:#1f7a46;color:#fff}' +
+    '#bb-ov .bb-btn.s{background:#2a3a55}#bb-ov .bb-jogo{display:flex;align-items:center;gap:.4rem;padding:.45rem .2rem;border-bottom:1px solid #1f3a25}#bb-ov .bb-jogo .t{flex:1;display:flex;align-items:center;gap:.35rem;min-width:0}' +
+    '#bb-ov .bb-jogo .t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#bb-ov .bb-jogo .pl{font-weight:900;font-size:1.05rem;min-width:62px;text-align:center}#bb-ov .bb-mini{font-size:.72rem;opacity:.75}' +
+    '#bb-ov .bb-ls{font-family:ui-monospace,Consolas,monospace;background:#0a1209;border:2px solid #3a2a12;border-radius:8px;overflow-x:auto}#bb-ov .bb-ls td,#bb-ov .bb-ls th{border:0;padding:.28rem .32rem;min-width:22px}#bb-ov .bb-ls .rhe{color:#ffd84a;font-weight:900}' +
+    '#bb-ov .bb-log{max-height:46vh;overflow:auto;font-size:.88rem}#bb-ov .bb-log div{padding:.32rem .3rem;border-bottom:1px solid #1f3a25}#bb-ov .bb-log .corrida,#bb-ov .bb-log .hr{background:#3a2e08;color:#ffe27a;font-weight:700}' +
+    '#bb-ov .bb-log .out{color:#ffb0a8}#bb-ov .bb-log .ent,#bb-ov .bb-log .fimmeia{color:#9fd8ff;font-weight:700}#bb-ov .bb-log .fim{background:#c9a227;color:#1a1406;font-weight:900}#bb-ov .bb-log .bat{opacity:.75;font-size:.8rem}';
+
+  var ov = null, aba = "tabela", vivo = null;
+  function abrir(){
+    carregar();
+    if (!ov) {
+      var st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
+      ov = document.createElement("div"); ov.id = "bb-ov"; document.body.appendChild(ov);
+    }
+    ov.style.display = "block";
+    desenhar();
+  }
+  function fechar(){ pararVivo(); if (ov) ov.style.display = "none"; }
+  function topo(){
+    return '<div class="bb-top"><span style="font-size:1.5rem">⚾</span><h2>BRASILEIRO DE BEISEBOL 2026</h2><button class="bb-x" id="bb-fechar">✕ Fechar</button></div>' +
+      '<div class="bb-tabs">' + [["tabela","📊 Tabela"],["jogos","🗓️ Jogos"],["time","🧢 Meu time"],["real","📜 Edição real"],["regras","📘 Regras"]].map(function(a){ return '<button class="bb-tab' + (aba === a[0] ? " on" : "") + '" data-aba="' + a[0] + '">' + a[1] + "</button>"; }).join("") + "</div>";
+  }
+  function linhaJogo(j, botao){
+    var r = j.res, gv = r && r.venc === j.v, gm = r && r.venc === j.m;
+    return '<div class="bb-jogo"><div class="t" style="' + (gv ? "font-weight:800" : "") + '">' + escudo(j.v, 24) + "<span>" + esc(T[j.v].nome) + '</span></div><div class="pl">' + (r ? r.rv + " x " + r.rm : "x") + '</div><div class="t" style="justify-content:flex-end;' + (gm ? "font-weight:800" : "") + '"><span>' + esc(T[j.m].nome) + "</span>" + escudo(j.m, 24) + "</div>" +
+      (botao ? '<button class="bb-btn" data-ver="' + j.id + '" style="padding:.35rem .55rem;font-size:.8rem">' + (r ? "📋" : "▶") + "</button>" : "") + "</div>" +
+      (r ? '<div class="bb-mini" style="text-align:center;margin-top:-.15rem">' + (r.mis ? "misericórdia na " + r.ent + "ª • " : r.ent > 9 ? r.ent + " entradas • " : "") + "rebatidas " + r.h[0] + "-" + r.h[1] + "</div>" : "");
+  }
+  function tabelaHTML(titulo, lista, jogos, passam, sub){
+    var t = tabela(lista, jogos);
+    var h = '<div class="bb-card"><h3>' + titulo + "</h3>" + (sub ? '<div class="bb-mini" style="margin:-.3rem 0 .4rem">' + sub + "</div>" : "") +
+      "<table><tr><th>#</th><th style=\"text-align:left\">Time</th><th>J</th><th>V</th><th>D</th><th>PCT</th><th>GB</th><th>CM</th><th>CS</th></tr>";
+    t.forEach(function(x, i){
+      h += '<tr class="' + (i < passam ? "cl" : "") + (x.id === S.meu ? " meu" : "") + '"><td>' + (i + 1) + '</td><td class="tn">' + escudo(x.id, 22) + " " + esc(T[x.id].nome) + "</td><td>" + x.j + "</td><td><b>" + x.v + "</b></td><td>" + x.d + "</td><td>" + pctTxt(x) + "</td><td>" + (x.gb ? x.gb : "-") + "</td><td>" + x.cm + "</td><td>" + x.cs + "</td></tr>";
+    });
+    return h + "</table></div>";
+  }
+  function telaTabela(){
+    var h = "";
+    if (S.campeao) h += '<div class="bb-card" style="text-align:center;border-color:#c9a227"><div style="font-size:2.2rem">🏆</div>' + escudo(S.campeao, 64) + '<h3 style="margin-top:.4rem">' + esc(T[S.campeao].nome) + ' é CAMPEÃO BRASILEIRO DE BEISEBOL!</h3><button class="bb-btn s" id="bb-nova">🔁 Nova temporada</button></div>';
+    var semis = S.jogos.filter(function(j){ return j.fase === "S" || j.fase === "X"; });
+    if (semis.length) { h += '<div class="bb-card"><h3>🔥 Semifinais e Final (Marília, 23/08)</h3>'; semis.forEach(function(j){ h += '<div class="bb-mini" style="margin-top:.3rem">' + nomeFase(j) + "</div>" + linhaJogo(j, true); }); h += "</div>"; }
+    if (S.final) Object.keys(S.final.grupos).forEach(function(g){ h += tabelaHTML("Fase Final • Grupo " + g, S.final.grupos[g], S.jogos.filter(function(j){ return j.fase === "F" && j.g === g; }), 1, "Marília, 22/08 • o 1º vai para a semifinal"); });
+    Object.keys(GRUPOS).forEach(function(g){ h += tabelaHTML("Fase Classificatória • Grupo " + g, GRUPOS[g], S.jogos.filter(function(j){ return j.fase === "C" && j.g === g; }), PASSAM[g], "passam " + PASSAM[g] + " para a Fase Final • " + (g === "A" ? "São Paulo e Grande SP" : g === "B" ? "Presidente Prudente" : "Curitiba")); });
+    h += '<div class="bb-mini">PCT = aproveitamento (vitórias ÷ jogos) • GB = jogos atrás do líder • CM/CS = corridas marcadas/sofridas. Não existe empate nem pontos: vale vitória e derrota.</div>';
+    return h;
+  }
+  function telaJogos(){
+    var p = proximos(), h = "";
+    if (p.length) {
+      h += '<div class="bb-card"><h3>▶ Próxima rodada • ' + esc(nomeFase(p[0])) + " • " + p[0].dia + '</h3><div class="bb-mini" style="margin:-.3rem 0 .3rem">📍 ' + esc(sede(p[0])) + "</div>";
+      p.forEach(function(j){ h += linhaJogo(j, true); });
+      h += '<div style="display:flex;gap:.4rem;margin-top:.6rem"><button class="bb-btn" id="bb-rodada" style="flex:1">⏩ Simular rodada</button><button class="bb-btn s" id="bb-tudo" style="flex:1">⏭️ Simular até o fim</button></div></div>';
+    }
+    var dias = {}, ordem = [];
+    S.jogos.filter(function(j){ return j.res; }).forEach(function(j){ var k = nomeFase(j) + " • " + j.dia; if (!dias[k]) { dias[k] = []; ordem.push(k); } dias[k].push(j); });
+    ordem.reverse().forEach(function(k){ h += '<div class="bb-card"><h3>' + esc(k) + "</h3>"; dias[k].forEach(function(j){ h += linhaJogo(j, true); }); h += "</div>"; });
+    if (!p.length && !ordem.length) h += '<div class="bb-card">Sem jogos.</div>';
+    return h;
+  }
+  function telaTime(){
+    var h = '<div class="bb-card"><h3>🧢 Escolha o seu time (para acompanhar)</h3><div style="display:flex;flex-wrap:wrap;gap:.35rem">';
+    TIMES.forEach(function(t){ h += '<button class="bb-btn s" data-meu="' + t.id + '" style="display:flex;align-items:center;gap:.3rem;padding:.35rem .5rem;' + (S.meu === t.id ? "background:#c9a227;color:#1a1406" : "") + '">' + escudo(t.id, 22) + esc(t.nome) + "</button>"; });
+    h += "</div></div>";
+    if (S.meu) {
+      var t = T[S.meu], e = elenco(S.meu);
+      h += '<div class="bb-card"><div style="display:flex;align-items:center;gap:.6rem">' + escudo(t.id, 64) + '<div><h3 style="margin:0">' + esc(t.nome) + '</h3><div class="bb-mini">📍 ' + esc(t.cidade) + "</div></div></div>" +
+        '<h3 style="margin-top:.7rem">Ordem de rebatedores</h3><table><tr><th>#</th><th style="text-align:left">Jogador</th><th>Posição</th><th>Rebate</th><th>Força</th></tr>';
+      e.ordem.forEach(function(p, i){ h += "<tr><td>" + (i + 1) + '</td><td class="tn">#' + p.num + " " + esc(p.nome) + "</td><td>" + p.pos + "</td><td>" + p.bat + "</td><td>" + p.pod + "</td></tr>"; });
+      h += '</table><h3 style="margin-top:.7rem">Arremessadores</h3><table><tr><th style="text-align:left">Jogador</th><th>Função</th><th>Nota</th></tr>';
+      e.arr.forEach(function(p, i){ h += '<tr><td class="tn">#' + p.num + " " + esc(p.nome) + "</td><td>" + (i ? "reserva" : "titular") + "</td><td>" + p.arr + "</td></tr>"; });
+      h += '</table><div class="bb-mini" style="margin-top:.4rem">Nomes inventados.</div></div>';
+      var meus = S.jogos.filter(function(j){ return j.v === S.meu || j.m === S.meu; });
+      h += '<div class="bb-card"><h3>Jogos do ' + esc(t.nome) + "</h3>"; meus.forEach(function(j){ h += '<div class="bb-mini">' + esc(nomeFase(j)) + " • " + j.dia + "</div>" + linhaJogo(j, true); }); h += "</div>";
+    }
+    return h;
+  }
+  function telaReal(){
+    var jogos = REAL.map(function(j){ return { id:j[0], fase:"C", g:j[1], dia:j[2], v:j[3], m:j[6], res:{ rv:j[4], rm:j[5], venc:j[4] > j[5] ? j[3] : j[6], ent:9, h:[0,0] } }; });
+    var h = '<div class="bb-card"><h3>📜 79º Campeonato Brasileiro de Beisebol Adulto • 2026 (resultados reais)</h3><div class="bb-mini">Fonte: CBBS (Confederação Brasileira de Beisebol e Softbol). Fase Classificatória de 11/07 a 02/08; Fase Final em Marília, 22 e 23/08.</div></div>';
+    h += '<div class="bb-card" style="text-align:center;border-color:#c9a227"><div style="font-size:1.8rem">🏆</div>' + escudo("faz", 56) + '<h3>Fazenda Alvorada (Dourados) • BICAMPEÃO</h3><div class="bb-mini">Invicto: 3 vitórias na classificatória e 4 na fase final. MVP: Osvaldo Carvalho Jr.</div></div>';
+    h += '<div class="bb-card"><h3>Fase Final (o que foi divulgado)</h3>';
+    REAL_FINAL.forEach(function(j){ h += '<div class="bb-mini">' + esc(j[0]) + " • " + j[1] + "</div>" + linhaJogo({ v:j[2], m:j[5], res:{ rv:j[3], rm:j[4], venc:j[3] > j[4] ? j[2] : j[5], ent:9, h:["?","?"] } }, false).replace(/<div class="bb-mini" style="text-align:center[^<]*<\/div>/, ""); });
+    h += "</div>";
+    Object.keys(GRUPOS).forEach(function(g){ h += tabelaHTML("Classificatória real • Grupo " + g, GRUPOS[g], jogos.filter(function(j){ return j.g === g; }), PASSAM[g]); });
+    h += '<div class="bb-card"><h3>Todos os placares</h3>';
+    jogos.forEach(function(j){ h += '<div class="bb-mini">' + j.id + " • Grupo " + j.g + " • " + j.dia + "</div>" + linhaJogo(j, false).replace(/<div class="bb-mini" style="text-align:center[^<]*<\/div>/, ""); });
+    return h + "</div>";
+  }
+  function telaRegras(){
+    return '<div class="bb-card"><h3>📘 Como funciona (regulamento CBBS 2026)</h3><ul style="margin:.2rem 0 0 1.1rem;padding:0;line-height:1.55">' +
+      "<li><b>15 times</b> em 3 grupos: A (7 times, São Paulo e Grande SP), B (4, Presidente Prudente) e C (4, Curitiba).</li>" +
+      "<li>Cada time joga <b>uma vez</b> contra os outros do grupo.</li>" +
+      "<li><b>Não tem pontos nem empate:</b> a tabela é por <b>vitórias e derrotas</b> (ex.: 6-0, 4-2).</li>" +
+      "<li>Empate em vitórias: vale o <b>confronto direto</b>; depois o <b>TQB</b> (corridas marcadas por entrada menos sofridas por entrada).</li>" +
+      "<li>Passam <b>6 do Grupo A, 3 do B e 3 do C</b> = 12 times na Fase Final, em Marília.</li>" +
+      "<li>Fase Final: <b>4 grupos de 3</b> (2 jogos cada no sábado). Os 4 primeiros fazem as <b>semifinais</b> e a <b>final</b> no domingo.</li>" +
+      "<li>Jogo de <b>9 entradas</b>. O time da esquerda (visitante) ataca primeiro.</li>" +
+      "<li><b>Misericórdia:</b> acaba se um time abre 15 corridas depois da 5ª entrada ou 10 depois da 7ª.</li>" +
+      "<li>Empatado depois da 9ª: <b>entrada extra</b> começando com um corredor na 2ª base.</li></ul></div>";
+  }
+  function desenhar(){
+    if (!ov) return;
+    var corpo = aba === "tabela" ? telaTabela() : aba === "jogos" ? telaJogos() : aba === "time" ? telaTime() : aba === "real" ? telaReal() : telaRegras();
+    ov.innerHTML = topo() + '<div class="bb-w">' + corpo + "</div>";
+    $("bb-fechar").onclick = fechar;
+    ov.querySelectorAll("[data-aba]").forEach(function(b){ b.onclick = function(){ aba = b.getAttribute("data-aba"); desenhar(); }; });
+    ov.querySelectorAll("[data-ver]").forEach(function(b){ b.onclick = function(){ verJogo(b.getAttribute("data-ver")); }; });
+    ov.querySelectorAll("[data-meu]").forEach(function(b){ b.onclick = function(){ S.meu = b.getAttribute("data-meu"); salvar(); desenhar(); }; });
+    var x;
+    if ((x = $("bb-rodada"))) x.onclick = function(){ proximos().forEach(jogar); avancar(); desenhar(); };
+    if ((x = $("bb-tudo"))) x.onclick = function(){ for (var n = 0; n < 200 && proximos().length; n++) { proximos().forEach(jogar); avancar(); } desenhar(); };
+    if ((x = $("bb-nova"))) x.onclick = function(){ if (confirm("Começar uma nova temporada?")) { novaTemporada(S.meu); aba = "jogos"; desenhar(); } };
+  }
+
+  // ---------- jogo ao vivo (ou replay) ----------
+  function pararVivo(){ if (vivo && vivo.t) clearTimeout(vivo.t); vivo = null; }
+  function diamante(s){
+    function base(x, y, on){ return '<rect x="' + (x - 9) + '" y="' + (y - 9) + '" width="18" height="18" transform="rotate(45 ' + x + " " + y + ')" fill="' + (on ? "#ffd84a" : "#efe8d0") + '" stroke="#5a3d1a" stroke-width="2"/>'; }
+    return '<svg viewBox="0 0 140 120" width="150" height="128"><path d="M70 112 L10 55 L70 8 L130 55Z" fill="#2f7a3c"/><path d="M70 100 L30 60 L70 22 L110 60Z" fill="#b5772f" stroke="#efe8d0" stroke-width="1.5"/>' +
+      '<circle cx="70" cy="62" r="6" fill="#c98a42"/>' + base(110, 60, s[0]) + base(70, 22, s[1]) + base(30, 60, s[2]) + '<path d="M63 100h14l-7 8z" fill="#fff"/></svg>';
+  }
+  function verJogo(id){
+    var j = S.jogos.filter(function(x){ return x.id === id; })[0];
+    if (!j) return;
+    var res = simular(S.semente + "-" + j.id, j.v, j.m), jaTinha = !!j.res;
+    if (!j.res) { j.res = resumo(res); avancar(); }
+    pararVivo();
+    vivo = { j:j, res:res, i:jaTinha ? res.ev.length - 1 : 0, vel:jaTinha ? 0 : 700 };
+    var d = document.createElement("div");
+    d.id = "bb-vivo";
+    d.style.cssText = "position:fixed;inset:0;z-index:99995;background:#0d1a10;overflow:auto";
+    d.innerHTML = '<div class="bb-top"><span style="font-size:1.3rem">⚾</span><h2 id="bb-v-tit" style="font-size:.9rem"></h2><button class="bb-x" id="bb-v-x">✕</button></div><div class="bb-w">' +
+      '<div class="bb-card" style="padding:.4rem"><div class="bb-ls" id="bb-v-ls"></div></div>' +
+      '<div class="bb-card" style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap"><div id="bb-v-dia"></div><div style="flex:1;min-width:170px"><div id="bb-v-ent" style="font-weight:900;font-size:1.05rem;color:#e9c95a"></div>' +
+      '<div id="bb-v-cnt" style="font-family:ui-monospace,Consolas,monospace;font-size:1rem;margin:.35rem 0"></div><div id="bb-v-bat" class="bb-mini" style="opacity:.95"></div><div id="bb-v-arr" class="bb-mini"></div></div></div>' +
+      '<div style="display:flex;gap:.35rem;margin-bottom:.6rem"><button class="bb-btn s" data-vel="1100" style="flex:1">▶ Normal</button><button class="bb-btn s" data-vel="300" style="flex:1">⏩ Rápido</button><button class="bb-btn s" data-vel="0" style="flex:1">⏭️ Resultado</button></div>' +
+      '<div class="bb-card bb-log" id="bb-v-log"></div></div>';
+    ov.appendChild(d);
+    $("bb-v-x").onclick = function(){ pararVivo(); d.remove(); desenhar(); };
+    d.querySelectorAll("[data-vel]").forEach(function(b){ b.onclick = function(){ if (!vivo) return; vivo.vel = +b.getAttribute("data-vel"); if (!vivo.vel) vivo.i = vivo.res.ev.length - 1; passo(); }; });
+    $("bb-v-tit").textContent = nomeFase(j) + " • " + j.dia + " • " + sede(j);
+    passo();
+  }
+  function placarLinha(res, ate){
+    var e = res.ev[ate], maxEnt = Math.max(9, e.e), lin = [[], []], R = [0, 0], H = [0, 0];
+    // reconstrói a linha até o evento atual
+    for (var k = 0; k <= ate; k++) {
+      var x = res.ev[k];
+      if (x.k === "ent") { if (lin[x.b][x.e - 1] == null) lin[x.b][x.e - 1] = 0; }
+      if (k > 0) { var antes = res.ev[k - 1].p; for (var l = 0; l < 2; l++) { var dif = x.p[l] - antes[l]; if (dif > 0 && x.k !== "fim") lin[l][x.e - 1] = (lin[l][x.e - 1] || 0) + dif; } }
+      if (x.k === "hit" || x.k === "hr" || (x.k === "corrida" && /Rebatida/.test(x.t))) H[x.b]++;
+      R = x.p;
+    }
+    if (ate === res.ev.length - 1) { lin = res.linha; H = res.h; }
+    var ids = [res.v, res.m], h = "<table><tr><th></th>";
+    for (var i = 1; i <= maxEnt; i++) h += "<th>" + i + "</th>";
+    h += '<th class="rhe">C</th><th class="rhe">R</th><th class="rhe">E</th></tr>';
+    for (var l2 = 0; l2 < 2; l2++) {
+      h += '<tr><td class="tn">' + escudo(ids[l2], 20) + " <b>" + T[ids[l2]].sigla + "</b></td>";
+      for (var i2 = 1; i2 <= maxEnt; i2++) { var v = lin[l2][i2 - 1]; h += "<td>" + (v == null ? "" : v) + "</td>"; }
+      h += '<td class="rhe">' + R[l2] + '</td><td class="rhe">' + H[l2] + '</td><td class="rhe">' + (ate === res.ev.length - 1 ? res.er[l2] : "") + "</td></tr>";
+    }
+    return h + '</table><div class="bb-mini" style="padding:.2rem .3rem">C = corridas • R = rebatidas válidas • E = erros</div>';
+  }
+  function passo(){
+    if (!vivo || !$("bb-vivo")) return;
+    var res = vivo.res, e = res.ev[vivo.i];
+    $("bb-v-ls").innerHTML = placarLinha(res, vivo.i);
+    $("bb-v-dia").innerHTML = diamante(e.s);
+    $("bb-v-ent").textContent = e.k === "fim" ? "FIM DE JOGO" : (e.b ? "▼ Baixa" : "▲ Alta") + " da " + e.e + "ª entrada";
+    var outs = ""; for (var o = 0; o < 3; o++) outs += o < e.o ? "●" : "○";
+    $("bb-v-cnt").innerHTML = 'B <b style="color:#7fd17f">' + e.bo + '</b> &nbsp; S <b style="color:#ffd84a">' + e.st + '</b> &nbsp; OUT <b style="color:#ff7a6a">' + outs + "</b>";
+    $("bb-v-bat").textContent = e.bt ? "🏏 " + e.bt : "";
+    $("bb-v-arr").textContent = e.ar ? "🥎 Arremessador: " + e.ar + " (" + e.pc + " arremessos)" : "";
+    var log = $("bb-v-log"), ini = Math.max(0, vivo.i - 60), h = "";
+    for (var k = vivo.i; k >= ini; k--) { var x = res.ev[k]; h += '<div class="' + x.k + '">' + (x.k === "ent" || x.k === "fim" ? "" : '<span class="bb-mini">' + x.e + "ª " + (x.b ? "▼" : "▲") + " </span>") + esc(x.t) + "</div>"; }
+    log.innerHTML = h;
+    if (vivo.i < res.ev.length - 1 && vivo.vel) {
+      var pausa = vivo.vel * ((e.k === "corrida" || e.k === "hr" || e.k === "fimmeia") ? 2.2 : e.k === "bola" || e.k === "strike" || e.k === "falta" ? 0.55 : 1);
+      vivo.i++;
+      vivo.t = setTimeout(passo, pausa);
+    }
+  }
+
+  window.__beisebol = { abrir:abrir, simular:simular, tabela:tabela, estado:function(){ return S; }, novaTemporada:novaTemporada, avancar:avancar, proximos:proximos, jogar:jogar, REAL:REAL, GRUPOS:GRUPOS, TIMES:TIMES };
+})();
 </script>
 </body>
 </html>
