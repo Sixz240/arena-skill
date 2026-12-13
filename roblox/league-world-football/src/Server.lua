@@ -379,6 +379,23 @@ local function lado(nome) -- +1 para pecas da esquerda (deslocar para dentro = +
 	return string.sub(nome, 1, 4) == "Left" and 1 or -1
 end
 
+-- posicao fixa do ombro e do quadril (corpo fino): o braco fica colado no tronco,
+-- pendurado bem embaixo do ombro, e as pernas ficam juntas. Nao depende das juntas
+-- do Roblox (que ele remonta sozinho), porque as articulacoes fisicas usam isto.
+local function juntaAjustada(mt)
+	local c0, c1 = mt.C0, mt.C1
+	local nome = mt.Name
+	local lado = string.sub(nome, 1, 4) == "Left" and -1 or 1
+	local x = nil
+	if string.find(nome, "Shoulder") then x = 0.64 elseif string.find(nome, "Hip") then x = 0.3 end
+	if x then
+		local p, q = c0.Position, c1.Position
+		c0 = CFrame.new(Vector3.new(lado * x, p.Y, p.Z)) * c0.Rotation
+		c1 = CFrame.new(Vector3.new(0, q.Y, q.Z)) * c1.Rotation
+	end
+	return c0, c1
+end
+
 local function estilizarBoneco(model)
 	if model:GetAttribute("LWFBoneco") then return end
 	model:SetAttribute("LWFBoneco", true)
@@ -388,35 +405,14 @@ local function estilizarBoneco(model)
 		if a:IsA("Accessory") or a:IsA("ShirtGraphic") then a:Destroy() end
 	end
 	local _ = S
-	-- ombros mais perto do tronco e pernas mais juntas (a junta de verdade muda).
-	-- No R15 o motor do ombro fica DENTRO do braco (e o do quadril dentro da coxa),
-	-- e o Roblox remonta as juntas a partir dos "RigAttachments": muda os dois.
-	local function puxarJunta(nomeMotor, nomeAtt, x)
-		for _, mt in ipairs(model:GetDescendants()) do
-			if mt:IsA("Motor6D") and mt.Name == nomeMotor and mt.Part0 and mt.Part1 then
-				local p = mt.C0.Position
-				local sx = p.X >= 0 and 1 or -1
-				mt.C0 = CFrame.new(Vector3.new(sx * x, p.Y, p.Z)) * mt.C0.Rotation
-				local q = mt.C1.Position
-				mt.C1 = CFrame.new(Vector3.new(0, q.Y, q.Z)) * mt.C1.Rotation
-				local a0 = mt.Part0:FindFirstChild(nomeAtt)
-				if a0 and a0:IsA("Attachment") then a0.Position = Vector3.new(sx * x, a0.Position.Y, a0.Position.Z) end
-				local a1 = mt.Part1:FindFirstChild(nomeAtt)
-				if a1 and a1:IsA("Attachment") then a1.Position = Vector3.new(0, a1.Position.Y, a1.Position.Z) end
-			end
-		end
-	end
-	puxarJunta("LeftShoulder", "LeftShoulderRigAttachment", 0.64)
-	puxarJunta("RightShoulder", "RightShoulderRigAttachment", 0.64)
-	puxarJunta("LeftHip", "LeftHipRigAttachment", 0.3)
-	puxarJunta("RightHip", "RightHipRigAttachment", 0.3)
 	-- onde ficam as juntas em cada peca (para montar os segmentos entre elas)
 	local juntaCima, juntasBaixo = {}, {}
 	for _, mt in ipairs(model:GetDescendants()) do
 		if mt:IsA("Motor6D") and mt.Part0 and mt.Part1 and mt.Name ~= "Root" then
-			juntaCima[mt.Part1] = mt.C1.Position
+			local c0, c1 = juntaAjustada(mt)
+			juntaCima[mt.Part1] = c1.Position
 			juntasBaixo[mt.Part0] = juntasBaixo[mt.Part0] or {}
-			table.insert(juntasBaixo[mt.Part0], { nome = mt.Name, pos = mt.C0.Position })
+			table.insert(juntasBaixo[mt.Part0], { nome = mt.Name, pos = c0.Position })
 		end
 	end
 	local function juntaFilha(parte, prefixo)
@@ -655,13 +651,15 @@ local function prepararRagdoll(model)
 	info.ativo = info.root ~= nil -- boneco articulado so no R15
 	for _, m in ipairs(model:GetDescendants()) do
 		if m:IsA("Motor6D") and m.Name ~= "Root" and m.Name ~= "RootJoint" and m.Part0 and m.Part1 then
+			local c0, c1 = juntaAjustada(m)
+			m.C0, m.C1 = c0, c1
 			local a0 = Instance.new("Attachment")
 			a0.Name = "RagA0"
-			a0.CFrame = m.C0
+			a0.CFrame = c0
 			a0.Parent = m.Part0
 			local a1 = Instance.new("Attachment")
 			a1.Name = "RagA1"
-			a1.CFrame = m.C1
+			a1.CFrame = c1
 			a1.Parent = m.Part1
 			local lim = LIMITES[m.Name] or { 50, 40 }
 			local bs = Instance.new("BallSocketConstraint")
@@ -680,7 +678,8 @@ local function prepararRagdoll(model)
 				-- "musculo": puxa a junta para a pose que queremos, mas a fisica manda
 				local alvo = Instance.new("Attachment")
 				alvo.Name = "LWFAlvo_" .. m.Name
-				alvo.CFrame = m.C0
+				alvo.CFrame = c0
+				alvo:SetAttribute("Base", c0)
 				alvo.Parent = m.Part0
 				local ao = Instance.new("AlignOrientation")
 				ao.Name = "LWFMusculo"
@@ -714,6 +713,14 @@ local function prepararRagdoll(model)
 			end
 		end
 		model:SetAttribute("LWFFase", math.random() * 10)
+		-- encaixa cada peca na sua articulacao (do tronco para as pontas)
+		for _ = 1, 4 do
+			for _, mt in ipairs(info.motores) do
+				if mt.Part0 and mt.Part1 then
+					mt.Part1.CFrame = mt.Part0.CFrame * mt.C0 * mt.C1:Inverse()
+				end
+			end
+		end
 	end
 	return info
 end
@@ -771,7 +778,7 @@ local function atualizarMusculos(model, t)
 	local tt = t + (model:GetAttribute("LWFFase") or 0)
 	for m, alvo in pairs(info.alvos) do
 		if alvo.Parent then
-			alvo.CFrame = m.C0 * C.alvoJunta(m.Name, tt, vel, pose)
+			alvo.CFrame = (alvo:GetAttribute("Base") or m.C0) * C.alvoJunta(m.Name, tt, vel, pose)
 		end
 	end
 end

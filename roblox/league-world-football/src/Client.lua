@@ -1283,7 +1283,7 @@ RunService.Heartbeat:Connect(function()
 	local t = os.clock() + (ch:GetAttribute("LWFFase") or 0)
 	for _, j in ipairs(juntasCache) do
 		if j.alvo.Parent then
-			j.alvo.CFrame = j.m.C0 * C.alvoJunta(j.m.Name, t, vel, pose)
+			j.alvo.CFrame = (j.alvo:GetAttribute("Base") or j.m.C0) * C.alvoJunta(j.m.Name, t, vel, pose)
 		end
 	end
 end)
