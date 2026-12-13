@@ -388,29 +388,28 @@ local function estilizarBoneco(model)
 		if a:IsA("Accessory") or a:IsA("ShirtGraphic") then a:Destroy() end
 	end
 	local _ = S
-	-- ombros mais perto do tronco (a junta de verdade muda, nao so o visual)
-	local ut = model:FindFirstChild("UpperTorso")
-	for _, nm in ipairs({ "LeftShoulder", "RightShoulder" }) do
-		local mt = ut and ut:FindFirstChild(nm)
-		if mt and mt:IsA("Motor6D") then
-			local p = mt.C0.Position
-			mt.C0 = CFrame.new(Vector3.new((p.X >= 0 and 1 or -1) * 0.64, p.Y, p.Z)) * mt.C0.Rotation
-			-- o braco fica pendurado bem embaixo do ombro (nao meio pra fora)
-			local q = mt.C1.Position
-			mt.C1 = CFrame.new(Vector3.new(0, q.Y, q.Z)) * mt.C1.Rotation
+	-- ombros mais perto do tronco e pernas mais juntas (a junta de verdade muda).
+	-- No R15 o motor do ombro fica DENTRO do braco (e o do quadril dentro da coxa),
+	-- e o Roblox remonta as juntas a partir dos "RigAttachments": muda os dois.
+	local function puxarJunta(nomeMotor, nomeAtt, x)
+		for _, mt in ipairs(model:GetDescendants()) do
+			if mt:IsA("Motor6D") and mt.Name == nomeMotor and mt.Part0 and mt.Part1 then
+				local p = mt.C0.Position
+				local sx = p.X >= 0 and 1 or -1
+				mt.C0 = CFrame.new(Vector3.new(sx * x, p.Y, p.Z)) * mt.C0.Rotation
+				local q = mt.C1.Position
+				mt.C1 = CFrame.new(Vector3.new(0, q.Y, q.Z)) * mt.C1.Rotation
+				local a0 = mt.Part0:FindFirstChild(nomeAtt)
+				if a0 and a0:IsA("Attachment") then a0.Position = Vector3.new(sx * x, a0.Position.Y, a0.Position.Z) end
+				local a1 = mt.Part1:FindFirstChild(nomeAtt)
+				if a1 and a1:IsA("Attachment") then a1.Position = Vector3.new(0, a1.Position.Y, a1.Position.Z) end
+			end
 		end
 	end
-	-- pernas mais juntas (corpo fino)
-	local lt = model:FindFirstChild("LowerTorso")
-	for _, nm in ipairs({ "LeftHip", "RightHip" }) do
-		local mt = lt and lt:FindFirstChild(nm)
-		if mt and mt:IsA("Motor6D") then
-			local p = mt.C0.Position
-			mt.C0 = CFrame.new(Vector3.new((p.X >= 0 and 1 or -1) * 0.3, p.Y, p.Z)) * mt.C0.Rotation
-			local q = mt.C1.Position
-			mt.C1 = CFrame.new(Vector3.new(0, q.Y, q.Z)) * mt.C1.Rotation
-		end
-	end
+	puxarJunta("LeftShoulder", "LeftShoulderRigAttachment", 0.64)
+	puxarJunta("RightShoulder", "RightShoulderRigAttachment", 0.64)
+	puxarJunta("LeftHip", "LeftHipRigAttachment", 0.3)
+	puxarJunta("RightHip", "RightHipRigAttachment", 0.3)
 	-- onde ficam as juntas em cada peca (para montar os segmentos entre elas)
 	local juntaCima, juntasBaixo = {}, {}
 	for _, mt in ipairs(model:GetDescendants()) do
