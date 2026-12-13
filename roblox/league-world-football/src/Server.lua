@@ -293,36 +293,141 @@ local function descricaoPadrao()
 	desc.RightArmColor = BRANCO
 	desc.LeftLegColor = BRANCO
 	desc.RightLegColor = BRANCO
-	-- estilo "boneco de ragdoll": corpo fino e cabeca grande
-	desc.WidthScale = 0.6
-	desc.DepthScale = 0.6
-	desc.HeightScale = 1
-	desc.HeadScale = 1.45
-	desc.BodyTypeScale = 0
-	desc.ProportionScale = 0
 	return desc
 end
 
--- cabeca branca redonda com rostinho simples (olhos e boca)
-local function estilizarBoneco(model)
-	local head = model:FindFirstChild("Head")
-	if not head then return end
-	head.Color = BRANCO
-	for _, d in ipairs(head:GetChildren()) do
-		if d:IsA("Decal") then d:Destroy() end
+-- boneco estilo ragdoll: as pecas do Roblox ficam invisiveis e por cima vai
+-- o nosso boneco (cabeca redonda grande com rosto, bracos e pernas finos).
+-- As pecas visuais sao soldadas nas originais, entao seguem animacao e ragdoll.
+local CHUTEIRA = Color3.fromRGB(25, 25, 28)
+local FORMA = {
+	-- nome = { tipo, largura, profundidade, extraComprimento }
+	UpperTorso = { "bloco", 1.35, 0.75, 0.05 }, LowerTorso = { "bloco", 1.25, 0.7, 0.15 },
+	Torso = { "bloco", 1.35, 0.75, 0 },
+	LeftUpperArm = { "cil", 0.46, 0, 0.1 }, RightUpperArm = { "cil", 0.46, 0, 0.1 },
+	LeftLowerArm = { "cil", 0.4, 0, 0.1 }, RightLowerArm = { "cil", 0.4, 0, 0.1 },
+	LeftHand = { "bola", 0.55 }, RightHand = { "bola", 0.55 },
+	LeftUpperLeg = { "cil", 0.56, 0, 0.1 }, RightUpperLeg = { "cil", 0.56, 0, 0.1 },
+	LeftLowerLeg = { "cil", 0.48, 0, 0.1 }, RightLowerLeg = { "cil", 0.48, 0, 0.1 },
+	LeftFoot = { "pe" }, RightFoot = { "pe" },
+	["Left Arm"] = { "cil", 0.46, 0, 0 }, ["Right Arm"] = { "cil", 0.46, 0, 0 },
+	["Left Leg"] = { "cil", 0.56, 0, 0 }, ["Right Leg"] = { "cil", 0.56, 0, 0 },
+}
+
+local function pecaVisual(nome, parte, tamanho, forma, cf)
+	local v = Instance.new("Part")
+	v.Name = nome
+	v.Shape = forma
+	v.Size = tamanho
+	v.Material = Enum.Material.SmoothPlastic
+	v.TopSurface = Enum.SurfaceType.Smooth
+	v.BottomSurface = Enum.SurfaceType.Smooth
+	v.CanCollide = false
+	v.CanTouch = false
+	v.CanQuery = false
+	v.Massless = true
+	v.CastShadow = true
+	v.Color = parte.Color
+	v.CFrame = parte.CFrame * cf
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = parte
+	w.Part1 = v
+	w.Parent = v
+	v:SetAttribute("LWFVis", parte.Name)
+	v.Parent = parte
+	return v
+end
+
+local function rostinho(cabeca, raio)
+	local placa = Instance.new("Part")
+	placa.Name = "LWFRosto"
+	placa.Size = Vector3.new(raio * 1.3, raio * 1.1, 0.05)
+	placa.Transparency = 1
+	placa.CanCollide = false
+	placa.CanTouch = false
+	placa.CanQuery = false
+	placa.Massless = true
+	placa.CFrame = cabeca.CFrame * CFrame.new(0, -raio * 0.05, -(raio + 0.02))
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = cabeca
+	w.Part1 = placa
+	w.Parent = placa
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Front
+	sg.CanvasSize = Vector2.new(130, 110)
+	sg.LightInfluence = 0
+	sg.Parent = placa
+	local function pedaco(x, y, lx, ly, arred)
+		local f = Instance.new("Frame")
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position = UDim2.fromOffset(x, y)
+		f.Size = UDim2.fromOffset(lx, ly)
+		f.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+		f.BorderSizePixel = 0
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(arred, 0)
+		c.Parent = f
+		f.Parent = sg
 	end
-	local rosto = Instance.new("Decal")
-	rosto.Name = "face"
-	rosto.Face = Enum.NormalId.Front
-	rosto.Texture = "rbxasset://textures/face.png"
-	rosto.Parent = head
+	pedaco(44, 44, 13, 22, 1)  -- olho esquerdo
+	pedaco(86, 44, 13, 22, 1)  -- olho direito
+	pedaco(65, 80, 26, 6, 1)   -- boquinha
+	placa.Parent = cabeca
+end
+
+local function estilizarBoneco(model)
+	if model:GetAttribute("LWFBoneco") then return end
+	model:SetAttribute("LWFBoneco", true)
+	for _, a in ipairs(model:GetChildren()) do
+		if a:IsA("Accessory") or a:IsA("ShirtGraphic") then a:Destroy() end
+	end
+	for _, parte in ipairs(model:GetChildren()) do
+		if parte:IsA("BasePart") and parte.Name ~= "HumanoidRootPart" then
+			parte.Transparency = 1
+			for _, d in ipairs(parte:GetChildren()) do
+				if d:IsA("Decal") then d:Destroy() end
+			end
+			local f = FORMA[parte.Name]
+			if parte.Name == "Head" then
+				local raio = 1.15
+				local cab = pecaVisual("LWFCabeca", parte, Vector3.new(raio * 2, raio * 2, raio * 2),
+					Enum.PartType.Ball, CFrame.new(0, 0.45, 0))
+				cab.Color = BRANCO
+				rostinho(cab, raio)
+			elseif f then
+				local comp = parte.Size.Y + (f[4] or 0)
+				if f[1] == "bloco" then
+					pecaVisual("LWFVis", parte, Vector3.new(f[2], comp, f[3]), Enum.PartType.Block, CFrame.new())
+				elseif f[1] == "cil" then
+					-- cilindro do Roblox fica deitado no eixo X; gira para ficar em pe
+					pecaVisual("LWFVis", parte, Vector3.new(comp, f[2], f[2]), Enum.PartType.Cylinder,
+						CFrame.Angles(0, 0, math.rad(90)))
+				elseif f[1] == "bola" then
+					pecaVisual("LWFVis", parte, Vector3.new(f[2], f[2], f[2]), Enum.PartType.Ball, CFrame.new())
+				elseif f[1] == "pe" then
+					local p = pecaVisual("LWFVis", parte, Vector3.new(0.55, 0.4, 1.0), Enum.PartType.Block, CFrame.new(0, 0, -0.18))
+					p.Color = CHUTEIRA
+				end
+			end
+		end
+	end
+end
+
+-- copia as cores do uniforme (pecas originais) para o boneco visual
+local function sincronizarVisual(model)
+	for _, parte in ipairs(model:GetChildren()) do
+		if parte:IsA("BasePart") then
+			local v = parte:FindFirstChild("LWFVis")
+			if v and not string.find(parte.Name, "Foot") then v.Color = parte.Color end
+		end
+	end
 end
 
 local NOMES = {
-	camisa = { UpperTorso = true, LowerTorso = true, Torso = true, LeftUpperArm = true, RightUpperArm = true,
+	camisa = { UpperTorso = true, Torso = true, LeftUpperArm = true, RightUpperArm = true,
 		["Left Arm"] = true, ["Right Arm"] = true },
 	pele = { LeftLowerArm = true, RightLowerArm = true, LeftHand = true, RightHand = true, Head = true },
-	calcao = { LeftUpperLeg = true, RightUpperLeg = true, ["Left Leg"] = true, ["Right Leg"] = true },
+	calcao = { LowerTorso = true, LeftUpperLeg = true, RightUpperLeg = true, ["Left Leg"] = true, ["Right Leg"] = true },
 	meiao = { LeftLowerLeg = true, RightLowerLeg = true, LeftFoot = true, RightFoot = true },
 }
 
@@ -357,6 +462,7 @@ local function aplicarUniforme(model, time, goleiro)
 		pa.PantsTemplate = "rbxassetid://" .. time.calcaoId
 		pa.Parent = model
 	end
+	sincronizarVisual(model)
 end
 
 ---------------------------------------------------------------------
@@ -613,6 +719,7 @@ local function criarBot(time, lado, slot, gk, numero)
 	rig.Parent = botsFolder
 	aplicarUniforme(rig, time, gk)
 	estilizarBoneco(rig)
+	sincronizarVisual(rig)
 	prepararRagdoll(rig)
 	for _, p in ipairs(rig:GetDescendants()) do
 		if p:IsA("BasePart") then
@@ -1764,6 +1871,7 @@ local function aoPersonagem(plr, char)
 	reaplicar()
 	task.delay(1, reaplicar)
 	estilizarBoneco(char)
+	sincronizarVisual(char)
 	prepararRagdoll(char)
 	hum.Died:Connect(function()
 		task.delay(2, function()
