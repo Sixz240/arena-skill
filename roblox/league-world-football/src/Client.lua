@@ -1258,6 +1258,36 @@ UserInputService.InputBegan:Connect(function(input, processado)
 	end
 end)
 
+-- boneco articulado: os "musculos" do meu boneco buscam a pose aqui (sem atraso)
+local juntasCache, juntasDe = {}, nil
+RunService.Heartbeat:Connect(function()
+	local ch = player.Character
+	if not ch or ch:GetAttribute("LWFBot") or caido then return end
+	if juntasDe ~= ch then
+		juntasCache, juntasDe = {}, ch
+	end
+	if #juntasCache == 0 then
+		for _, m in ipairs(ch:GetDescendants()) do
+			if m:IsA("Motor6D") and m.Part0 then
+				local alvo = m.Part0:FindFirstChild("LWFAlvo_" .. m.Name)
+				if alvo then table.insert(juntasCache, { m = m, alvo = alvo }) end
+			end
+		end
+		if #juntasCache == 0 then return end
+	end
+	local root = ch:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	local v = root.AssemblyLinearVelocity
+	local vel = Vector3.new(v.X, 0, v.Z).Magnitude
+	local pose = ch:GetAttribute("LWFPose")
+	local t = os.clock() + (ch:GetAttribute("LWFFase") or 0)
+	for _, j in ipairs(juntasCache) do
+		if j.alvo.Parent then
+			j.alvo.CFrame = j.m.C0 * C.alvoJunta(j.m.Name, t, vel, pose)
+		end
+	end
+end)
+
 -- a bola no pe de quem eu controlo e desenhada aqui, sem o atraso da internet
 local CHAO_CLI = C.ALTURA_CAMPO
 RunService.RenderStepped:Connect(function()

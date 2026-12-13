@@ -108,6 +108,52 @@ C.Elencos = {
 	auckland = { "Masson", "den Heijen", "Robinsen", "Mourdoukas", "Norman", "Baylis", "Carrey", "Fauld", "Fergusson" },
 }
 
+---------------------------------------------------------------------
+-- boneco articulado (fisica o tempo todo): poses que os "musculos" buscam.
+-- Usado pelo servidor (bots) e pelo cliente (o seu boneco).
+---------------------------------------------------------------------
+C.POSES = { -- graus (X, Y, Z) somados a pose normal de cada junta
+	carrinho = { RightHip = { 22, 0, 0 }, RightKnee = { -4, 0, 0 }, LeftHip = { -28, 0, 0 }, LeftKnee = { -105, 0, 0 },
+		RightShoulder = { 0, 0, 75 }, LeftShoulder = { 0, 0, -75 }, Neck = { -35, 0, 0 } },
+	goleiro = { RightShoulder = { 75, 0, 12 }, LeftShoulder = { 75, 0, -12 }, RightElbow = { 35, 0, 0 }, LeftElbow = { 35, 0, 0 } },
+	lateral = { RightShoulder = { 165, 0, -10 }, LeftShoulder = { 165, 0, 10 }, RightElbow = { 45, 0, 0 }, LeftElbow = { 45, 0, 0 } },
+	chute = { RightHip = { 80, 0, 0 }, RightKnee = { -8, 0, 0 }, LeftHip = { -12, 0, 0 }, LeftKnee = { -25, 0, 0 },
+		RightShoulder = { -35, 0, 20 }, LeftShoulder = { 40, 0, -25 }, Waist = { -10, 0, 0 } },
+}
+
+local rad, sin, cos = math.rad, math.sin, math.cos
+-- t = tempo (s), vel = velocidade no chao, pose = nome em C.POSES ou nil
+function C.alvoJunta(nome, t, vel, pose)
+	local p = pose and C.POSES[pose]
+	if p and p[nome] then
+		local g = p[nome]
+		return CFrame.Angles(rad(g[1]), rad(g[2]), rad(g[3]))
+	end
+	local a = math.clamp(vel / 20, 0, 1)
+	local fase = t * (5 + vel * 0.32)
+	local s = sin(fase)
+	if nome == "RightHip" then
+		return CFrame.Angles(s * 0.95 * a, 0, 0)
+	elseif nome == "LeftHip" then
+		return CFrame.Angles(-s * 0.95 * a, 0, 0)
+	elseif nome == "RightKnee" then
+		return CFrame.Angles(-(0.08 + a * 1.1 * math.max(0, -cos(fase))), 0, 0)
+	elseif nome == "LeftKnee" then
+		return CFrame.Angles(-(0.08 + a * 1.1 * math.max(0, cos(fase))), 0, 0)
+	elseif nome == "RightShoulder" then
+		return CFrame.Angles(-s * 0.85 * a, 0, rad(7))
+	elseif nome == "LeftShoulder" then
+		return CFrame.Angles(s * 0.85 * a, 0, rad(-7))
+	elseif nome == "RightElbow" or nome == "LeftElbow" then
+		return CFrame.Angles(0.25 + 0.75 * a, 0, 0)
+	elseif nome == "Waist" then
+		return CFrame.Angles(-0.2 * a + sin(t * 2) * 0.02, 0, 0)
+	elseif nome == "Neck" then
+		return CFrame.Angles(0.12 * a, 0, 0)
+	end
+	return CFrame.new()
+end
+
 return C
 ]]></ProtectedString></Properties></Item></Item><Item class="ServerScriptService" referent="RBX000000C3"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX000000C2"><Properties><string name="Name">LWFServer</string><ProtectedString name="Source"><![CDATA[-- League World Football - servidor
 local Players = game:GetService("Players")
@@ -675,14 +721,29 @@ end
 local ragdollInfo = {} -- [model] = {motores={}, juntas={}, ate=0}
 local quedaAte = {}    -- [model] = tempo: nao cai de novo por trombada antes disso
 
+-- limites de cada articulacao (graus): cone e giro
+local LIMITES = {
+	Neck = { 30, 45 }, Waist = { 25, 35 },
+	LeftShoulder = { 95, 175 }, RightShoulder = { 95, 175 },
+	LeftElbow = { 12, 150 }, RightElbow = { 12, 150 },
+	LeftWrist = { 25, 35 }, RightWrist = { 25, 35 },
+	LeftHip = { 45, 115 }, RightHip = { 45, 115 },
+	LeftKnee = { 8, 140 }, RightKnee = { 8, 140 },
+	LeftAnkle = { 25, 35 }, RightAnkle = { 25, 35 },
+}
+local LEVE = PhysicalProperties.new(0.08, 0.3, 0.1)
+
 local function prepararRagdoll(model)
 	if ragdollInfo[model] then return ragdollInfo[model] end
-	local info = { motores = {}, juntas = {}, ate = 0, colisao = {} }
+	local info = { motores = {}, juntas = {}, musculos = {}, alvos = {}, ate = 0, colisao = {} }
 	local hum = model:FindFirstChildOfClass("Humanoid")
 	if hum then
 		hum.BreakJointsOnDeath = false
 		hum.RequiresNeck = false
 	end
+	local lt = model:FindFirstChild("LowerTorso")
+	info.root = lt and lt:FindFirstChild("Root")
+	info.ativo = info.root ~= nil -- boneco articulado so no R15
 	for _, m in ipairs(model:GetDescendants()) do
 		if m:IsA("Motor6D") and m.Name ~= "Root" and m.Name ~= "RootJoint" and m.Part0 and m.Part1 then
 			local a0 = Instance.new("Attachment")
@@ -693,24 +754,58 @@ local function prepararRagdoll(model)
 			a1.Name = "RagA1"
 			a1.CFrame = m.C1
 			a1.Parent = m.Part1
+			local lim = LIMITES[m.Name] or { 50, 40 }
 			local bs = Instance.new("BallSocketConstraint")
 			bs.Attachment0 = a0
 			bs.Attachment1 = a1
 			bs.LimitsEnabled = true
-			bs.UpperAngle = 50
+			bs.UpperAngle = lim[1]
 			bs.TwistLimitsEnabled = true
-			bs.TwistLowerAngle = -40
-			bs.TwistUpperAngle = 40
+			bs.TwistLowerAngle = -lim[2]
+			bs.TwistUpperAngle = lim[2]
 			bs.Enabled = false
 			bs.Parent = m.Parent
 			table.insert(info.motores, m)
 			table.insert(info.juntas, bs)
+			if info.ativo then
+				-- "musculo": puxa a junta para a pose que queremos, mas a fisica manda
+				local alvo = Instance.new("Attachment")
+				alvo.Name = "LWFAlvo_" .. m.Name
+				alvo.CFrame = m.C0
+				alvo.Parent = m.Part0
+				local ao = Instance.new("AlignOrientation")
+				ao.Name = "LWFMusculo"
+				ao.Mode = Enum.OrientationAlignmentMode.TwoAttachment
+				ao.Attachment0 = a1
+				ao.Attachment1 = alvo
+				ao.RigidityEnabled = false
+				ao.MaxTorque = 20000
+				ao.Responsiveness = (m.Name == "Neck" or string.find(m.Name, "Wrist")) and 18 or 38
+				ao.ReactionTorqueEnabled = false
+				ao.Enabled = false
+				ao.Parent = m.Parent
+				table.insert(info.musculos, ao)
+				info.alvos[m] = alvo
+			end
 		end
 	end
 	ragdollInfo[model] = info
 	model.AncestryChanged:Connect(function()
 		if not model.Parent then ragdollInfo[model] = nil quedaAte[model] = nil end
 	end)
+	if info.ativo then
+		-- liga o boneco articulado: sem motores, so juntas fisicas + musculos
+		for _, mt in ipairs(info.motores) do mt.Enabled = false end
+		for _, bs in ipairs(info.juntas) do bs.Enabled = true end
+		for _, ao in ipairs(info.musculos) do ao.Enabled = true end
+		for _, pt in ipairs(model:GetChildren()) do
+			if pt:IsA("BasePart") and pt.Name ~= "HumanoidRootPart" and pt.Name ~= "LowerTorso" then
+				pt.CanCollide = false
+				pt.CustomPhysicalProperties = LEVE
+			end
+		end
+		model:SetAttribute("LWFFase", math.random() * 10)
+	end
 	return info
 end
 
@@ -722,11 +817,19 @@ end
 local function definirRagdoll(model, ligar)
 	local info = prepararRagdoll(model)
 	local hum = model:FindFirstChildOfClass("Humanoid")
-	for _, m in ipairs(info.motores) do
-		if m.Parent then m.Enabled = not ligar end
-	end
-	for _, j in ipairs(info.juntas) do
-		if j.Parent then j.Enabled = ligar end
+	if info.ativo then
+		-- caido: musculos desligam (molenga) e o corpo solta do HumanoidRootPart
+		if info.root and info.root.Parent then info.root.Enabled = not ligar end
+		for _, ao in ipairs(info.musculos) do
+			if ao.Parent then ao.Enabled = not ligar end
+		end
+	else
+		for _, m in ipairs(info.motores) do
+			if m.Parent then m.Enabled = not ligar end
+		end
+		for _, j in ipairs(info.juntas) do
+			if j.Parent then j.Enabled = ligar end
+		end
 	end
 	for _, p in ipairs(model:GetChildren()) do
 		if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then
@@ -744,6 +847,23 @@ local function definirRagdoll(model, ligar)
 		remote:FireClient(plr, "ragdoll", ligar)
 	elseif hum then
 		hum:ChangeState(ligar and Enum.HumanoidStateType.Physics or Enum.HumanoidStateType.GettingUp)
+	end
+end
+
+-- musculos dos bots buscando a pose (corrida, carrinho, chute...)
+local function atualizarMusculos(model, t)
+	local info = ragdollInfo[model]
+	if not info or not info.ativo or info.ate > os.clock() then return end
+	local r = model:FindFirstChild("HumanoidRootPart")
+	if not r then return end
+	local v = r.AssemblyLinearVelocity
+	local vel = Vector3.new(v.X, 0, v.Z).Magnitude
+	local pose = model:GetAttribute("LWFPose")
+	local tt = t + (model:GetAttribute("LWFFase") or 0)
+	for m, alvo in pairs(info.alvos) do
+		if alvo.Parent then
+			alvo.CFrame = m.C0 * C.alvoJunta(m.Name, tt, vel, pose)
+		end
 	end
 end
 
@@ -947,58 +1067,7 @@ local function congelar(sim)
 	end
 end
 
--- animacoes padrao do Roblox (R15) para os bots, que nao tem o script Animate
-local ANIM_IDS = { correr = 507767714, parado = 507766388, pular = 507765000 }
-local animBots = {} -- [model] = {correr=track, parado=track}
 local deslizando = {} -- [model] = {ate=, acertados={}}
-local function animarBot(rig)
-	local hum = rig:FindFirstChildOfClass("Humanoid")
-	if not hum then return end
-	local animador = hum:FindFirstChildOfClass("Animator")
-	if not animador then
-		animador = Instance.new("Animator")
-		animador.Parent = hum
-	end
-	local t = {}
-	for nome, id in pairs(ANIM_IDS) do
-		local a = Instance.new("Animation")
-		a.AnimationId = "rbxassetid://" .. id
-		local ok, track = pcall(function() return animador:LoadAnimation(a) end)
-		if ok and track then
-			track.Priority = (nome == "parado") and Enum.AnimationPriority.Idle or Enum.AnimationPriority.Movement
-			track.Looped = nome ~= "pular"
-			t[nome] = track
-		end
-	end
-	animBots[rig] = t
-	rig.AncestryChanged:Connect(function()
-		if not rig.Parent then animBots[rig] = nil end
-	end)
-end
-
-local function atualizarAnimBots()
-	for rig, t in pairs(animBots) do
-		local r = rig:FindFirstChild("HumanoidRootPart")
-		if r and rig.Parent then
-			local caido = ragdollInfo[rig] and ragdollInfo[rig].ate > os.clock()
-			local v = Vector3.new(r.AssemblyLinearVelocity.X, 0, r.AssemblyLinearVelocity.Z).Magnitude
-			local desliza = deslizando[rig]
-			if caido or desliza then
-				if t.correr and t.correr.IsPlaying then t.correr:Stop(0.1) end
-				if t.parado and t.parado.IsPlaying then t.parado:Stop(0.1) end
-			elseif v > 2 then
-				if t.parado and t.parado.IsPlaying then t.parado:Stop(0.2) end
-				if t.correr then
-					if not t.correr.IsPlaying then t.correr:Play(0.2) end
-					t.correr:AdjustSpeed(math.clamp(v / 16, 0.5, 1.6))
-				end
-			else
-				if t.correr and t.correr.IsPlaying then t.correr:Stop(0.2) end
-				if t.parado and not t.parado.IsPlaying then t.parado:Play(0.3) end
-			end
-		end
-	end
-end
 
 local function criarBot(time, lado, slot, gk, numero)
 	local desc = descricaoPadrao()
@@ -1017,7 +1086,6 @@ local function criarBot(time, lado, slot, gk, numero)
 	aplicarUniforme(rig, time, gk)
 	estilizarBoneco(rig)
 	sincronizarVisual(rig)
-	animarBot(rig)
 	prepararRagdoll(rig)
 	for _, p in ipairs(rig:GetDescendants()) do
 		if p:IsA("BasePart") then
@@ -1066,6 +1134,12 @@ local function chutar(m, power, dir)
 	local vel = d * (35 + 95 * power)
 	bola.CFrame = CFrame.new(r.Position + f * 3 + Vector3.new(0, -1.6, 0))
 	novoChute(m, vel)
+	if not m:GetAttribute("LWFPose") then
+		m:SetAttribute("LWFPose", "chute")
+		task.delay(0.35, function()
+			if m.Parent and m:GetAttribute("LWFPose") == "chute" then m:SetAttribute("LWFPose", nil) end
+		end)
+	end
 	return true
 end
 
@@ -1119,40 +1193,23 @@ end
 -- pose do carrinho: corpo deitado para tras, perna da frente esticada na bola,
 -- perna de tras dobrada e bracos abertos (muda o C0 dos motores, que replica)
 local C0Original = {} -- [Motor6D] = CFrame
-local POSE = {
-	Root = CFrame.new(0, -1.7, 0) * CFrame.Angles(math.rad(62), 0, 0),
-	RightHip = CFrame.Angles(math.rad(22), 0, 0),
-	RightKnee = CFrame.Angles(math.rad(-4), 0, 0),
-	LeftHip = CFrame.Angles(math.rad(-28), 0, 0),
-	LeftKnee = CFrame.Angles(math.rad(-105), 0, 0),
-	RightShoulder = CFrame.Angles(0, 0, math.rad(75)),
-	LeftShoulder = CFrame.Angles(0, 0, math.rad(-75)),
-	Neck = CFrame.Angles(math.rad(-35), 0, 0),
-}
-local POSE_GOLEIRO = {
-	-- bracos para frente, segurando a bola no peito
-	RightShoulder = CFrame.Angles(math.rad(75), 0, math.rad(12)),
-	LeftShoulder = CFrame.Angles(math.rad(75), 0, math.rad(-12)),
-	RightElbow = CFrame.Angles(math.rad(35), 0, 0),
-	LeftElbow = CFrame.Angles(math.rad(35), 0, 0),
-}
-local POSE_LATERAL = {
-	-- bola segura com as duas maos acima da cabeca
-	RightShoulder = CFrame.Angles(math.rad(165), 0, math.rad(-10)),
-	LeftShoulder = CFrame.Angles(math.rad(165), 0, math.rad(10)),
-	RightElbow = CFrame.Angles(math.rad(45), 0, 0),
-	LeftElbow = CFrame.Angles(math.rad(45), 0, 0),
-}
-local function aplicarPose(m, ligar, tabela)
-	for _, mt in ipairs(m:GetDescendants()) do
-		if mt:IsA("Motor6D") and tabela[mt.Name] then
-			if C0Original[mt] == nil then
-				C0Original[mt] = mt.C0
-				mt.AncestryChanged:Connect(function()
-					if not mt.Parent then C0Original[mt] = nil end
-				end)
-			end
-			mt.C0 = ligar and (C0Original[mt] * tabela[mt.Name]) or C0Original[mt]
+local POSE = "carrinho"
+local POSE_GOLEIRO = "goleiro"
+local POSE_LATERAL = "lateral"
+local ROOT_CARRINHO = CFrame.new(0, -1.7, 0) * CFrame.Angles(math.rad(62), 0, 0)
+local function aplicarPose(m, ligar, nome)
+	if ligar then
+		m:SetAttribute("LWFPose", nome)
+	elseif m:GetAttribute("LWFPose") == nome then
+		m:SetAttribute("LWFPose", nil)
+	end
+	if nome == POSE then
+		-- o corpo inteiro deita para tras (junta Root, que continua motor)
+		local lt = m:FindFirstChild("LowerTorso")
+		local mt = lt and lt:FindFirstChild("Root")
+		if mt then
+			if C0Original[mt] == nil then C0Original[mt] = mt.C0 end
+			mt.C0 = ligar and (C0Original[mt] * ROOT_CARRINHO) or C0Original[mt]
 		end
 	end
 end
@@ -2453,8 +2510,13 @@ local tFila = 0
 
 task.spawn(function()
 	while true do
-		task.wait(0.1)
-		pcall(atualizarAnimBots)
+		local t = os.clock()
+		for m in pairs(ragdollInfo) do
+			if m.Parent and m:GetAttribute("LWFBot") then
+				atualizarMusculos(m, t)
+			end
+		end
+		task.wait(1 / 15)
 	end
 end)
 
@@ -4061,6 +4123,36 @@ UserInputService.InputBegan:Connect(function(input, processado)
 	elseif k == Enum.KeyCode.LeftShift then
 		local _, hum = meuBoneco()
 		fazerDrible(hum and hum.MoveDirection or Vector3.zero)
+	end
+end)
+
+-- boneco articulado: os "musculos" do meu boneco buscam a pose aqui (sem atraso)
+local juntasCache, juntasDe = {}, nil
+RunService.Heartbeat:Connect(function()
+	local ch = player.Character
+	if not ch or ch:GetAttribute("LWFBot") or caido then return end
+	if juntasDe ~= ch then
+		juntasCache, juntasDe = {}, ch
+	end
+	if #juntasCache == 0 then
+		for _, m in ipairs(ch:GetDescendants()) do
+			if m:IsA("Motor6D") and m.Part0 then
+				local alvo = m.Part0:FindFirstChild("LWFAlvo_" .. m.Name)
+				if alvo then table.insert(juntasCache, { m = m, alvo = alvo }) end
+			end
+		end
+		if #juntasCache == 0 then return end
+	end
+	local root = ch:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	local v = root.AssemblyLinearVelocity
+	local vel = Vector3.new(v.X, 0, v.Z).Magnitude
+	local pose = ch:GetAttribute("LWFPose")
+	local t = os.clock() + (ch:GetAttribute("LWFFase") or 0)
+	for _, j in ipairs(juntasCache) do
+		if j.alvo.Parent then
+			j.alvo.CFrame = j.m.C0 * C.alvoJunta(j.m.Name, t, vel, pose)
+		end
 	end
 end)
 

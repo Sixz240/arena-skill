@@ -108,4 +108,50 @@ C.Elencos = {
 	auckland = { "Masson", "den Heijen", "Robinsen", "Mourdoukas", "Norman", "Baylis", "Carrey", "Fauld", "Fergusson" },
 }
 
+---------------------------------------------------------------------
+-- boneco articulado (fisica o tempo todo): poses que os "musculos" buscam.
+-- Usado pelo servidor (bots) e pelo cliente (o seu boneco).
+---------------------------------------------------------------------
+C.POSES = { -- graus (X, Y, Z) somados a pose normal de cada junta
+	carrinho = { RightHip = { 22, 0, 0 }, RightKnee = { -4, 0, 0 }, LeftHip = { -28, 0, 0 }, LeftKnee = { -105, 0, 0 },
+		RightShoulder = { 0, 0, 75 }, LeftShoulder = { 0, 0, -75 }, Neck = { -35, 0, 0 } },
+	goleiro = { RightShoulder = { 75, 0, 12 }, LeftShoulder = { 75, 0, -12 }, RightElbow = { 35, 0, 0 }, LeftElbow = { 35, 0, 0 } },
+	lateral = { RightShoulder = { 165, 0, -10 }, LeftShoulder = { 165, 0, 10 }, RightElbow = { 45, 0, 0 }, LeftElbow = { 45, 0, 0 } },
+	chute = { RightHip = { 80, 0, 0 }, RightKnee = { -8, 0, 0 }, LeftHip = { -12, 0, 0 }, LeftKnee = { -25, 0, 0 },
+		RightShoulder = { -35, 0, 20 }, LeftShoulder = { 40, 0, -25 }, Waist = { -10, 0, 0 } },
+}
+
+local rad, sin, cos = math.rad, math.sin, math.cos
+-- t = tempo (s), vel = velocidade no chao, pose = nome em C.POSES ou nil
+function C.alvoJunta(nome, t, vel, pose)
+	local p = pose and C.POSES[pose]
+	if p and p[nome] then
+		local g = p[nome]
+		return CFrame.Angles(rad(g[1]), rad(g[2]), rad(g[3]))
+	end
+	local a = math.clamp(vel / 20, 0, 1)
+	local fase = t * (5 + vel * 0.32)
+	local s = sin(fase)
+	if nome == "RightHip" then
+		return CFrame.Angles(s * 0.95 * a, 0, 0)
+	elseif nome == "LeftHip" then
+		return CFrame.Angles(-s * 0.95 * a, 0, 0)
+	elseif nome == "RightKnee" then
+		return CFrame.Angles(-(0.08 + a * 1.1 * math.max(0, -cos(fase))), 0, 0)
+	elseif nome == "LeftKnee" then
+		return CFrame.Angles(-(0.08 + a * 1.1 * math.max(0, cos(fase))), 0, 0)
+	elseif nome == "RightShoulder" then
+		return CFrame.Angles(-s * 0.85 * a, 0, rad(7))
+	elseif nome == "LeftShoulder" then
+		return CFrame.Angles(s * 0.85 * a, 0, rad(-7))
+	elseif nome == "RightElbow" or nome == "LeftElbow" then
+		return CFrame.Angles(0.25 + 0.75 * a, 0, 0)
+	elseif nome == "Waist" then
+		return CFrame.Angles(-0.2 * a + sin(t * 2) * 0.02, 0, 0)
+	elseif nome == "Neck" then
+		return CFrame.Angles(0.12 * a, 0, 0)
+	end
+	return CFrame.new()
+end
+
 return C
