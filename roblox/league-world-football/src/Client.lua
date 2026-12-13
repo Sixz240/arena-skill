@@ -1272,7 +1272,9 @@ RunService.RenderStepped:Connect(function()
 	if f.Magnitude < 1e-3 then return end
 	f = f.Unit
 	local pos
-	if souGoleiro then
+	if bola:GetAttribute("Segura") == "lateral" then
+		pos = root.Position + f * 0.35 * S + Vector3.new(0, 2.6 * S, 0)
+	elseif souGoleiro then
 		pos = root.Position + f * 1.5 * S + Vector3.new(0, 0.35 * S, 0)
 	else
 		pos = root.Position + f * 2.3 * S + Vector3.new(0, -1.9 * S, 0)

@@ -819,7 +819,8 @@ end
 local donoValor = Instance.new("ObjectValue")
 donoValor.Name = "Dono"
 donoValor.Parent = bola
-local poseSegurando = nil -- goleiro com a bola nas maos
+local poseSegurando = nil -- goleiro com a bola nas maos / lateral
+local poseTabela = nil
 
 local dono = nil          -- model que esta com a bola
 local donoDesde = 0
@@ -981,6 +982,19 @@ end
 
 local function novoChute(m, vel)
 	ultimoChute[m] = os.clock()
+	local cb = partida and partida.cobranca
+	if cb and cb.tipo == "LATERAL" and cb.m == m then
+		-- arremesso com as maos: sai de cima da cabeca, em curva, sem chute forte
+		local r = m:FindFirstChild("HumanoidRootPart")
+		if r then
+			local S = m:GetScale()
+			local h = Vector3.new(vel.X, 0, vel.Z)
+			if h.Magnitude < 0.1 then h = Vector3.new(r.CFrame.LookVector.X, 0, r.CFrame.LookVector.Z) end
+			local forca = math.clamp(vel.Magnitude, 30, 70)
+			bola.CFrame = CFrame.new(r.Position + h.Unit * 1.2 + Vector3.new(0, 2.6 * S, 0))
+			vel = h.Unit * forca * 0.85 + Vector3.new(0, 9 + forca * 0.12, 0)
+		end
+	end
 	soltarBola(vel, Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 10)
 end
 
@@ -1067,6 +1081,13 @@ local POSE_GOLEIRO = {
 	LeftShoulder = CFrame.Angles(math.rad(75), 0, math.rad(-12)),
 	RightElbow = CFrame.Angles(math.rad(35), 0, 0),
 	LeftElbow = CFrame.Angles(math.rad(35), 0, 0),
+}
+local POSE_LATERAL = {
+	-- bola segura com as duas maos acima da cabeca
+	RightShoulder = CFrame.Angles(math.rad(165), 0, math.rad(-10)),
+	LeftShoulder = CFrame.Angles(math.rad(165), 0, math.rad(10)),
+	RightElbow = CFrame.Angles(math.rad(45), 0, 0),
+	LeftElbow = CFrame.Angles(math.rad(45), 0, 0),
 }
 local function aplicarPose(m, ligar, tabela)
 	for _, mt in ipairs(m:GetDescendants()) do
@@ -1223,6 +1244,19 @@ local function iaBot(m, info, dt)
 	local cbIA = partida and partida.cobranca
 	if cbIA and cbIA.penalti and cbIA.m == m then
 		hum:MoveTo(r.Position)
+		return
+	end
+	if cbIA and not cbIA.penalti and not info.gk and info.lado ~= cbIA.lado and dono == cbIA.m then
+		-- bola parada do outro time: espera longe, entre a bola e o proprio gol
+		local R = (cbIA.tipo == "LATERAL" and 8 or 11) + 2
+		local meuGol = Vector3.new(golX(info.lado), CHAO, 0)
+		local d = flat(r.Position - bp)
+		if d.Magnitude < 0.1 then d = flat(meuGol - bp) end
+		if d.Magnitude < R then
+			hum:MoveTo(bp + d.Unit * R)
+		else
+			hum:MoveTo(r.Position)
+		end
 		return
 	end
 	if info.gk then
@@ -2368,12 +2402,41 @@ RunService.Heartbeat:Connect(function(dt)
 	local agora = os.clock()
 
 	if donoValor.Value ~= dono then donoValor.Value = dono end
-	local querPose = nil
-	if dono and participantes[dono] and participantes[dono].gk and not emRagdoll(dono) then querPose = dono end
-	if querPose ~= poseSegurando then
-		if poseSegurando and poseSegurando.Parent then aplicarPose(poseSegurando, false, POSE_GOLEIRO) end
-		if querPose then aplicarPose(querPose, true, POSE_GOLEIRO) end
-		poseSegurando = querPose
+	local cbAtual = partida and partida.cobranca
+	local lateralNaMao = cbAtual and cbAtual.tipo == "LATERAL" and cbAtual.m == dono and dono ~= nil
+	local querPose, querTabela = nil, nil
+	if dono and not emRagdoll(dono) then
+		if lateralNaMao then
+			querPose, querTabela = dono, POSE_LATERAL
+		elseif participantes[dono] and participantes[dono].gk then
+			querPose, querTabela = dono, POSE_GOLEIRO
+		end
+	end
+	if querPose ~= poseSegurando or querTabela ~= poseTabela then
+		if poseSegurando and poseSegurando.Parent then aplicarPose(poseSegurando, false, poseTabela) end
+		if querPose then aplicarPose(querPose, true, querTabela) end
+		poseSegurando, poseTabela = querPose, querTabela
+	end
+	local segura = lateralNaMao and "lateral" or nil
+	if bola:GetAttribute("Segura") ~= segura then bola:SetAttribute("Segura", segura) end
+
+	-- bola parada: adversarios ficam longe (lateral 8, escanteio/falta/tiro de meta 11)
+	if cbAtual and not cbAtual.penalti and dono == cbAtual.m then
+		local R = cbAtual.tipo == "LATERAL" and 8 or 11
+		for m, oi in pairs(participantes) do
+			if oi.lado ~= cbAtual.lado and m.Parent and not emRagdoll(m) then
+				local r = raiz(m)
+				if r then
+					local d = flat(r.Position - bola.Position)
+					if d.Magnitude < R - 0.5 then
+						local dir = d.Magnitude > 0.1 and d.Unit or flat(Vector3.new(-bola.Position.X, 0, -bola.Position.Z)).Unit
+						local novo = Vector3.new(bola.Position.X, r.Position.Y, bola.Position.Z) + dir * R
+						novo = Vector3.new(math.clamp(novo.X, -HALF_L + 2, HALF_L - 2), novo.Y, math.clamp(novo.Z, -HALF_W + 2, HALF_W - 2))
+						m:PivotTo(CFrame.new(novo) * r.CFrame.Rotation)
+					end
+				end
+			end
+		end
 	end
 
 	-- bola grudada no pe de quem esta com ela
@@ -2386,7 +2449,10 @@ RunService.Heartbeat:Connect(function(dt)
 			local f = flat(r.CFrame.LookVector)
 			local S = dono:GetScale()
 			local pos
-			if info.gk then
+			if lateralNaMao then
+				-- acima da cabeca, entre as maos
+				pos = r.Position + f * 0.35 * S + Vector3.new(0, 2.6 * S, 0)
+			elseif info.gk then
 				-- nas maos, na frente do peito
 				pos = r.Position + f * 1.5 * S + Vector3.new(0, 0.35 * S, 0)
 			else
@@ -3952,7 +4018,9 @@ RunService.RenderStepped:Connect(function()
 	if f.Magnitude < 1e-3 then return end
 	f = f.Unit
 	local pos
-	if souGoleiro then
+	if bola:GetAttribute("Segura") == "lateral" then
+		pos = root.Position + f * 0.35 * S + Vector3.new(0, 2.6 * S, 0)
+	elseif souGoleiro then
 		pos = root.Position + f * 1.5 * S + Vector3.new(0, 0.35 * S, 0)
 	else
 		pos = root.Position + f * 2.3 * S + Vector3.new(0, -1.9 * S, 0)
