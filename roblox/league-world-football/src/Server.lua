@@ -711,6 +711,7 @@ local function placarInfo()
 		a = partida.a, b = partida.b,
 		siglaA = ta.sigla, siglaB = tb.sigla,
 		nomeA = ta.nome, nomeB = tb.nome,
+		estadio = (partida.modo == "inter" and C.INTER_CHAVE[partida.idx] and C.INTER_CHAVE[partida.idx].estadio) or ta.estadio or "",
 		ga = partida.gols[1], gb = partida.gols[2],
 		minuto = partida.minuto,
 		estado = partida.estado,
@@ -728,7 +729,7 @@ local function enviarPlacar()
 			local txt = gui and gui:FindFirstChild("Texto")
 			if txt then
 				if info then
-					txt.Text = string.format("%s  %d  x  %d  %s\n%d'", info.siglaA, info.ga, info.gb, info.siglaB, info.minuto)
+					txt.Text = string.format("%s  %d  x  %d  %s\n%d'  •  %s", info.siglaA, info.ga, info.gb, info.siglaB, info.minuto, string.upper(info.estadio or ""))
 				else
 					txt.Text = C.NOME_JOGO
 				end

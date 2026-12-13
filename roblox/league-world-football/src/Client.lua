@@ -115,7 +115,7 @@ local escala = mk("UIScale", { Scale = 1 }, palco)
 
 -- etiqueta de versao (para saber qual arquivo esta rodando)
 mk("TextLabel", { Name = "Versao", Size = UDim2.fromOffset(220, 18), Position = UDim2.new(1, -228, 0, 4),
-	BackgroundTransparency = 1, Text = "LWF versao 33 (corpo novo em corrente)", TextColor3 = Color3.new(1, 1, 1),
+	BackgroundTransparency = 1, Text = "LWF versao 34 (nomes dos estadios)", TextColor3 = Color3.new(1, 1, 1),
 	TextStrokeTransparency = 0.4, TextXAlignment = Enum.TextXAlignment.Right, Font = Enum.Font.GothamBold, TextSize = 14 }, gui)
 
 local function ajustarEscala()
@@ -807,7 +807,8 @@ local function atualizarInter()
 	txtMeuInter.Text = string.upper(meu.nome)
 	for i, j in ipairs(e.jogos) do
 		local L = linhasInter[i]
-		L.fase.Text = j.nome
+		local def = C.INTER_CHAVE[i]
+		L.fase.Text = j.nome .. ((def and def.estadio) and ("  •  🏟️ " .. string.upper(def.estadio)) or "")
 		L.stroke.Enabled = j.proximo
 		limpar(L.escA) limpar(L.escB)
 		local ta, tb = j.a and C.PorId[j.a], j.b and C.PorId[j.b]
@@ -881,6 +882,8 @@ local txtB = texto({ Size = UDim2.new(1, -10, 1, -6), Position = UDim2.fromOffse
 local minutoF = mk("Frame", { Size = UDim2.fromOffset(60, 22), Position = UDim2.new(0.5, -30, 0, 52), BackgroundColor3 = COR.fundo, BackgroundTransparency = 0.2 }, hud)
 canto(minutoF, 4)
 local txtMin = texto({ Size = UDim2.new(1, 0, 1, -4), Position = UDim2.fromOffset(0, 2), Text = "0'", Max = 16 }, minutoF)
+local txtEstadio = texto({ Size = UDim2.fromOffset(360, 18), Position = UDim2.new(0.5, -180, 0, 78), Text = "", TextColor3 = COR.ouro, Max = 14 }, hud)
+mk("UIStroke", { Thickness = 1.5, Color = Color3.new(0, 0, 0) }, txtEstadio)
 
 local function atualizarPlacar()
 	if not placar then return end
@@ -894,6 +897,7 @@ local function atualizarPlacar()
 	txtGA.Text = tostring(placar.ga)
 	txtGB.Text = tostring(placar.gb)
 	txtMin.Text = placar.minuto .. "'"
+	txtEstadio.Text = (placar.estadio and placar.estadio ~= "") and ("🏟️ " .. string.upper(placar.estadio)) or ""
 end
 
 -- botoes de acao (lado direito)
