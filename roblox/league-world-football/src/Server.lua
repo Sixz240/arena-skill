@@ -395,6 +395,9 @@ local function estilizarBoneco(model)
 		if mt and mt:IsA("Motor6D") then
 			local p = mt.C0.Position
 			mt.C0 = CFrame.new(Vector3.new((p.X >= 0 and 1 or -1) * 0.86, p.Y, p.Z)) * mt.C0.Rotation
+			-- o braco fica pendurado bem embaixo do ombro (nao meio pra fora)
+			local q = mt.C1.Position
+			mt.C1 = CFrame.new(Vector3.new(0, q.Y, q.Z)) * mt.C1.Rotation
 		end
 	end
 	-- onde ficam as juntas em cada peca (para montar os segmentos entre elas)
@@ -430,8 +433,8 @@ local function estilizarBoneco(model)
 			local n, Y = parte.Name, parte.Size.Y
 			local sx = lado(n)
 			if n == "Head" then
-				local raio = 0.98
-				local cab = bolinha("LWFCabeca", parte, raio * 2, CFrame.new(0, 0.05, 0), BRANCO)
+				local raio = 0.86
+				local cab = bolinha("LWFCabeca", parte, raio * 2, CFrame.new(0, 0.22, 0), BRANCO)
 				rostinho(cab, raio)
 				-- cabelo: bola um pouco maior, para cima e para tras (franja em cima da testa)
 				local cor = CABELOS[math.random(1, #CABELOS)]
