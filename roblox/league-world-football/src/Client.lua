@@ -115,7 +115,7 @@ local escala = mk("UIScale", { Scale = 1 }, palco)
 
 -- etiqueta de versao (para saber qual arquivo esta rodando)
 mk("TextLabel", { Name = "Versao", Size = UDim2.fromOffset(220, 18), Position = UDim2.new(1, -228, 0, 4),
-	BackgroundTransparency = 1, Text = "LWF versao 34 (nomes dos estadios)", TextColor3 = Color3.new(1, 1, 1),
+	BackgroundTransparency = 1, Text = "LWF versao 35 (animacao, carrinho, goleiro, seta, varios estadios)", TextColor3 = Color3.new(1, 1, 1),
 	TextStrokeTransparency = 0.4, TextXAlignment = Enum.TextXAlignment.Right, Font = Enum.Font.GothamBold, TextSize = 14 }, gui)
 
 local function ajustarEscala()
@@ -1415,6 +1415,38 @@ task.spawn(function()
 	end
 end)
 
+-- animacao: em pe, o corpo e desenhado pela pose (corrida, chute, carrinho...),
+-- sem depender da fisica; caido, copia a fisica (molenga de verdade)
+local function cfAnimado(model, cf)
+	local root = model:FindFirstChild("HumanoidRootPart")
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	local lt = cf.LowerTorso
+	if not root or not hum or model:GetAttribute("LWFCaido") then return cf end
+	local v = root.AssemblyLinearVelocity
+	local vel = Vector3.new(v.X, 0, v.Z).Magnitude
+	local pose = model:GetAttribute("LWFPose")
+	local t = os.clock() + (model:GetAttribute("LWFFase") or 0)
+	local base = CFrame.new(lt.Position) * root.CFrame.Rotation
+	if pose == "carrinho" then
+		-- deitado de costas, deslizando com os pes na frente
+		local chao = root.Position.Y - root.Size.Y / 2 - hum.HipHeight
+		base = CFrame.new(lt.Position.X, chao + 0.8, lt.Position.Z) * root.CFrame.Rotation * CFrame.Angles(math.rad(72), 0, 0)
+	end
+	local function A(n) return C.alvoJunta(n, t, vel, pose) end
+	local o = { LowerTorso = base }
+	o.UpperTorso = base * A("Waist")
+	o.Head = o.UpperTorso * A("Neck")
+	for _, l in ipairs({ "Left", "Right" }) do
+		o[l .. "UpperArm"] = o.UpperTorso * A(l .. "Shoulder")
+		o[l .. "LowerArm"] = o[l .. "UpperArm"] * A(l .. "Elbow")
+		o[l .. "Hand"] = o[l .. "LowerArm"] * A(l .. "Wrist")
+		o[l .. "UpperLeg"] = base * A(l .. "Hip")
+		o[l .. "LowerLeg"] = o[l .. "UpperLeg"] * A(l .. "Knee")
+		o[l .. "Foot"] = o[l .. "LowerLeg"] * A(l .. "Ankle")
+	end
+	return o
+end
+
 RunService:BindToRenderStep("LWFCorpo", Enum.RenderPriority.Camera.Value + 1, function()
 	local todasPecas, todosCF = {}, {}
 	for model, cp in pairs(corpos) do
@@ -1425,7 +1457,7 @@ RunService:BindToRenderStep("LWFCorpo", Enum.RenderPriority.Camera.Value + 1, fu
 			if p then cf[n] = p.CFrame elseif n == "LowerTorso" then ok = false end
 		end
 		if ok then
-			local lista = C.corpoPose(cp.med, cf)
+			local lista = C.corpoPose(cp.med, cfAnimado(model, cf))
 			for i, x in ipairs(lista) do
 				table.insert(todasPecas, cp.pecas[i])
 				table.insert(todosCF, x)
@@ -1435,6 +1467,42 @@ RunService:BindToRenderStep("LWFCorpo", Enum.RenderPriority.Camera.Value + 1, fu
 	if #todasPecas > 0 then
 		workspace:BulkMoveTo(todasPecas, todosCF, Enum.BulkMoveMode.FireCFrameChanged)
 	end
+end)
+
+-- seta em cima do gol que eu ataco (aparece atraves de tudo)
+local marcaGol = Instance.new("Part")
+marcaGol.Name = "LWFMarcaGol"
+marcaGol.Anchored = true
+marcaGol.CanCollide = false
+marcaGol.CanTouch = false
+marcaGol.CanQuery = false
+marcaGol.Transparency = 1
+marcaGol.Size = Vector3.new(1, 1, 1)
+marcaGol.Parent = workspace
+local bbGol = Instance.new("BillboardGui")
+bbGol.Size = UDim2.fromOffset(170, 70)
+bbGol.AlwaysOnTop = true
+bbGol.LightInfluence = 0
+bbGol.Enabled = false
+bbGol.Parent = marcaGol
+local txtGol = Instance.new("TextLabel")
+txtGol.Size = UDim2.fromScale(1, 1)
+txtGol.BackgroundTransparency = 1
+txtGol.Text = "⬇ GOL ⬇"
+txtGol.TextScaled = true
+txtGol.Font = Enum.Font.GothamBlack
+txtGol.TextColor3 = Color3.fromRGB(255, 214, 10)
+txtGol.TextStrokeTransparency = 0
+txtGol.Parent = bbGol
+RunService.Heartbeat:Connect(function()
+	local lado = placar and (placar.ladoHumano or meuLado)
+	if not emPartida or not lado then
+		bbGol.Enabled = false
+		return
+	end
+	local x = lado == 1 and C.HALF_L or -C.HALF_L
+	marcaGol.CFrame = CFrame.new(x, C.ALTURA_CAMPO + 16 + math.sin(os.clock() * 4) * 0.8, 0)
+	bbGol.Enabled = true
 end)
 
 -- boneco articulado: os "musculos" do meu boneco buscam a pose aqui (sem atraso)

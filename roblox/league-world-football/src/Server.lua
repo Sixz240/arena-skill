@@ -11,6 +11,7 @@ local C = require(ReplicatedStorage:WaitForChild("LWFConfig"))
 -- do ID da imagem. Aqui o servidor descobre o ID certo (InsertService) e avisa os clientes.
 local InsertService = game:GetService("InsertService")
 local CollectionService = game:GetService("CollectionService")
+local TeleportService = game:GetService("TeleportService")
 local function idDaImagem(id)
 	id = tonumber(id) or 0
 	if id <= 0 then return 0 end
@@ -529,6 +530,7 @@ end
 
 local function definirRagdoll(model, ligar)
 	local info = prepararRagdoll(model)
+	model:SetAttribute("LWFCaido", ligar and true or false) -- o cliente desenha o corpo molenga
 	local hum = model:FindFirstChildOfClass("Humanoid")
 	if info.ativo then
 		-- caido: musculos desligam (molenga) e o corpo solta do HumanoidRootPart
@@ -715,6 +717,7 @@ local function placarInfo()
 		ga = partida.gols[1], gb = partida.gols[2],
 		minuto = partida.minuto,
 		estado = partida.estado,
+		ladoHumano = partida.ladoHumano,
 	}
 end
 
@@ -1102,12 +1105,19 @@ local function iaBot(m, info, dt)
 			hum:MoveTo(r.Position)
 			return
 		end
+		-- longe demais do gol (ou caiu pelo chao): volta pro gol na hora
+		if math.abs(r.Position.X - gx) > 30 or math.abs(r.Position.Z) > 40 or r.Position.Y < CHAO - 6 then
+			levarPara(m, posicaoBase(info.lado, info.slot, true), 0)
+			return
+		end
 		local dBola = (Vector3.new(bp.X, 0, bp.Z) - Vector3.new(gx, 0, 0)).Magnitude
 		local alvo
-		if dBola < 34 and math.abs(bp.Z) < 30 then
+		if not dono and dBola < 16 and math.abs(bp.Z) < C.GOAL_W then
+			-- bola solta pertinho do gol: sai pra pegar
 			alvo = Vector3.new(bp.X, CHAO, bp.Z)
 		else
-			alvo = Vector3.new(gx + ataqueX * 4, CHAO, math.clamp(bp.Z * 0.35, -C.GOAL_W / 2 + 2, C.GOAL_W / 2 - 2))
+			-- fica no gol, acompanhando a bola de lado a lado
+			alvo = Vector3.new(gx + ataqueX * 3, CHAO, math.clamp(bp.Z * 0.35, -C.GOAL_W / 2 + 2, C.GOAL_W / 2 - 2))
 		end
 		hum:MoveTo(alvo)
 		return
@@ -2059,6 +2069,181 @@ Players.PlayerRemoving:Connect(function(plr)
 	enviarEstadoTodos()
 end)
 
+
+---------------------------------------------------------------------
+-- SALAS: cada partida extra vai para um servidor reservado (um "estadio"
+-- so dela). Assim, com o campo daqui ocupado, outra turma joga ao mesmo
+-- tempo. No Studio nao existe teleporte: la so tem o campo daqui.
+---------------------------------------------------------------------
+local ehSala = game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0
+local podeTeleportar = not RunService:IsStudio()
+local emTeleporte = {} -- [Player] = true enquanto vai para a sala
+
+local function teleportarPara(lista, dados, aoFalhar)
+	for _, p in ipairs(lista) do emTeleporte[p] = true end
+	task.spawn(function()
+		local ok, err = pcall(function()
+			local codigo = TeleportService:ReserveServer(game.PlaceId)
+			local opt = Instance.new("TeleportOptions")
+			opt.ReservedServerAccessCode = codigo
+			opt:SetTeleportData(dados)
+			TeleportService:TeleportAsync(game.PlaceId, lista, opt)
+		end)
+		if not ok then
+			warn("[LWF] teleporte falhou: " .. tostring(err))
+			for _, p in ipairs(lista) do emTeleporte[p] = nil end
+			if aoFalhar then aoFalhar() end
+		end
+	end)
+end
+
+local function voltarProLobby(lista, dadosDe)
+	for _, p in ipairs(lista) do
+		if p.Parent then
+			local origem = p:GetAttribute("LWFOrigem")
+			local dados = dadosDe and dadosDe(p) or {}
+			dados.voltando = true
+			task.spawn(function()
+				local ok = false
+				if type(origem) == "string" and origem ~= "" then
+					ok = pcall(function()
+						local opt = Instance.new("TeleportOptions")
+						opt.ServerInstanceId = origem
+						opt:SetTeleportData(dados)
+						TeleportService:TeleportAsync(game.PlaceId, { p }, opt)
+					end)
+				end
+				if not ok then
+					pcall(function()
+						local opt = Instance.new("TeleportOptions")
+						opt:SetTeleportData(dados)
+						TeleportService:TeleportAsync(game.PlaceId, { p }, opt)
+					end)
+				end
+			end)
+		end
+	end
+end
+
+local function elencoIds(c)
+	local e = { gk = c.gk and c.gk.UserId or nil, linha = {} }
+	for _, p in ipairs(c.linha) do table.insert(e.linha, p.UserId) end
+	return e
+end
+
+-- liga: manda os dois clubes para uma sala nova
+local function mandarPartidaParaSala(idA, idB, contraBots)
+	local lista, elencos = {}, {}
+	for lado, idc in ipairs({ idA, idB }) do
+		local c = clubs[idc]
+		c.buscando = false
+		if not (lado == 2 and contraBots) then
+			elencos[idc] = elencoIds(c)
+			if c.gk then table.insert(lista, c.gk) end
+			for _, p in ipairs(c.linha) do table.insert(lista, p) end
+		end
+	end
+	for _, p in ipairs(lista) do
+		remote:FireClient(p, "msg", "CAMPO OCUPADO AQUI\nIndo para outro estádio...", 4)
+	end
+	teleportarPara(lista, { modo = "liga", a = idA, b = idB, contraBots = contraBots, elencos = elencos, origem = game.JobId },
+		function()
+			for _, p in ipairs(lista) do
+				if p.Parent then remote:FireClient(p, "msg", "Não deu para abrir outro estádio.\nTente de novo daqui a pouco.", 4) end
+			end
+			enviarEstadoTodos()
+		end)
+	enviarEstadoTodos()
+end
+
+-- intercontinental: manda so a pessoa (o resto e bot)
+local function mandarInterParaSala(plr, t)
+	remote:FireClient(plr, "msg", "CAMPO OCUPADO AQUI\nIndo para outro estádio...", 4)
+	teleportarPara({ plr }, { modo = "inter", idx = t.prox, torneio = t, origem = game.JobId }, function()
+		if plr.Parent then remote:FireClient(plr, "msg", "Não deu para abrir outro estádio.\nTente de novo daqui a pouco.", 4) end
+	end)
+end
+
+-- chegada: na sala, junta todo mundo e comeca; no lobby, recupera o torneio
+local chegadas = {} -- [userId] = dados
+local salaComecou = false
+
+local function personagemPronto(plr)
+	local t0 = os.clock()
+	while plr.Parent and (not pdata[plr] or not plr.Character or not plr.Character:FindFirstChild("HumanoidRootPart")) do
+		if os.clock() - t0 > 20 then return false end
+		task.wait(0.2)
+	end
+	return plr.Parent ~= nil
+end
+
+local function comecarSala(dados)
+	if salaComecou then return end
+	salaComecou = true
+	-- espera quem ainda esta vindo (no maximo 20 s)
+	local esperados = {}
+	if dados.modo == "liga" then
+		for _, e in pairs(dados.elencos or {}) do
+			if e.gk then table.insert(esperados, e.gk) end
+			for _, u in ipairs(e.linha or {}) do table.insert(esperados, u) end
+		end
+	end
+	local t0 = os.clock()
+	while os.clock() - t0 < 20 do
+		local falta = false
+		for _, u in ipairs(esperados) do
+			if not Players:GetPlayerByUserId(u) then falta = true end
+		end
+		if not falta then break end
+		task.wait(0.5)
+	end
+	for _, p in ipairs(Players:GetPlayers()) do personagemPronto(p) end
+	task.wait(1)
+	local gente = Players:GetPlayers()
+	if dados.modo == "liga" then
+		for idc, e in pairs(dados.elencos or {}) do
+			local c = clubs[idc]
+			if c then
+				c.gk = e.gk and Players:GetPlayerByUserId(e.gk) or nil
+				c.linha = {}
+				for _, u in ipairs(e.linha or {}) do
+					local p = Players:GetPlayerByUserId(u)
+					if p then table.insert(c.linha, p) end
+				end
+			end
+		end
+		iniciarPartida(dados.a, dados.b, dados.contraBots == true)
+	elseif dados.modo == "inter" then
+		local plr = gente[1]
+		if not plr then return end
+		torneios[plr] = dados.torneio
+		iniciarInter(plr, dados.idx)
+	end
+	-- acabou o jogo: todo mundo volta pro lobby de onde veio
+	task.wait(3)
+	while partida do task.wait(1) end
+	task.wait(3)
+	voltarProLobby(Players:GetPlayers(), function(p)
+		return { torneio = torneios[p] }
+	end)
+end
+
+Players.PlayerAdded:Connect(function(plr)
+	local ok, jd = pcall(function() return plr:GetJoinData() end)
+	local dados = ok and jd and jd.TeleportData
+	if type(dados) ~= "table" then return end
+	if type(dados.origem) == "string" then plr:SetAttribute("LWFOrigem", dados.origem) end
+	if ehSala and (dados.modo == "liga" or dados.modo == "inter") then
+		task.spawn(comecarSala, dados)
+	elseif dados.voltando and type(dados.torneio) == "table" then
+		task.spawn(function()
+			personagemPronto(plr)
+			torneios[plr] = dados.torneio
+			enviarTorneio(plr)
+		end)
+	end
+end)
+
 ---------------------------------------------------------------------
 -- acoes vindas do cliente
 ---------------------------------------------------------------------
@@ -2169,16 +2354,21 @@ end
 function acoes.interJogar(plr)
 	local t = torneios[plr]
 	if not t or not t.prox or t.fim then return end
-	if partida then
-		remote:FireClient(plr, "msg", "O CAMPO ESTÁ OCUPADO\nEspere a partida que está rolando acabar", 3)
-		return
-	end
+	if emTeleporte[plr] then return end
 	local d = pdata[plr]
 	if d and d.club then
 		local c = clubs[d.club]
 		if c and c.buscando then
 			tirarDaFila(d.club)
 		end
+	end
+	if partida then
+		if podeTeleportar and not ehSala then
+			mandarInterParaSala(plr, t)
+		else
+			remote:FireClient(plr, "msg", "O CAMPO ESTÁ OCUPADO\nEspere a partida que está rolando acabar", 3)
+		end
+		return
 	end
 	iniciarInter(plr, t.prox)
 end
@@ -2521,7 +2711,9 @@ RunService.Heartbeat:Connect(function(dt)
 	tFila = tFila + dt
 	if tFila >= 1 then
 		tFila = 0
-		if not partida then
+		local podeComecar = not partida or (podeTeleportar and not ehSala)
+		if podeComecar then
+			local comecar = partida and mandarPartidaParaSala or iniciarPartida
 			-- confere se os clubes da fila ainda tem gente suficiente
 			for i = #fila, 1, -1 do
 				local c = clubs[fila[i]]
@@ -2532,14 +2724,14 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 			if #fila >= 2 then
 				local a, b = table.remove(fila, 1), table.remove(fila, 1)
-				iniciarPartida(a, b, false)
+				comecar(a, b, false)
 			elseif #fila == 1 and agora - clubs[fila[1]].buscaDesde >= C.ESPERA_BOT_SEG then
 				local a = table.remove(fila, 1)
 				local opcoes = {}
 				for _, t in ipairs(C.Times) do
 					if t.id ~= a then table.insert(opcoes, t.id) end
 				end
-				iniciarPartida(a, opcoes[math.random(1, #opcoes)], true)
+				comecar(a, opcoes[math.random(1, #opcoes)], true)
 			end
 		end
 	end
