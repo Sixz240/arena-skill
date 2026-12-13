@@ -1140,6 +1140,11 @@ local function fazerCarrinho()
 	local f = hum.MoveDirection.Magnitude > 0.1 and hum.MoveDirection.Unit or Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z).Unit
 	root.CFrame = CFrame.lookAt(root.Position, root.Position + f)
 	impulso(f, 52, 0.4)
+	-- para a animacao de correr para a pose do carrinho aparecer limpa
+	local animador = hum:FindFirstChildOfClass("Animator")
+	if animador then
+		for _, t in ipairs(animador:GetPlayingAnimationTracks()) do t:Stop(0.05) end
+	end
 	remote:FireServer("carrinho")
 end
 

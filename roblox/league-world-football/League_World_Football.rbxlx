@@ -809,6 +809,33 @@ local function roubar(m, chance)
 	return false
 end
 
+-- pose do carrinho: corpo deitado para tras, perna da frente esticada na bola,
+-- perna de tras dobrada e bracos abertos (muda o C0 dos motores, que replica)
+local C0Original = {} -- [Motor6D] = CFrame
+local POSE = {
+	Root = CFrame.new(0, -1.7, 0) * CFrame.Angles(math.rad(62), 0, 0),
+	RightHip = CFrame.Angles(math.rad(22), 0, 0),
+	RightKnee = CFrame.Angles(math.rad(-4), 0, 0),
+	LeftHip = CFrame.Angles(math.rad(-28), 0, 0),
+	LeftKnee = CFrame.Angles(math.rad(-105), 0, 0),
+	RightShoulder = CFrame.Angles(0, 0, math.rad(75)),
+	LeftShoulder = CFrame.Angles(0, 0, math.rad(-75)),
+	Neck = CFrame.Angles(math.rad(-35), 0, 0),
+}
+local function poseCarrinho(m, ligar)
+	for _, mt in ipairs(m:GetDescendants()) do
+		if mt:IsA("Motor6D") and POSE[mt.Name] then
+			if C0Original[mt] == nil then
+				C0Original[mt] = mt.C0
+				mt.AncestryChanged:Connect(function()
+					if not mt.Parent then C0Original[mt] = nil end
+				end)
+			end
+			mt.C0 = ligar and (C0Original[mt] * POSE[mt.Name]) or C0Original[mt]
+		end
+	end
+end
+
 local deslizando = {} -- [model] = {ate=, acertados={}}
 local faltaPendente = nil
 local ultimoCarrinho = {}
@@ -838,7 +865,15 @@ local function carrinho(m)
 			game:GetService("Debris"):AddItem(lv, 0.35)
 		end
 	end
-	derrubar(m, 0.9)
+	local hum = m:FindFirstChildOfClass("Humanoid")
+	local velAntes = hum and hum.WalkSpeed
+	if hum then hum.WalkSpeed = 0 end
+	poseCarrinho(m, true)
+	task.delay(0.85, function()
+		if not m.Parent then return end
+		poseCarrinho(m, false)
+		if hum and hum.WalkSpeed == 0 and velAntes and velAntes > 0 then hum.WalkSpeed = velAntes end
+	end)
 	return true
 end
 
@@ -2141,9 +2176,13 @@ RunService.Heartbeat:Connect(function(dt)
 							local cobrador = partida.cobranca and partida.cobranca.m == o
 							if ro and not cobrador and (ro.Position - r.Position).Magnitude < 5 then
 								s.acertados[o] = true
-								-- falta: acertou quem estava sem a bola, ou chegou por tras
 								local porTras = flat(r.CFrame.LookVector):Dot(flat(ro.CFrame.LookVector)) > 0.55
-								if not s.tocouBola and not faltaPendente and (dono ~= o or porTras) then
+								-- pegou a bola antes? o pe da frente chega na bola primeiro
+								local pe = r.Position + flat(r.CFrame.LookVector) * 3
+								local naBola = s.tocouBola or (dono == o and flat(bola.Position - pe).Magnitude < 2.8)
+								if naBola then s.tocouBola = true end
+								-- falta: acertou o jogador antes da bola, ou chegou por tras
+								if not faltaPendente and (not naBola or porTras) then
 									faltaPendente = { autor = m, vitima = o, pos = ro.Position }
 								end
 								if dono == o then
@@ -2194,6 +2233,13 @@ RunService.Heartbeat:Connect(function(dt)
 						end
 						for _, q in ipairs(quem) do
 							local alvo, empurrao = q[1], q[2]
+							local autor = (alvo == B) and A or B
+							local ia, iv = participantes[autor.m], participantes[alvo.m]
+							if ia and iv and ia.lado ~= iv.lado and dono == alvo.m and not faltaPendente
+								and flat(autor.v).Magnitude > 1
+								and flat(autor.v).Unit:Dot(flat(alvo.r.CFrame.LookVector)) > 0.55 then
+								faltaPendente = { autor = autor.m, vitima = alvo.m, pos = alvo.r.Position }
+							end
 							quedaAte[alvo.m] = agora + 3
 							derrubar(alvo.m, 1.2)
 							alvo.r.AssemblyLinearVelocity = empurrao * 0.9 + Vector3.new(0, 14, 0)
@@ -3500,6 +3546,11 @@ local function fazerCarrinho()
 	local f = hum.MoveDirection.Magnitude > 0.1 and hum.MoveDirection.Unit or Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z).Unit
 	root.CFrame = CFrame.lookAt(root.Position, root.Position + f)
 	impulso(f, 52, 0.4)
+	-- para a animacao de correr para a pose do carrinho aparecer limpa
+	local animador = hum:FindFirstChildOfClass("Animator")
+	if animador then
+		for _, t in ipairs(animador:GetPlayingAnimationTracks()) do t:Stop(0.05) end
+	end
 	remote:FireServer("carrinho")
 end
 
