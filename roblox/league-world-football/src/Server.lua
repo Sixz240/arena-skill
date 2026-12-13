@@ -442,9 +442,10 @@ local function estilizarBoneco(model)
 				local raio = 0.86
 				local cab = bolinha("LWFCabeca", parte, raio * 2, CFrame.new(0, 0.22, 0), BRANCO)
 				rostinho(cab, raio)
-				-- cabelo: bola um pouco maior, para cima e para tras (franja em cima da testa)
+				-- cabelo: bola quase do tamanho da cabeca, so um pouco acima e atras = touca justa
+				-- (de frente aparece a franja na testa, de lado nao vira uma segunda bola)
 				local cor = CABELOS[math.random(1, #CABELOS)]
-				bolinha("LWFCabelo", cab, raio * 1.96, CFrame.new(0, raio * 0.42, raio * 0.18), cor)
+				bolinha("LWFCabelo", cab, raio * 2.08, CFrame.new(0, raio * 0.12, raio * 0.08), cor)
 				bolinha("LWFJunta", parte, 0.42, CFrame.new(juntaCima[parte] or Vector3.new(0, -raio * 0.85, 0)), JUNTA) -- pescoco
 			elseif n == "UpperTorso" then
 				local cint = juntaCima[parte] or Vector3.new(0, -Y / 2, 0)
