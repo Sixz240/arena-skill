@@ -1258,6 +1258,29 @@ UserInputService.InputBegan:Connect(function(input, processado)
 	end
 end)
 
+-- a bola no pe de quem eu controlo e desenhada aqui, sem o atraso da internet
+local CHAO_CLI = C.ALTURA_CAMPO
+RunService.RenderStepped:Connect(function()
+	local bola = workspace:FindFirstChild("Bola")
+	local dv = bola and bola:FindFirstChild("Dono")
+	local meu = player.Character
+	if not (dv and meu and dv.Value == meu and bola.Anchored) then return end
+	local root = meu:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	local S = meu:GetScale()
+	local f = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+	if f.Magnitude < 1e-3 then return end
+	f = f.Unit
+	local pos
+	if souGoleiro then
+		pos = root.Position + f * 1.5 * S + Vector3.new(0, 0.35 * S, 0)
+	else
+		pos = root.Position + f * 2.3 * S + Vector3.new(0, -1.9 * S, 0)
+	end
+	if pos.Y < CHAO_CLI + 1.1 then pos = Vector3.new(pos.X, CHAO_CLI + 1.1, pos.Z) end
+	bola.CFrame = CFrame.new(pos) * bola.CFrame.Rotation
+end)
+
 -- barra de forca e camera travada
 RunService.RenderStepped:Connect(function()
 	if carregando then

@@ -658,7 +658,7 @@ bola.Shape = Enum.PartType.Ball
 bola.Size = Vector3.new(2.2, 2.2, 2.2)
 bola.Color = Color3.fromRGB(250, 250, 250)
 bola.Material = Enum.Material.SmoothPlastic
-bola.CustomPhysicalProperties = PhysicalProperties.new(0.35, 0.35, 0.55, 1, 1)
+bola.CustomPhysicalProperties = PhysicalProperties.new(0.35, 0.45, 0.45, 1, 1)
 bola.Position = Vector3.new(0, 30, 0)
 bola.Anchored = true
 bola.Parent = workspace
@@ -671,6 +671,44 @@ do
 	hl.DepthMode = Enum.HighlightDepthMode.Occluded
 	hl.Parent = bola
 end
+
+do
+	-- gomos pretos (12 pentagonos, como bola classica)
+	local phi = (1 + math.sqrt(5)) / 2
+	local vs = {}
+	for _, a1 in ipairs({ -1, 1 }) do
+		for _, b1 in ipairs({ -1, 1 }) do
+			table.insert(vs, Vector3.new(0, a1, b1 * phi))
+			table.insert(vs, Vector3.new(a1, b1 * phi, 0))
+			table.insert(vs, Vector3.new(b1 * phi, 0, a1))
+		end
+	end
+	local raio = bola.Size.X / 2
+	for _, v in ipairs(vs) do
+		local n = v.Unit
+		local g = Instance.new("Part")
+		g.Name = "Gomo"
+		g.Shape = Enum.PartType.Cylinder
+		g.Size = Vector3.new(0.06, 0.66, 0.66)
+		g.Color = Color3.fromRGB(22, 22, 26)
+		g.Material = Enum.Material.SmoothPlastic
+		g.CanCollide = false
+		g.CanTouch = false
+		g.CanQuery = false
+		g.Massless = true
+		local pos = bola.Position + n * (raio - 0.02)
+		g.CFrame = CFrame.lookAt(pos, pos + n) * CFrame.Angles(0, math.rad(90), 0)
+		local w = Instance.new("WeldConstraint")
+		w.Part0 = bola
+		w.Part1 = g
+		w.Parent = g
+		g.Parent = bola
+	end
+end
+local donoValor = Instance.new("ObjectValue")
+donoValor.Name = "Dono"
+donoValor.Parent = bola
+local poseSegurando = nil -- goleiro com a bola nas maos
 
 local dono = nil          -- model que esta com a bola
 local donoDesde = 0
@@ -912,18 +950,28 @@ local POSE = {
 	LeftShoulder = CFrame.Angles(0, 0, math.rad(-75)),
 	Neck = CFrame.Angles(math.rad(-35), 0, 0),
 }
-local function poseCarrinho(m, ligar)
+local POSE_GOLEIRO = {
+	-- bracos para frente, segurando a bola no peito
+	RightShoulder = CFrame.Angles(math.rad(75), 0, math.rad(12)),
+	LeftShoulder = CFrame.Angles(math.rad(75), 0, math.rad(-12)),
+	RightElbow = CFrame.Angles(math.rad(35), 0, 0),
+	LeftElbow = CFrame.Angles(math.rad(35), 0, 0),
+}
+local function aplicarPose(m, ligar, tabela)
 	for _, mt in ipairs(m:GetDescendants()) do
-		if mt:IsA("Motor6D") and POSE[mt.Name] then
+		if mt:IsA("Motor6D") and tabela[mt.Name] then
 			if C0Original[mt] == nil then
 				C0Original[mt] = mt.C0
 				mt.AncestryChanged:Connect(function()
 					if not mt.Parent then C0Original[mt] = nil end
 				end)
 			end
-			mt.C0 = ligar and (C0Original[mt] * POSE[mt.Name]) or C0Original[mt]
+			mt.C0 = ligar and (C0Original[mt] * tabela[mt.Name]) or C0Original[mt]
 		end
 	end
+end
+local function poseCarrinho(m, ligar)
+	aplicarPose(m, ligar, POSE)
 end
 
 local deslizando = {} -- [model] = {ate=, acertados={}}
@@ -2208,6 +2256,15 @@ local tFila = 0
 RunService.Heartbeat:Connect(function(dt)
 	local agora = os.clock()
 
+	if donoValor.Value ~= dono then donoValor.Value = dono end
+	local querPose = nil
+	if dono and participantes[dono] and participantes[dono].gk and not emRagdoll(dono) then querPose = dono end
+	if querPose ~= poseSegurando then
+		if poseSegurando and poseSegurando.Parent then aplicarPose(poseSegurando, false, POSE_GOLEIRO) end
+		if querPose then aplicarPose(querPose, true, POSE_GOLEIRO) end
+		poseSegurando = querPose
+	end
+
 	-- bola grudada no pe de quem esta com ela
 	if dono then
 		local r = raiz(dono)
@@ -2216,14 +2273,29 @@ RunService.Heartbeat:Connect(function(dt)
 			soltarBola(r and r.AssemblyLinearVelocity or Vector3.zero)
 		else
 			local f = flat(r.CFrame.LookVector)
-			local pos = r.Position + f * (info.gk and 1.8 or 2.6) + Vector3.new(0, info.gk and 0 or -1.9, 0)
+			local S = dono:GetScale()
+			local pos
+			if info.gk then
+				-- nas maos, na frente do peito
+				pos = r.Position + f * 1.5 * S + Vector3.new(0, 0.35 * S, 0)
+			else
+				pos = r.Position + f * 2.3 * S + Vector3.new(0, -1.9 * S, 0)
+				-- quem e controlado por jogador chega aqui com atraso: adianta pela velocidade
+				pos = pos + flat(r.AssemblyLinearVelocity) * 0.08
+			end
 			if pos.Y < CHAO + 1.1 then pos = Vector3.new(pos.X, CHAO + 1.1, pos.Z) end
 			bola.Anchored = true
 			bola.CanCollide = false
 			bola.CFrame = CFrame.new(pos) * bola.CFrame.Rotation * CFrame.Angles(-r.AssemblyLinearVelocity.Magnitude * dt * 0.4, 0, 0)
 			if partida then partida.ultimoToque = dono end
 		end
-	elseif partida and partida.estado == "jogando" then
+	elseif not bola.Anchored and bola.Position.Y < CHAO + 1.4 then
+		-- rolando no chao: atrito da grama
+		local v = bola.AssemblyLinearVelocity
+		local k = math.max(0, 1 - 0.55 * dt)
+		bola.AssemblyLinearVelocity = Vector3.new(v.X * k, v.Y, v.Z * k)
+	end
+	if not dono and partida and partida.estado == "jogando" then
 		-- alguem pega a bola solta
 		local bp = bola.Position
 		local vel = bola.AssemblyLinearVelocity.Magnitude
