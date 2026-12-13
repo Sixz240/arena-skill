@@ -494,42 +494,19 @@ local function bolinha(nome, parte, d, cf, cor)
 end
 
 local function rostinho(cabeca, raio)
-	local placa = Instance.new("Part")
-	placa.Name = "LWFRosto"
-	placa.Size = Vector3.new(raio * 1.3, raio * 1.1, 0.05)
-	placa.Transparency = 1
-	placa.CanCollide = false
-	placa.CanTouch = false
-	placa.CanQuery = false
-	placa.Massless = true
-	placa.CFrame = cabeca.CFrame * CFrame.new(0, -raio * 0.12, -(raio + 0.02))
-	local w = Instance.new("WeldConstraint")
-	w.Part0 = cabeca
-	w.Part1 = placa
-	w.Parent = placa
-	local sg = Instance.new("SurfaceGui")
-	sg.Face = Enum.NormalId.Front
-	sg.CanvasSize = Vector2.new(130, 110)
-	sg.LightInfluence = 0
-	sg.Parent = placa
-	local function pedaco(x, y, lx, ly, cor)
-		local f = Instance.new("Frame")
-		f.AnchorPoint = Vector2.new(0.5, 0.5)
-		f.Position = UDim2.fromOffset(x, y)
-		f.Size = UDim2.fromOffset(lx, ly)
-		f.BackgroundColor3 = cor or Color3.fromRGB(20, 20, 24)
-		f.BorderSizePixel = 0
-		local c = Instance.new("UICorner")
-		c.CornerRadius = UDim.new(1, 0)
-		c.Parent = f
-		f.Parent = sg
+	-- rosto feito de pecas de verdade soldadas na cabeca (sempre aparece, de qualquer angulo)
+	local PRETO = Color3.fromRGB(20, 20, 24)
+	local function naCasca(x, y) -- ponto na superficie da frente da bola (frente = -Z)
+		local z = -math.sqrt(math.max(0, 1 - x * x - y * y)) * raio
+		return CFrame.lookAt(Vector3.new(x * raio, y * raio, z), Vector3.new(x * raio, y * raio, z) * 2)
 	end
-	pedaco(46, 46, 12, 20)  -- olho esquerdo
-	pedaco(84, 46, 12, 20)  -- olho direito
-	pedaco(46, 26, 20, 5)   -- sobrancelha
-	pedaco(84, 26, 20, 5)   -- sobrancelha
-	pedaco(65, 82, 24, 6)   -- boca
-	placa.Parent = cabeca
+	for _, sx in ipairs({ -1, 1 }) do
+		bolinha("LWFRosto", cabeca, raio * 0.22, naCasca(sx * 0.3, 0.02) * CFrame.new(0, 0, raio * 0.06), PRETO) -- olho
+		pecaVisual("LWFRosto", cabeca, Vector3.new(raio * 0.3, raio * 0.06, raio * 0.08), Enum.PartType.Block,
+			naCasca(sx * 0.3, 0.27) * CFrame.Angles(0, 0, math.rad(-sx * 6)), PRETO) -- sobrancelha
+	end
+	pecaVisual("LWFRosto", cabeca, Vector3.new(raio * 0.34, raio * 0.07, raio * 0.08), Enum.PartType.Block,
+		naCasca(0, -0.38), PRETO) -- boca
 end
 
 local function lado(nome) -- +1 para pecas da esquerda (deslocar para dentro = +X)
