@@ -29799,7 +29799,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.211", DATA_V = "13/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.212", DATA_V = "13/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -38670,6 +38670,9 @@ if (typeof module !== "undefined") module.exports = Motor;
   function kickoffBase(R){ var a = trechos(), s = a[0]; for (var i = 1; i < a.length; i++) if (a[i].R <= R) s = a[i]; return s.t + (R - s.R) * s.p; }
   // rodada avulsa: o admin mudou só aquela rodada (config/avulso/{R} = t)
   function kickoff(R){ var av = (S.config && S.config.avulso) || {}; return +av[R] > 0 ? +av[R] : kickoffBase(R); }
+  function koJogo(k, R, i){ var j = S.config && S.config.jogos, t = j && j[k] && j[k][R] && +j[k][R][i]; return t > 0 ? t : kickoff(R); }
+  function rodadaTemAntecipado(k, R){ var j = S.config && S.config.jogos, r = j && j[k] && j[k][R]; if (!r) return false; return Object.keys(r).some(function(i){ return +r[i] > 0 && +r[i] <= agora(); }); }
+  function maiorRodadaAntecipada(k){ var j = S.config && S.config.jogos, g = j && j[k], m = -1; if (!g) return m; Object.keys(g).forEach(function(R){ Object.keys(g[R] || {}).forEach(function(i){ if (+g[R][i] > 0 && +g[R][i] <= agora()) m = Math.max(m, +R); }); }); return m; }
   // maior rodada que já começou até o instante t
   function rodadaAte(t){ var a = trechos(), R = 0;
     for (var i = a.length - 1; i >= 0; i--) { var s = a[i]; if (t >= s.t || i === 0) { R = s.R + Math.floor((t - s.t) / s.p); if (i < a.length - 1) R = Math.min(R, a[i + 1].R - 1); break; } }
@@ -38872,14 +38875,16 @@ if (typeof module !== "undefined") module.exports = Motor;
   var gerando = {};
   function gerarPendentes(k){
     if (!inicio()) return Promise.resolve(); if (gerando[k]) return gerando[k]; var pr = [], ini = r0(k), fimR = rodadaAte(agora());
-    for (var R = Math.max(ini, fimR - RODADAS * 2); R <= fimR; R++) {
-      if (kickoff(R) > agora()) break;
+    var ateR = Math.max(fimR, maiorRodadaAntecipada(k));
+    for (var R = Math.max(ini, fimR - RODADAS * 2); R <= ateR; R++) {
+      if (kickoff(R) > agora()) { if (rodadaTemAntecipado(k, R)) {} else if (R > fimR) continue; else break; }
       if (R > 0 && R % RODADAS === 0 && (!temporadaFechada(R / RODADAS - 1) || !playoffsResolvidos(R / RODADAS - 1))) { setTimeout(verificarTemporada, 0); break; } // e espera os playoffs // primeiro fecha a temporada (subida/rebaixamento)
       jogosDaRodada(k, R).forEach(function(par, i){
         if (S.partidas[k] && S.partidas[k][R] && S.partidas[k][R][i]) return;
+        if (koJogo(k, R, i) > agora()) return; // jogo com data mudada pelo admin: espera o horário dele
         var A = timePorId(k, par[0]), B = timePorId(k, par[1]); if (!A || !B) return;
         var res = simular(k + ":" + R + ":" + i + ":" + inicio(), A, B, escDe(A, R), escDe(B, R));
-        var rec = { casa: A.id, fora: B.id, nc: A.nome, nf: B.nome, ec: A.escudo, ef: B.escudo, ko: kickoff(R), T: res.T, ev: res.ev, g: res.g, publico: res.publico, renda: res.renda, estadio: res.estadio, xi: res.xi, form: res.form, part: res.part, les: res.les, exp: res.exp };
+        var rec = { casa: A.id, fora: B.id, nc: A.nome, nf: B.nome, ec: A.escudo, ef: B.escudo, ko: koJogo(k, R, i), T: res.T, ev: res.ev, g: res.g, publico: res.publico, renda: res.renda, estadio: res.estadio, xi: res.xi, form: res.form, part: res.part, les: res.les, exp: res.exp };
         setLocal("partidas/" + k + "/" + R + "/" + i, rec); // a rodada seguinte já sabe quem se machucou
         pr.push(transacao("partidas/" + k + "/" + R + "/" + i, function(cur){ return cur || rec; }));
       });
@@ -39304,9 +39309,22 @@ if (typeof module !== "undefined") module.exports = Motor;
     if (R === 0) return Promise.all([gravar("config/inicio", t), gravar("config/passoH", horas), gravar("config/agenda", null), gravar("config/avulso", null)]).then(function(){ return { R: 0 }; });
     return Promise.all([gravar("config/agenda", ag), gravar("config/avulso", av)]).then(function(ok){ return { R: R, ok: ok[0] }; });
   }
+  // muda a data e a hora de UM jogo (grupo k, rodada R, jogo i). t = null volta pro horário da rodada.
+  function mudarJogo(k, R, i, t){
+    if (!admin()) return Promise.resolve({ erro: "Só o admin." });
+    if (!inicio()) return Promise.resolve({ erro: "A temporada ainda não começou." });
+    if (partida(k, R, i)) return Promise.resolve({ erro: "Esse jogo já foi jogado. Não dá pra mudar." });
+    if (koJogo(k, R, i) <= agora()) return Promise.resolve({ erro: "Esse jogo já começou. Não dá pra mudar." });
+    var cam = "config/jogos/" + k + "/" + R + "/" + i;
+    if (t == null) return gravar(cam, null).then(function(ok){ return { ok: ok, t: kickoff(R) }; });
+    t = +t; var lim = kickoff(ultimaRodadaDa(Math.floor(R / RODADAS)));
+    if (!(t > agora() + 30e3)) return Promise.resolve({ erro: "Escolha uma data e hora no futuro." });
+    if (t > lim) return Promise.resolve({ erro: "Tem que ser até a última rodada da temporada (" + dataHora(lim) + "), senão a temporada não fecha." });
+    return gravar(cam, t).then(function(ok){ return { ok: ok, t: t }; });
+  }
   function reiniciarTemporada(minutos){
     if (!admin()) return Promise.resolve();
-    return Promise.all([gravar("partidas", {}), gravar("temporadas", {}), gravar("config/inicio", agora() + minutos * 60e3), gravar("config/agenda", null), gravar("config/avulso", null), gravar("config/passoH", null), gravar("ligasInfo", {})]);
+    return Promise.all([gravar("partidas", {}), gravar("temporadas", {}), gravar("config/inicio", agora() + minutos * 60e3), gravar("config/agenda", null), gravar("config/avulso", null), gravar("config/jogos", null), gravar("config/passoH", null), gravar("ligasInfo", {})]);
   }
 
   // ---------- telas ----------
@@ -39360,7 +39378,7 @@ if (typeof module !== "undefined") module.exports = Motor;
   function linhaJogo(k, R, i, par){
     var p = partida(k, R, i), A = timePorId(k, par[0]) || {}, B = timePorId(k, par[1]) || {}, st = estadoJogo(p), mt = meuTime();
     var meu = mt && (par[0] === mt.time.id || par[1] === mt.time.id), pc = p && !st.antes ? (st.fim ? p.g : placarAte(p)) : null;
-    var antes = !p ? (kickoff(R) > agora() ? dataHora(kickoff(R)) : "preparando…") : st.txt;
+    var kj = koJogo(k, R, i), antes = !p ? (kj > agora() ? dataHora(kj) + (kj !== kickoff(R) ? " 📅" : "") : "preparando…") : st.txt;
     return '<div class="pt-jogo"' + (meu ? ' style="background:#1d2a10"' : "") + '>' + imgEscudo(A.escudo, 22) + '<span class="n">' + esc(A.nome || "?") + '</span><b style="min-width:42px;text-align:center">' + (pc ? pc[0] + " x " + pc[1] : "x") + '</b><span class="n" style="text-align:right">' + esc(B.nome || "?") + "</span>" + imgEscudo(B.escudo, 22) +
       '</div><div style="display:flex;justify-content:space-between;align-items:center;font-size:.72rem;opacity:.9;margin:2px 0 6px"><span class="' + (st.vivo ? "pt-vivo" : "") + '">' + esc(antes) + "</span>" + (p && !st.antes ? '<button class="pt-btn" data-ver="' + esc(k + "|" + R + "|" + i) + '" style="padding:.25rem .6rem;font-size:.75rem;background:' + (st.vivo ? "#b3261e" : "#1f4f7a") + '">' + (st.vivo ? "📺 Assistir ao vivo" : "📺 Ver o jogo") + "</button>" : "") + "</div>";
   }
@@ -39417,7 +39435,7 @@ if (typeof module !== "undefined") module.exports = Motor;
     while (rasc.subs.length < 3) rasc.subs.push({ min: "", sai: "", entra: "" });
     var adv = prox ? timePorId(k, prox.par[0] === t.id ? prox.par[1] : prox.par[0]) : null, roles = FORM[rasc.form], foraE = indisponiveis(t.id, R);
     var opts = function(sel, filtro){ return '<option value="">—</option>' + (t.elenco || []).filter(filtro || function(){ return true; }).map(function(j){ return '<option value="' + j.id + '"' + (j.id === sel ? " selected" : "") + ">" + esc(j.nome) + " (" + j.pos + " " + j.nivel + ")" + (foraE[j.id] ? " " + seloFora(foraE[j.id]) : "") + "</option>"; }).join(""); };
-    var h = '<div class="pt-card"><b>📋 Escalação</b><div style="font-size:.8rem;opacity:.85;margin:.3rem 0">Vale para a ' + (prox ? nomeRodada(prox.R) + " • " + (prox.par[0] === t.id ? "em casa" : "fora") + " contra <b>" + esc(adv ? adv.nome : "?") + "</b> • " + dataHora(kickoff(prox.R)) : "próximo jogo") + ". Depois que o jogo começa, a escalação fica travada e o que você salvar vale para o jogo seguinte.</div>" +
+    var h = '<div class="pt-card"><b>📋 Escalação</b><div style="font-size:.8rem;opacity:.85;margin:.3rem 0">Vale para a ' + (prox ? nomeRodada(prox.R) + " • " + (prox.par[0] === t.id ? "em casa" : "fora") + " contra <b>" + esc(adv ? adv.nome : "?") + "</b> • " + dataHora(koJogo(k, prox.R, prox.i)) : "próximo jogo") + ". Depois que o jogo começa, a escalação fica travada e o que você salvar vale para o jogo seguinte.</div>" +
       (Object.keys(foraE).some(function(id){ return jogPorId(t, id); }) ? '<div style="font-size:.8rem;color:#ff9f6b;margin:.2rem 0 .4rem">Fora deste jogo: ' + Object.keys(foraE).filter(function(id){ return jogPorId(t, id); }).map(function(id){ return esc(sobrenome(jogPorId(t, id))) + " (" + seloFora(foraE[id]) + ")"; }).join(", ") + "</div>" : "") +
       'Esquema: <select id="pt-form">' + Object.keys(FORM).map(function(f){ return "<option" + (f === rasc.form ? " selected" : "") + ">" + f + "</option>"; }).join("") + "</select></div>";
     h += '<div class="pt-card">' + roles.map(function(role, i){ return '<div style="display:flex;gap:.4rem;align-items:center;margin:.2rem 0"><b style="width:3rem;font-size:.8rem">' + role + '</b><select data-xi="' + i + '" style="flex:1">' + opts(rasc.xi[i]) + "</select></div>"; }).join("") + "</div>";
@@ -39681,7 +39699,14 @@ if (typeof module !== "undefined") module.exports = Motor;
       '<div id="adm-ag-pbox"><label style="font-size:.78rem">As seguintes, uma a cada:</label><select id="adm-ag-passo" style="' + I + '">' +
       [[1, "1 hora"], [2, "2 horas"], [6, "6 horas"], [12, "12 horas"], [24, "24 horas (1 por dia)"], [48, "2 dias"], [72, "3 dias"], [168, "1 semana"]].map(function(o){ return '<option value="' + o[0] + '">' + o[1] + "</option>"; }).join("") + "</select></div>" +
       '<button type="button" id="adm-ag-salvar" style="margin:0;background:#238636">💾 Salvar data e hora</button>' +
-      '<div id="adm-ag-lista" style="font-size:.78rem;margin-top:.4rem"></div>';
+      '<div id="adm-ag-lista" style="font-size:.78rem;margin-top:.4rem;max-height:220px;overflow:auto"></div>' +
+      '<div style="margin-top:.6rem;border-top:1px solid #30363d;padding-top:.5rem"><b style="color:#f0c040">⚽ Mudar um jogo só</b>' +
+      '<div style="font-size:.75rem;opacity:.8;margin:.2rem 0">Escolha a divisão, depois o jogo, e coloque a data e a hora nova.</div>' +
+      '<label style="font-size:.78rem">Divisão:</label><select id="adm-jg-grupo" style="' + I + '"></select>' +
+      '<label style="font-size:.78rem">Jogo:</label><select id="adm-jg-jogo" style="' + I + '"></select>' +
+      '<label style="font-size:.78rem">Nova data e hora:</label><input id="adm-jg-quando" type="datetime-local" style="' + I + '">' +
+      '<div style="display:flex;gap:.3rem;flex-wrap:wrap"><button type="button" id="adm-jg-salvar" style="margin:0;background:#238636">💾 Salvar o jogo</button><button type="button" class="sec" id="adm-jg-volta" style="margin:0">↩️ Voltar pro horário da rodada</button></div>' +
+      '<div id="adm-jg-msg" style="font-size:.8rem;margin:.35rem 0"></div></div>';
     c.appendChild(ag);
     p.appendChild(c);
     var dicas = null, fotoUp = null, ultNome = null;
@@ -39698,6 +39723,32 @@ if (typeof module !== "undefined") module.exports = Motor;
       lista.querySelectorAll("[data-agr]").forEach(function(d){ d.onclick = function(){ agRod = +d.getAttribute("data-agr"); preencherAgenda(); }; }); }
     function preencherAgenda(){ listaAgenda(); if (!inicio() || agRod == null) return; $("adm-ag-quando").value = paraInput(kickoff(agRod)); var ps = passoAtual(agRod), sel = $("adm-ag-passo"); if (!sel.querySelector('option[value="' + ps + '"]')) sel.insertAdjacentHTML("beforeend", '<option value="' + ps + '">' + ps + " horas</option>"); sel.value = String(ps); }
     $("adm-ag-rod").onchange = function(){ agRod = +this.value; preencherAgenda(); };
+    // ---- um jogo só ----
+    var jgGrupo = null, jgSel = null;
+    function jogosAbertos(k){ var out = [], P = Math.max(0, rodadaAte(agora()) - RODADAS), T = Math.floor(Math.max(0, rodadaAte(agora())) / RODADAS), fim = ultimaRodadaDa(T);
+      if (proximaRodada() > fim) fim = ultimaRodadaDa(T + 1);
+      for (var R = Math.max(P, r0(k)); R <= fim; R++) jogosDaRodada(k, R).forEach(function(par, i){ if (!partida(k, R, i) && koJogo(k, R, i) > agora()) out.push({ R: R, i: i, par: par }); });
+      return out.sort(function(a, b){ return koJogo(k, a.R, a.i) - koJogo(k, b.R, b.i) || a.R - b.R || a.i - b.i; }); }
+    function preencherJogos(){ var gs = $("adm-jg-grupo"), js = $("adm-jg-jogo"); if (!gs) return;
+      var grupos = todosGrupos(); if (!inicio() || !grupos.length) { gs.innerHTML = "<option>Sem divisões com times</option>"; js.innerHTML = ""; return; }
+      if (jgGrupo == null || grupos.indexOf(jgGrupo) < 0) jgGrupo = grupos[0];
+      gs.innerHTML = grupos.map(function(k){ return '<option value="' + esc(k) + '"' + (k === jgGrupo ? " selected" : "") + ">" + esc(nomeGrupo(k)) + "</option>"; }).join("");
+      var lst = jogosAbertos(jgGrupo); if (!lst.length) { js.innerHTML = "<option>Nenhum jogo pra mudar</option>"; jgSel = null; return; }
+      if (!jgSel || !lst.some(function(x){ return x.R === jgSel.R && x.i === jgSel.i; })) jgSel = lst[0];
+      js.innerHTML = lst.map(function(x){ var A = timePorId(jgGrupo, x.par[0]) || {}, B = timePorId(jgGrupo, x.par[1]) || {}, kj = koJogo(jgGrupo, x.R, x.i);
+        return '<option value="' + x.R + ":" + x.i + '"' + (x.R === jgSel.R && x.i === jgSel.i ? " selected" : "") + ">" + esc((A.nome || "?") + " x " + (B.nome || "?")) + " • R" + (x.R % RODADAS + 1) + " • " + esc(dataHora(kj)) + (kj !== kickoff(x.R) ? " (mudado)" : "") + "</option>"; }).join("");
+      $("adm-jg-quando").value = paraInput(koJogo(jgGrupo, jgSel.R, jgSel.i)); }
+    $("adm-jg-grupo").onchange = function(){ jgGrupo = this.value; jgSel = null; preencherJogos(); };
+    $("adm-jg-jogo").onchange = function(){ var v = this.value.split(":"); jgSel = { R: +v[0], i: +v[1] }; preencherJogos(); };
+    function nomeJogo(){ var par = jogosDaRodada(jgGrupo, jgSel.R)[jgSel.i] || [], A = timePorId(jgGrupo, par[0]) || {}, B = timePorId(jgGrupo, par[1]) || {}; return (A.nome || "?") + " x " + (B.nome || "?"); }
+    $("adm-jg-salvar").onclick = function(){
+      if (!jgSel) { $("adm-jg-msg").textContent = "Escolha um jogo."; return; }
+      var v = $("adm-jg-quando").value, t = v ? new Date(v).getTime() : NaN; if (!(t > 0)) { $("adm-jg-msg").textContent = "Escolha a data e a hora."; return; }
+      var nm = nomeJogo(); if (!confirm(nm + " (" + nomeGrupo(jgGrupo) + ") vai ser " + dataHora(t) + ". Confirmar?")) return;
+      mudarJogo(jgGrupo, jgSel.R, jgSel.i, t).then(function(r){ $("adm-jg-msg").textContent = r.erro ? "⚠️ " + r.erro : "📅 " + nm + " agora é " + dataHora(r.t) + "." + (r.ok === false ? " (só neste aparelho: " + (S.erro || "sem conexão") + ")" : ""); preencherJogos(); redesenhar(); });
+    };
+    $("adm-jg-volta").onclick = function(){ if (!jgSel) return; var nm = nomeJogo();
+      mudarJogo(jgGrupo, jgSel.R, jgSel.i, null).then(function(r){ $("adm-jg-msg").textContent = r.erro ? "⚠️ " + r.erro : "↩️ " + nm + " voltou pro horário da rodada: " + dataHora(r.t) + "."; preencherJogos(); redesenhar(); }); };
     $("adm-ag-seg").onchange = function(){ $("adm-ag-pbox").style.display = this.checked ? "" : "none"; };
     $("adm-ag-salvar").onclick = function(){
       var v = $("adm-ag-quando").value, t = v ? new Date(v).getTime() : NaN, hs = +$("adm-ag-passo").value, seg = $("adm-ag-seg").checked, R = agRod;
@@ -39705,7 +39756,7 @@ if (typeof module !== "undefined") module.exports = Motor;
       if (!confirm(nomeRodada(R) + " vai começar " + dataHora(t) + (seg ? " e as seguintes a cada " + hs + "h." : ". As outras rodadas não mudam.") + " Os jogos que já aconteceram não mudam. Confirmar?")) return;
       mudarAgenda(t, hs, R, seg).then(function(r){ $("adm-pt-msg").textContent = r.erro ? "⚠️ " + r.erro : "📅 Horário salvo: " + nomeRodada(r.R) + " começa " + dataHora(kickoff(r.R)) + "." + (r.ok === false ? " (só neste aparelho: " + (S.erro || "sem conexão") + ")" : ""); preencherAgenda(); redesenhar(); });
     };
-    $("adm-ag-passo").value = "24"; preencherAgenda(); setInterval(function(){ var q = $("adm-ag-quando"), f = document.activeElement; if (!q || f === q || f === $("adm-ag-passo") || f === $("adm-ag-rod")) return; if (!q.value) preencherAgenda(); else listaAgenda(); }, 3000);
+    $("adm-ag-passo").value = "24"; preencherAgenda(); preencherJogos(); setInterval(function(){ var q = $("adm-ag-quando"), f = document.activeElement; if (!q || f === q || f === $("adm-ag-passo") || f === $("adm-ag-rod")) return; if (!q.value) preencherAgenda(); else listaAgenda(); var f2 = document.activeElement; if (f2 !== $("adm-jg-grupo") && f2 !== $("adm-jg-jogo") && f2 !== $("adm-jg-quando")) { if (!$("adm-jg-quando").value || !jgSel) preencherJogos(); } }, 3000);
     // lista de fotos: cartas do NWS 26 com o nome do jogador + foto enviada + rosto desenhado
     function opcoesFoto(escolherMelhor){
       var sel = $("adm-pt-foto"), nm = $("adm-pt-nome").value, cs = cartasDe(nm), atual = sel.value;
@@ -39731,14 +39782,14 @@ if (typeof module !== "undefined") module.exports = Motor;
     $("adm-pt-limpar").onclick = function(){ if (!confirm("Tirar todos os times bot da liga e liberar os escudos deles? Isso muda a tabela de jogos.")) return; limparBots().then(function(){ $("adm-pt-msg").textContent = "🧹 Bots removidos."; }); };
     $("adm-pt-abrir").onclick = function(){ abrir(); };
     $("adm-pt-teste").onclick = function(){ if (!confirm("Apagar os jogos já feitos e recomeçar a temporada com o 1º jogo daqui a 2 minutos?")) return; reiniciarTemporada(2).then(function(){ $("adm-pt-msg").textContent = "⏩ Temporada recomeçada: 1º jogo daqui a 2 minutos, os seguintes a cada 24h."; preencherAgenda(); }); };
-    $("adm-pt-21h").onclick = function(){ if (!confirm("Apagar os jogos já feitos e recomeçar a temporada amanhã às 21h?")) return; Promise.all([gravar("partidas", {}), gravar("temporadas", {}), gravar("ligasInfo", {}), gravar("config/agenda", null), gravar("config/avulso", null), gravar("config/passoH", null), gravar("config/inicio", proxima21h(agora()))]).then(function(){ $("adm-pt-msg").textContent = "🕘 Temporada começa " + dataHora(inicio()) + "."; preencherAgenda(); }); };
+    $("adm-pt-21h").onclick = function(){ if (!confirm("Apagar os jogos já feitos e recomeçar a temporada amanhã às 21h?")) return; Promise.all([gravar("partidas", {}), gravar("temporadas", {}), gravar("ligasInfo", {}), gravar("config/agenda", null), gravar("config/avulso", null), gravar("config/jogos", null), gravar("config/passoH", null), gravar("config/inicio", proxima21h(agora()))]).then(function(){ $("adm-pt-msg").textContent = "🕘 Temporada começa " + dataHora(inicio()) + "."; preencherAgenda(); }); };
     opcoesFoto(true); preview(); ouvir();
   }
   setInterval(function(){ try { if (admin()) caixaAdmin(); } catch(e){} }, 1500);
 
 
   window.__penalty = { resolverPlayoffs: resolverPlayoffs, playoffsDe: playoffsDe, partida: partida, fazerProposta: fazerProposta, responderProposta: responderProposta, cancelarProposta: cancelarProposta, ofertasDosBots: ofertasDosBots, abrirProposta: abrirProposta, propostas: propostas, minimoBot: minimoBot, indisponiveis: indisponiveis, escDe: escDe, envelhecer: envelhecer, cobrarSalarios: cobrarSalarios, folha: folha, fecharTemporada: fecharTemporada, verificarTemporada: verificarTemporada, aplicarTreinos: aplicarTreinos, mudarTreino: mudarTreino, mandarOlheiro: mandarOlheiro, decidirJovem: decidirJovem, venderJogador: venderJogador, comprarJogador: comprarJogador, abrirPerfil: abrirPerfil, grupoDoTime: grupoDoTime, abrir: abrir, abrirJogo: abrirJogo, rostoSVG: rostoSVG, todosEscudos: todosEscudos, addJogadorReal: addJogadorReal, encherLigaComBots: encherLigaComBots, limparBots: limparBots, criarMeuTime: criarMeuTime, precoSugerido: precoSugerido, estado: S, jogadorGerado: jogadorGerado, cartasDe: cartasDe, NDIV: NDIV,
-    simular: simular, escAuto: escAuto, gerarPendentes: gerarPendentes, jogosDaRodada: jogosDaRodada, classificacao: classificacao, slotsDe: slotsDe, meuTime: meuTime, kickoff: kickoff, rodadaAte: rodadaAte, mudarAgenda: mudarAgenda, proximaRodada: proximaRodada, reiniciarTemporada: reiniciarTemporada, caixa: caixa, partida: partida, rodadaEmFoco: rodadaEmFoco };
+    simular: simular, escAuto: escAuto, gerarPendentes: gerarPendentes, jogosDaRodada: jogosDaRodada, classificacao: classificacao, slotsDe: slotsDe, meuTime: meuTime, kickoff: kickoff, koJogo: koJogo, mudarJogo: mudarJogo, todosGrupos: todosGrupos, rodadaAte: rodadaAte, mudarAgenda: mudarAgenda, proximaRodada: proximaRodada, reiniciarTemporada: reiniciarTemporada, caixa: caixa, partida: partida, rodadaEmFoco: rodadaEmFoco };
 })();
 
 </script>
