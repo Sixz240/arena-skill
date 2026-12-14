@@ -29799,7 +29799,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.209", DATA_V = "13/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.210", DATA_V = "13/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -38663,13 +38663,21 @@ if (typeof module !== "undefined") module.exports = Motor;
   function passo(){ return ((S.config && +S.config.passoH) || 24) * HORA; }
   var pediuInicio = false;
   function garantirInicio(){ if (inicio() || pediuInicio) return; pediuInicio = true; var v = proxima21h(agora()); transacao("config/inicio", function(cur){ return cur || v; }).then(function(){ redesenhar(); }); }
-  function kickoff(R){ return inicio() + R * passo(); }
+  // agenda: o admin pode mudar a data/hora a partir de uma rodada (config/agenda/{R} = {t, h}); as rodadas de antes ficam como estavam
+  function trechos(){ var a = [{ R: 0, t: inicio(), p: passo() }], ag = (S.config && S.config.agenda) || {};
+    Object.keys(ag).forEach(function(k){ var x = ag[k] || {}; if (+x.t > 0 && +k > 0) a.push({ R: +k, t: +x.t, p: Math.max(0.25, +x.h || 24) * HORA }); });
+    return a.sort(function(x, y){ return x.R - y.R; }); }
+  function kickoff(R){ var a = trechos(), s = a[0]; for (var i = 1; i < a.length; i++) if (a[i].R <= R) s = a[i]; return s.t + (R - s.R) * s.p; }
+  // maior rodada que já começou até o instante t (igual ao antigo floor((t - inicio) / passo))
+  function rodadaAte(t){ var a = trechos();
+    for (var i = a.length - 1; i >= 0; i--) { var s = a[i]; if (t >= s.t || i === 0) { var R = s.R + Math.floor((t - s.t) / s.p); if (i < a.length - 1) R = Math.min(R, a[i + 1].R - 1); return R; } }
+    return 0; }
   function nomeRodada(R){ return "Rodada " + (R % RODADAS + 1) + " da temporada " + (Math.floor(R / RODADAS) + 1); }
   function dataHora(t){ var d = new Date(t); return d.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" }) + " às " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); }
   // primeira rodada que um grupo joga (grupos novos entram no calendário a partir da próxima rodada)
-  function r0(k){ var c = (S.ligasInfo[k] || {}).criada || 0; if (!inicio() || c < inicio()) return 0; return Math.floor((c - inicio()) / passo()) + 1; }
-  function proximaRodada(){ if (!inicio()) return 0; var R = Math.max(0, Math.ceil((agora() - inicio()) / passo())); while (kickoff(R) <= agora()) R++; return R; }
-  function rodadaEmFoco(){ if (!inicio()) return 0; var R = Math.max(0, Math.floor((agora() - inicio()) / passo())); if (agora() < kickoff(R) + DUR_MAX) return R; return R + 1; }
+  function r0(k){ var c = (S.ligasInfo[k] || {}).criada || 0; if (!inicio() || c < inicio()) return 0; return rodadaAte(c) + 1; }
+  function proximaRodada(){ if (!inicio()) return 0; var R = Math.max(0, rodadaAte(agora())); while (kickoff(R) <= agora()) R++; return R; }
+  function rodadaEmFoco(){ if (!inicio()) return 0; var R = Math.max(0, rodadaAte(agora())); if (agora() < kickoff(R) + DUR_MAX) return R; return R + 1; }
   var DUR_MAX = (45 + 4 + 15 + 45 + 6) * 60e3;
   function jogosDaRodada(k, R){
     var ids = slotsDe(k).map(function(t){ return t.id; }); while (ids.length < LIGA_TAM) ids.push(null);
@@ -38859,7 +38867,7 @@ if (typeof module !== "undefined") module.exports = Motor;
   // cria as partidas que já começaram e ainda não existem (a primeira pessoa que abrir grava pra todos)
   var gerando = {};
   function gerarPendentes(k){
-    if (!inicio()) return Promise.resolve(); if (gerando[k]) return gerando[k]; var pr = [], ini = r0(k), fimR = Math.floor((agora() - inicio()) / passo());
+    if (!inicio()) return Promise.resolve(); if (gerando[k]) return gerando[k]; var pr = [], ini = r0(k), fimR = rodadaAte(agora());
     for (var R = Math.max(ini, fimR - RODADAS * 2); R <= fimR; R++) {
       if (kickoff(R) > agora()) break;
       if (R > 0 && R % RODADAS === 0 && (!temporadaFechada(R / RODADAS - 1) || !playoffsResolvidos(R / RODADAS - 1))) { setTimeout(verificarTemporada, 0); break; } // e espera os playoffs // primeiro fecha a temporada (subida/rebaixamento)
@@ -38995,10 +39003,10 @@ if (typeof module !== "undefined") module.exports = Motor;
   }
   // fecha a temporada que já acabou (a última rodada terminou) e ainda não foi fechada
   function verificarTemporada(){
-    if (!inicio()) return; var Rn = Math.floor((agora() - inicio()) / passo()); if (Rn < RODADAS - 1) return;
+    if (!inicio()) return; var Rn = rodadaAte(agora()); if (Rn < RODADAS - 1) return;
     var T = Math.floor(Rn / RODADAS); [T - 1, T].forEach(function(x){ if (x >= 0 && !temporadaFechada(x) && agora() >= kickoff(ultimaRodadaDa(x)) + DUR_MAX) fecharTemporada(x); else if (x >= 0 && temporadaFechada(x) && !playoffsResolvidos(x)) resolverPlayoffs(x); });
   }
-  function temporadaAtual(){ return inicio() ? Math.floor(Math.max(0, Math.floor((agora() - inicio()) / passo())) / RODADAS) : 0; }
+  function temporadaAtual(){ return inicio() ? Math.floor(Math.max(0, rodadaAte(agora())) / RODADAS) : 0; }
 
   // chance de pendurar as chuteiras na virada da temporada (jogador real, colocado pelo admin, não se aposenta sozinho)
   function chanceAposentar(idade){ return idade >= 38 ? 1 : idade >= 37 ? 0.75 : idade >= 36 ? 0.5 : idade >= 35 ? 0.3 : 0; }
@@ -39270,9 +39278,22 @@ if (typeof module !== "undefined") module.exports = Motor;
     return gravar("mercado/" + id, p);
   }
   function removerDoMercado(id){ if (!admin()) return; return gravar("mercado/" + id, null); }
+  // muda a data e a hora da próxima rodada (e das seguintes, de "horas" em "horas"). Jogos que já aconteceram não mudam.
+  function mudarAgenda(t, horas){
+    if (!admin()) return Promise.resolve({ erro: "Só o admin." });
+    if (!inicio()) return Promise.resolve({ erro: "A temporada ainda não tem início marcado." });
+    var R = proximaRodada(); t = +t; horas = Math.max(0.25, +horas || 24);
+    if (!(t > agora() + 30e3)) return Promise.resolve({ erro: "Escolha uma data e hora no futuro." });
+    if (R > 0 && t < kickoff(R - 1) + DUR_MAX) return Promise.resolve({ erro: "A rodada anterior ainda está sendo jogada até " + dataHora(kickoff(R - 1) + DUR_MAX) + ". Escolha um horário depois disso." });
+    var ag = {}, velho = (S.config && S.config.agenda) || {};
+    Object.keys(velho).forEach(function(k){ if (+k < R) ag[k] = velho[k]; }); // trechos futuros são trocados pelo novo
+    ag[R] = { t: t, h: horas };
+    if (R === 0) return Promise.all([gravar("config/inicio", t), gravar("config/passoH", horas), gravar("config/agenda", null)]).then(function(){ return { R: 0 }; });
+    return gravar("config/agenda", ag).then(function(ok){ return { R: R, ok: ok }; });
+  }
   function reiniciarTemporada(minutos){
     if (!admin()) return Promise.resolve();
-    return Promise.all([gravar("partidas", {}), gravar("temporadas", {}), gravar("config/inicio", agora() + minutos * 60e3), gravar("ligasInfo", {})]);
+    return Promise.all([gravar("partidas", {}), gravar("temporadas", {}), gravar("config/inicio", agora() + minutos * 60e3), gravar("config/agenda", null), gravar("config/passoH", null), gravar("ligasInfo", {})]);
   }
 
   // ---------- telas ----------
@@ -39638,8 +39659,33 @@ if (typeof module !== "undefined") module.exports = Motor;
       '<div style="display:flex;gap:.3rem;flex-wrap:wrap"><button type="button" class="sec" id="adm-pt-outro" style="margin:0">🎲 Outro rosto</button><button type="button" id="adm-pt-add" style="margin:0;background:#238636">➕ Pôr no mercado</button></div>' +
       '<div id="adm-pt-msg" style="font-size:.8rem;margin:.35rem 0"></div>' +
       '<div style="display:flex;gap:.3rem;flex-wrap:wrap"><select id="adm-pt-div" style="padding:.4rem;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3"><option value="0">Todas as divisões</option>' + (function(){ var x = ""; for (var d = 1; d <= NDIV; d++) x += '<option value="' + d + '">' + nomeDiv(d) + "</option>"; return x; })() + '</select><button type="button" id="adm-pt-bots" style="margin:0;background:#9e6a03">🤖 Encher liga com bots</button><button type="button" class="sec" id="adm-pt-limpar" style="margin:0">🧹 Tirar os bots</button><button type="button" class="sec" id="adm-pt-teste" style="margin:0">⏩ Recomeçar temporada (1º jogo em 2 min, para testar)</button><button type="button" class="sec" id="adm-pt-21h" style="margin:0">🕘 Recomeçar temporada (amanhã 21h)</button><button type="button" id="adm-pt-abrir" style="margin:0;background:#1f6feb">⚽ Abrir o Penalty</button></div>';
+    var ag = document.createElement("div"); ag.id = "adm-pt-agenda"; ag.setAttribute("style", "margin-top:.6rem;border:1px solid #30363d;border-radius:10px;padding:.5rem");
+    ag.innerHTML = '<b style="color:#f0c040">📅 Data e hora dos jogos</b>' +
+      '<div id="adm-ag-info" style="font-size:.78rem;opacity:.85;margin:.25rem 0"></div>' +
+      '<label style="font-size:.78rem">Próxima rodada começa em:</label><input id="adm-ag-quando" type="datetime-local" style="' + I + '">' +
+      '<label style="font-size:.78rem">Depois, uma rodada a cada:</label><select id="adm-ag-passo" style="' + I + '">' +
+      [[1, "1 hora"], [2, "2 horas"], [6, "6 horas"], [12, "12 horas"], [24, "24 horas (1 por dia)"], [48, "2 dias"], [72, "3 dias"], [168, "1 semana"]].map(function(o){ return '<option value="' + o[0] + '">' + o[1] + "</option>"; }).join("") + "</select>" +
+      '<button type="button" id="adm-ag-salvar" style="margin:0;background:#238636">💾 Salvar data e hora</button>' +
+      '<div id="adm-ag-lista" style="font-size:.75rem;margin-top:.35rem;opacity:.9"></div>';
+    c.appendChild(ag);
     p.appendChild(c);
     var dicas = null, fotoUp = null, ultNome = null;
+    function paraInput(t){ var d = new Date(t), z = function(n){ return (n < 10 ? "0" : "") + n; }; return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + "T" + z(d.getHours()) + ":" + z(d.getMinutes()); }
+    function passoAtual(R){ var a = trechos(), s = a[0]; for (var i = 1; i < a.length; i++) if (a[i].R <= R) s = a[i]; return s.p / HORA; }
+    function listaAgenda(){ var info = $("adm-ag-info"), lista = $("adm-ag-lista"); if (!info) return;
+      if (!inicio()) { info.textContent = "A temporada ainda não começou."; lista.innerHTML = ""; return; }
+      var R = proximaRodada(), h = "";
+      info.innerHTML = "Próxima: <b>" + esc(nomeRodada(R)) + "</b> • " + esc(dataHora(kickoff(R)));
+      for (var n = 0; n < 5; n++) h += "• " + esc(nomeRodada(R + n)) + ": " + esc(dataHora(kickoff(R + n))) + "<br>";
+      lista.innerHTML = h; }
+    function preencherAgenda(){ if (!inicio()) { listaAgenda(); return; } var R = proximaRodada(); $("adm-ag-quando").value = paraInput(kickoff(R)); var ps = passoAtual(R), sel = $("adm-ag-passo"); if (!sel.querySelector('option[value="' + ps + '"]')) sel.insertAdjacentHTML("beforeend", '<option value="' + ps + '">' + ps + " horas</option>"); sel.value = String(ps); listaAgenda(); }
+    $("adm-ag-salvar").onclick = function(){
+      var v = $("adm-ag-quando").value, t = v ? new Date(v).getTime() : NaN, hs = +$("adm-ag-passo").value;
+      if (!(t > 0)) { $("adm-pt-msg").textContent = "Escolha a data e a hora."; return; }
+      if (!confirm("A próxima rodada vai começar " + dataHora(t) + " e as seguintes a cada " + hs + "h. Os jogos que já aconteceram não mudam. Confirmar?")) return;
+      mudarAgenda(t, hs).then(function(r){ $("adm-pt-msg").textContent = r.erro ? "⚠️ " + r.erro : "📅 Horário salvo: " + nomeRodada(r.R) + " começa " + dataHora(kickoff(r.R)) + "." + (r.ok === false ? " (só neste aparelho: " + (S.erro || "sem conexão") + ")" : ""); preencherAgenda(); redesenhar(); });
+    };
+    $("adm-ag-passo").value = "24"; preencherAgenda(); setInterval(function(){ var q = $("adm-ag-quando"); if (!q || document.activeElement === q || document.activeElement === $("adm-ag-passo")) return; if (!q.value) preencherAgenda(); else listaAgenda(); }, 3000);
     // lista de fotos: cartas do NWS 26 com o nome do jogador + foto enviada + rosto desenhado
     function opcoesFoto(escolherMelhor){
       var sel = $("adm-pt-foto"), nm = $("adm-pt-nome").value, cs = cartasDe(nm), atual = sel.value;
@@ -39664,15 +39710,15 @@ if (typeof module !== "undefined") module.exports = Motor;
     $("adm-pt-bots").onclick = function(){ ouvir(); $("adm-pt-msg").textContent = "Montando a liga..."; var dv = +$("adm-pt-div").value; setTimeout(function(){ encherLigaComBots(dv).then(function(n){ $("adm-pt-msg").textContent = n ? "🤖 " + n + " time(s) bot entraram " + (dv ? "na " + nomeDiv(dv) : "nas " + NDIV + " divisões") + " (" + LIGA_TAM + " vagas por grupo)." : (dv ? "A " + nomeDiv(dv) : "Todas as divisões") + " já está(ão) cheia(s)."; }); }, 400); };
     $("adm-pt-limpar").onclick = function(){ if (!confirm("Tirar todos os times bot da liga e liberar os escudos deles? Isso muda a tabela de jogos.")) return; limparBots().then(function(){ $("adm-pt-msg").textContent = "🧹 Bots removidos."; }); };
     $("adm-pt-abrir").onclick = function(){ abrir(); };
-    $("adm-pt-teste").onclick = function(){ if (!confirm("Apagar os jogos já feitos e recomeçar a temporada com o 1º jogo daqui a 2 minutos?")) return; reiniciarTemporada(2).then(function(){ $("adm-pt-msg").textContent = "⏩ Temporada recomeçada: 1º jogo daqui a 2 minutos, os seguintes a cada 24h."; }); };
-    $("adm-pt-21h").onclick = function(){ if (!confirm("Apagar os jogos já feitos e recomeçar a temporada amanhã às 21h?")) return; Promise.all([gravar("partidas", {}), gravar("temporadas", {}), gravar("ligasInfo", {}), gravar("config/inicio", proxima21h(agora()))]).then(function(){ $("adm-pt-msg").textContent = "🕘 Temporada começa " + dataHora(inicio()) + "."; }); };
+    $("adm-pt-teste").onclick = function(){ if (!confirm("Apagar os jogos já feitos e recomeçar a temporada com o 1º jogo daqui a 2 minutos?")) return; reiniciarTemporada(2).then(function(){ $("adm-pt-msg").textContent = "⏩ Temporada recomeçada: 1º jogo daqui a 2 minutos, os seguintes a cada 24h."; preencherAgenda(); }); };
+    $("adm-pt-21h").onclick = function(){ if (!confirm("Apagar os jogos já feitos e recomeçar a temporada amanhã às 21h?")) return; Promise.all([gravar("partidas", {}), gravar("temporadas", {}), gravar("ligasInfo", {}), gravar("config/agenda", null), gravar("config/passoH", null), gravar("config/inicio", proxima21h(agora()))]).then(function(){ $("adm-pt-msg").textContent = "🕘 Temporada começa " + dataHora(inicio()) + "."; preencherAgenda(); }); };
     opcoesFoto(true); preview(); ouvir();
   }
   setInterval(function(){ try { if (admin()) caixaAdmin(); } catch(e){} }, 1500);
 
 
   window.__penalty = { resolverPlayoffs: resolverPlayoffs, playoffsDe: playoffsDe, partida: partida, fazerProposta: fazerProposta, responderProposta: responderProposta, cancelarProposta: cancelarProposta, ofertasDosBots: ofertasDosBots, abrirProposta: abrirProposta, propostas: propostas, minimoBot: minimoBot, indisponiveis: indisponiveis, escDe: escDe, envelhecer: envelhecer, cobrarSalarios: cobrarSalarios, folha: folha, fecharTemporada: fecharTemporada, verificarTemporada: verificarTemporada, aplicarTreinos: aplicarTreinos, mudarTreino: mudarTreino, mandarOlheiro: mandarOlheiro, decidirJovem: decidirJovem, venderJogador: venderJogador, comprarJogador: comprarJogador, abrirPerfil: abrirPerfil, grupoDoTime: grupoDoTime, abrir: abrir, abrirJogo: abrirJogo, rostoSVG: rostoSVG, todosEscudos: todosEscudos, addJogadorReal: addJogadorReal, encherLigaComBots: encherLigaComBots, limparBots: limparBots, criarMeuTime: criarMeuTime, precoSugerido: precoSugerido, estado: S, jogadorGerado: jogadorGerado, cartasDe: cartasDe, NDIV: NDIV,
-    simular: simular, escAuto: escAuto, gerarPendentes: gerarPendentes, jogosDaRodada: jogosDaRodada, classificacao: classificacao, slotsDe: slotsDe, meuTime: meuTime, kickoff: kickoff, reiniciarTemporada: reiniciarTemporada, caixa: caixa, partida: partida, rodadaEmFoco: rodadaEmFoco };
+    simular: simular, escAuto: escAuto, gerarPendentes: gerarPendentes, jogosDaRodada: jogosDaRodada, classificacao: classificacao, slotsDe: slotsDe, meuTime: meuTime, kickoff: kickoff, rodadaAte: rodadaAte, mudarAgenda: mudarAgenda, proximaRodada: proximaRodada, reiniciarTemporada: reiniciarTemporada, caixa: caixa, partida: partida, rodadaEmFoco: rodadaEmFoco };
 })();
 
 </script>
