@@ -29799,7 +29799,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.212", DATA_V = "13/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.213", DATA_V = "13/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -38671,6 +38671,10 @@ if (typeof module !== "undefined") module.exports = Motor;
   // rodada avulsa: o admin mudou só aquela rodada (config/avulso/{R} = t)
   function kickoff(R){ var av = (S.config && S.config.avulso) || {}; return +av[R] > 0 ? +av[R] : kickoffBase(R); }
   function koJogo(k, R, i){ var j = S.config && S.config.jogos, t = j && j[k] && j[k][R] && +j[k][R][i]; return t > 0 ? t : kickoff(R); }
+  // jogos remarcados do grupo que ainda não acabaram há muito tempo (pra aparecer na aba Liga)
+  function remarcados(k){ var j = S.config && S.config.jogos, g = j && j[k], out = []; if (!g) return out;
+    Object.keys(g).forEach(function(R){ var r = g[R]; if (!r) return; Object.keys(r).forEach(function(i){ var t = +r[i]; if (!(t > 0)) return; var par = jogosDaRodada(k, +R)[+i]; if (!par) return; var p = partida(k, +R, +i); if (p && agora() > (p.ko || t) + DUR_MAX + 12 * HORA) return; out.push({ R: +R, i: +i, par: par, t: t }); }); });
+    return out.sort(function(a, b){ return a.t - b.t; }); }
   function rodadaTemAntecipado(k, R){ var j = S.config && S.config.jogos, r = j && j[k] && j[k][R]; if (!r) return false; return Object.keys(r).some(function(i){ return +r[i] > 0 && +r[i] <= agora(); }); }
   function maiorRodadaAntecipada(k){ var j = S.config && S.config.jogos, g = j && j[k], m = -1; if (!g) return m; Object.keys(g).forEach(function(R){ Object.keys(g[R] || {}).forEach(function(i){ if (+g[R][i] > 0 && +g[R][i] <= agora()) m = Math.max(m, +R); }); }); return m; }
   // maior rodada que já começou até o instante t
@@ -39488,7 +39492,8 @@ if (typeof module !== "undefined") module.exports = Motor;
     } else
     h += '<div class="pt-card" style="overflow:auto"><table class="pt-tab"><tr><th>#</th><th>Time</th><th>P</th><th>J</th><th>V</th><th>E</th><th>D</th><th>SG</th></tr>' + cl.map(function(l, i){ return '<tr' + (mt && mt.time.id === l.t.id ? ' class="eu"' : "") + "><td>" + (i + 1) + (poBaixo && (i === 2 || i === 3) ? "🔶" : poCima && (i === 4 || i === 5) ? "🔷" : "") + '</td><td data-perfil="' + esc(k + "|" + l.t.id) + '" style="cursor:pointer;text-decoration:underline dotted">' + imgEscudo(l.t.escudo, 18) + " " + esc(l.t.nome) + (l.t.bot ? " 🤖" : "") + ((l.t.trofeus || []).some(function(x){ return x.tipo === "campeao"; }) ? " 🏆" : "") + "</td><td><b>" + l.pts + "</b></td><td>" + l.j + "</td><td>" + l.v + "</td><td>" + l.e + "</td><td>" + l.d + "</td><td>" + (l.gp - l.gc) + "</td></tr>"; }).join("") + "</table></div>";
     if (inicio()) {
-      var R = rodadaEmFoco();
+      var R = rodadaEmFoco(), rem = remarcados(k);
+      if (rem.length) h += '<div class="pt-card" style="border-color:#f0c040"><b>📅 Jogos remarcados</b><div style="font-size:.72rem;opacity:.75">Jogos que o admin mudou de data e hora.</div>' + rem.map(function(x){ return '<div style="font-size:.7rem;opacity:.7;margin-top:.3rem">' + esc(nomeRodada(x.R)) + " • era " + esc(dataHora(kickoff(x.R))) + "</div>" + linhaJogo(k, x.R, x.i, x.par); }).join("") + "</div>";
       h += '<div class="pt-card"><b>' + nomeRodada(R) + "</b> • " + dataHora(kickoff(R)) + jogosDaRodada(k, R).map(function(par, i){ return linhaJogo(k, R, i, par); }).join("") + "</div>";
       if (R > r0(k)) h += '<div class="pt-card"><b>Rodada anterior</b> • ' + nomeRodada(R - 1) + jogosDaRodada(k, R - 1).map(function(par, i){ return linhaJogo(k, R - 1, i, par); }).join("") + "</div>";
     } else h += '<div class="pt-card">A temporada ainda não começou.</div>';
