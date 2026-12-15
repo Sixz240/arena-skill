@@ -29799,7 +29799,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.213", DATA_V = "13/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.214", DATA_V = "13/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -37994,7 +37994,7 @@ if (typeof module !== "undefined") module.exports = Motor;
   var CAIXA_FORA = {"Real Madrid":1200,"Barcelona":500,"PSG":1300,"Manchester City":1300,"Chelsea":1500,"Arsenal":900,"Liverpool":1000,"Bayern de Munique":900,"Newcastle":700,"Atlético de Madrid":500,"Inter de Milão":450,"Nottingham Forest":400,"Benfica":400,"Porto":350,"Zenit":500,"Al-Hilal":1500,"Inter Miami":300,"Roma":300,"Ajax":300,"Boca Juniors":200,"River Plate":250};
 
   var KEY = "eaMgrMerc", POS = ["GOL","ZAG","LAT","VOL","MEI","ATA"], NPOS = {GOL:"Goleiros",ZAG:"Zagueiros",LAT:"Laterais",VOL:"Volantes",MEI:"Meias",ATA:"Atacantes"};
-  var S = null, aba = "elenco", busca = "", filtroPos = "", base0 = null;
+  var S = null, aba = "elenco", busca = "", filtroPos = "", filtroOrig = "", base0 = null;
   function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
   function ler(){ try{ return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){ return {}; } }
   function chave(){ return (estado.time || "") + "|" + (estado.nomeManager || ""); }
@@ -38204,6 +38204,36 @@ if (typeof module !== "undefined") module.exports = Motor;
     S.hist.unshift("📝 Renovou com " + n + " até " + S.ctr[n]);
     gravar(); msg("✅ " + esc(n) + " renovou até " + S.ctr[n] + "!"); pintar();
   }
+  // ---------- jogadores de clubes estrangeiros (elencos reais das ligas que o jogo já tem) ----------
+  var LIGAS_FORA = [["premier", "timesPremier", 1.25, "Inglaterra"], ["laliga", "timesLaLiga", 1.15, "Espanha"], ["italia", "timesItalia", 1.05, "Itália"], ["alemanha", "", 1.05, "Alemanha"], ["ligue1", "timesLigue1", .95, "França"], ["portugal", "", .8, "Portugal"], ["holanda", "", .8, "Holanda"], ["mls", "", .55, "EUA"], ["liberta", "", .5, "América do Sul"]];
+  var LIBERTA_FORA = ["Estudiantes","Cusco","Independiente Medellín","Nacional","Universitario","Coquimbo Unido","Deportes Tolima","Bolívar","Deportivo La Guaira","Independiente Rivadavia","Boca Juniors","Universidad Católica","Barcelona-GYE","Peñarol","Independiente Santa Fe","Platense","Cerro Porteño","Junior Barranquilla","Sporting Cristal","LDU Quito","Lanús","Always Ready","Independiente del Valle","Libertad","Rosario Central","Universidad Central"];
+  var foraCache = null;
+  function timesDaLiga(l){
+    try{ if(l[0] === "liberta") return LIBERTA_FORA.slice(); if(l[1]) return (window[l[1]] || eval(l[1]) || []).slice(); return ((window.LIGAS_EXTRA || {})[l[0]] || {}).times || []; }catch(e){ return []; }
+  }
+  function jogadoresFora(){
+    if(foraCache) return foraCache;
+    var out = [], visto = {}, br = {}, ex = {}, modo = estado.modo;
+    try{ timesBR.forEach(function(t){ br[t] = 1; }); }catch(e){}
+    EXTRAS.forEach(function(x){ ex[x[0]] = 1; });
+    try{
+      LIGAS_FORA.forEach(function(l){
+        estado.modo = l[0];
+        timesDaLiga(l).forEach(function(c){
+          if(br[c] || visto["c|" + c]) return; visto["c|" + c] = 1;
+          var e = {}; try{ e = gep0(c) || {}; }catch(err){}
+          POS.forEach(function(pos){ (e[pos] || []).forEach(function(j){
+            if(!j || !j.n || ex[j.n] || visto[j.n + "|" + c] || /^(Goleiro|Zagueiro|Lateral|Volante|Meia|Atacante|Jogador)\b/.test(j.n)) return; visto[j.n + "|" + c] = 1;
+            var o = ovr(j, pos), fat = l[2];
+            var v = Math.max(.3, Math.round(1.5 * Math.pow(2, ((o || 70) - 70) / 4) * fat * 10) / 10);
+            out.push({ n: j.n, p: j.p, pos: pos, o: o, de: c, liga: l[3], valor: Math.round(v * EURO * 10) / 10, extra: 1 });
+          }); });
+        });
+      });
+    }catch(e){}
+    estado.modo = modo;
+    foraCache = out; return out;
+  }
   function mercado(){
     var lj = nomesLoja(), meus = {}, out = [];
     meuElenco().forEach(function(j){ meus[j.n + "|" + j.de] = 1; });
@@ -38213,9 +38243,12 @@ if (typeof module !== "undefined") module.exports = Motor;
       var e = getElencoPais(c);
       POS.forEach(function(p){ (e[p] || []).forEach(function(j){ if(meus[j.n + "|" + c] || (S.vendidos || []).some(function(v){ return v.n === j.n && v.para === c; })) return; var o = ovr(j, p); out.push({ n: j.n, p: j.p, pos: p, o: o, de: c, valor: valorRS(j.n, c, o) }); }); });
     });
-    EXTRAS.forEach(function(x){ if(lj[x[0]] || meus[x[0] + "|" + x[3]] || x[3] === estado.time) return; out.push({ n: x[0], p: x[2], pos: x[1], o: x[5], de: x[3], valor: Math.round(x[4] * EURO * 10) / 10, extra: 1 }); });
+    EXTRAS.forEach(function(x){ if(lj[x[0]] || meus[x[0] + "|" + x[3]] || x[3] === estado.time) return; out.push({ n: x[0], p: x[2], pos: x[1], o: x[5], de: x[3], valor: Math.round(x[4] * EURO * 10) / 10, extra: 1, fora: br0(x[3]) ? 0 : 1 }); });
+    var vend = {}; (S.vendidos || []).forEach(function(v){ vend[v.n + "|" + v.para] = 1; });
+    jogadoresFora().forEach(function(j){ if(lj[j.n] || meus[j.n + "|" + j.de] || vend[j.n + "|" + j.de] || j.de === estado.time) return; out.push({ n: j.n, p: j.p, pos: j.pos, o: j.o, de: j.de, liga: j.liga, valor: j.valor, extra: 1, fora: 1 }); });
     return out;
   }
+  function br0(c){ try{ return timesBR.indexOf(c) >= 0; }catch(e){ return false; } }
   function comprarJog(n, de){
     var j = mercado().find(function(x){ return x.n === n && x.de === de; }); if(!j) return;
     var preco = Math.round(j.valor * 1.1 * 10) / 10, t = estado.time;
@@ -38244,6 +38277,7 @@ if (typeof module !== "undefined") module.exports = Motor;
         if(a === "fechar"){ ov.remove(); try{ if(document.getElementById("campo")) montarCampo(); }catch(e){} return; }
         if(a === "aba"){ aba = n; pintar(); return; }
         if(a === "pos"){ filtroPos = n; pintar(); return; }
+        if(a === "orig"){ filtroOrig = n; pintar(); return; }
         if(a === "comprar") comprarJog(n, d); else if(a === "vender") venderJog(n); else if(a === "renovar") renovar(n);
         else if(a === "aceitar") aceitar(n); else if(a === "recusar") recusar(n);
       });
@@ -38281,17 +38315,18 @@ if (typeof module !== "undefined") module.exports = Motor;
     var pb = function(k, txt){ return '<button type="button" data-mm="pos" data-n="' + k + '" style="width:auto;margin:0;padding:.3rem .5rem;font-size:.75rem;border-radius:7px;' + (filtroPos === k ? 'background:#238636;color:#fff;border:0' : 'background:#21262d;color:#c9d1d9;border:1px solid #30363d') + '">' + txt + '</button>'; };
     return '<p style="font-size:.8rem;opacity:.8;margin:.2rem 0 .4rem">Preços com base no valor de mercado real (Transfermarkt, convertido para reais). O clube vendedor pede 10% a mais.</p>' +
       '<input id="mgrm-busca" value="' + esc(busca) + '" placeholder="Buscar jogador ou clube..." style="width:100%;box-sizing:border-box;padding:.55rem;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:16px;margin-bottom:.4rem">' +
-      '<div style="display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.3rem">' + pb("", "Todos") + POS.map(function(p){ return pb(p, p); }).join("") + '</div><div id="mgrm-lista"></div>';
+      '<div style="display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.3rem">' + pb("", "Todos") + POS.map(function(p){ return pb(p, p); }).join("") + '</div>' +
+      '<div style="display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.3rem">' + [["", "🌎 Todos os clubes"], ["br", "🇧🇷 Brasil"], ["fora", "✈️ Exterior"]].map(function(o){ return '<button type="button" data-mm="orig" data-n="' + o[0] + '" style="width:auto;margin:0;padding:.3rem .5rem;font-size:.75rem;border-radius:7px;' + (filtroOrig === o[0] ? 'background:#1f6feb;color:#fff;border:0' : 'background:#21262d;color:#c9d1d9;border:1px solid #30363d') + '">' + o[1] + '</button>'; }).join("") + '</div><div id="mgrm-lista"></div>';
   }
   function pintarLista(){
     var box = document.getElementById("mgrm-lista"); if(!box) return;
     var q = busca.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""), cx = caixaDe(estado.time);
-    var l = mercado().filter(function(j){ return (!filtroPos || j.pos === filtroPos) && (!q || (j.n + " " + j.de).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").indexOf(q) >= 0); })
+    var l = mercado().filter(function(j){ return (!filtroPos || j.pos === filtroPos) && (!filtroOrig || (filtroOrig === "fora" ? j.fora : !j.fora)) && (!q || (j.n + " " + j.de).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").indexOf(q) >= 0); })
       .sort(function(a, b){ var pa = a.valor * 1.1 <= cx ? 1 : 0, pb = b.valor * 1.1 <= cx ? 1 : 0; return (pb - pa) || (b.valor - a.valor); });
     var tot = l.length; l = l.slice(0, 120);
     box.innerHTML = '<div style="font-size:.78rem;opacity:.7;margin:.2rem 0">' + tot + ' jogadores' + (tot > 120 ? ' (mostrando 120 — primeiro os que dá pra pagar; use a busca)' : '') + '</div>' + l.map(function(j){
       var preco = Math.round(j.valor * 1.1 * 10) / 10;
-      return linha('<div style="flex:1;min-width:0"><b>' + esc(j.n) + '</b> <span style="opacity:.75">· ' + j.o + ' · ' + j.pos + '</span><br><small style="opacity:.8">' + esc(j.de) + ' • valor ' + rs(j.valor) + '</small></div>',
+      return linha('<div style="flex:1;min-width:0"><b>' + esc(j.n) + '</b> <span style="opacity:.75">· ' + j.o + ' · ' + j.pos + '</span><br><small style="opacity:.8">' + esc(j.de) + (j.liga ? ' (' + esc(j.liga) + ')' : '') + ' • valor ' + rs(j.valor) + '</small></div>',
         '<div style="font-weight:800;color:' + (cx >= preco ? '#3fb950' : '#f85149') + ';font-size:.85rem;align-self:center">' + rs(preco) + '</div>' + bt("comprar", j.n, "🛒 Comprar", "#238636", j.de, cx < preco));
     }).join("");
   }
