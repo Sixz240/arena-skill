@@ -40643,9 +40643,12 @@ if (typeof module !== "undefined") module.exports = Motor;
     if(d % 5 === 0) return { m: 150 + d * 20, r: 25, txt: (150 + d * 20) + " 💰 + 25 ⚡" };
     return { m: 100 + d * 15, r: 0, txt: (100 + d * 15) + " 💰" };
   }
+  // o evento entrou no dia 17/12/2026: em 2026 os dias 1 a 16 podem ser resgatados atrasados
+  function atrasado(d){ return anoNatal() === 2026 && d <= 16 && d < diaDez() && diaDez() <= 25; }
+  function podePegar(d){ return d === diaDez() || atrasado(d); }
   function pegar(d){
     var hojeD = diaDez(), l = pegosAno();
-    if(d !== hojeD){ toast(d < hojeD ? "Esse dia já passou 😢" : "Ainda não chegou esse dia! 🎁"); return; }
+    if(!podePegar(d)){ toast(d < hojeD ? "Esse dia já passou 😢" : "Ainda não chegou esse dia! 🎁"); return; }
     if(l.indexOf(d) >= 0){ toast("Você já abriu o presente de hoje ✅<br>Volte amanhã!"); return; }
     var p = premio(d);
     estado.moedas = (estado.moedas || 0) + p.m;
@@ -40656,10 +40659,10 @@ if (typeof module !== "undefined") module.exports = Motor;
     pintar();
   }
   function htmlPresentes(){
-    var hd = diaDez(), l = pegosAno(), h = '<div class="nt-card" style="text-align:center"><div style="font-size:1.6rem">🎁</div><b>Calendário do Advento</b><div style="font-size:.82rem;opacity:.85;margin-top:.2rem">Abra 1 presente por dia, de 1 a 25 de dezembro. Só vale o presente do dia: se perder, não volta!</div>' +
+    var hd = diaDez(), l = pegosAno(), h = '<div class="nt-card" style="text-align:center"><div style="font-size:1.6rem">🎁</div><b>Calendário do Advento</b><div style="font-size:.82rem;opacity:.85;margin-top:.2rem">Abra 1 presente por dia, de 1 a 25 de dezembro. Só vale o presente do dia: se perder, não volta!' + (atrasado(1) || atrasado(16) ? '<br><b style="color:#ffd23f">Este ano os dias 1 a 16 estão liberados, porque o evento chegou no dia 17!</b>' : '') + '</div>' +
       '<div style="margin-top:.4rem;font-size:.8rem;color:#ffd23f">Presentes abertos: ' + l.length + '/25</div></div><div class="nt-cal">';
     for(var d = 1; d <= 25; d++){
-      var cls = l.indexOf(d) >= 0 ? "pego" : (d === hd ? "hoje" : (d < hd ? "perdido" : "futuro")), p = premio(d);
+      var cls = l.indexOf(d) >= 0 ? "pego" : (podePegar(d) ? "hoje" : (d < hd ? "perdido" : "futuro")), p = premio(d);
       var ic = cls === "pego" ? "✅" : (cls === "perdido" ? "❌" : (d === 25 ? "🎅" : (d % 5 === 0 || d === 24 ? "⭐" : "🎁")));
       h += '<button type="button" class="nt-dia ' + cls + (d === 25 ? " d25" : "") + '" data-nt-dia="' + d + '"><span>' + ic + " " + d + '</span><small>' + (d === 25 ? "NATAL • " : "") + p.txt + '</small></button>';
     }
@@ -40890,7 +40893,7 @@ if (typeof module !== "undefined") module.exports = Motor;
         r2.parentNode.insertBefore(c, r2.nextSibling);
       }
     }
-    var n = document.getElementById("btn-natal-n"); if(n){ var hd = diaDez(); n.textContent = (hd >= 1 && hd <= 25 && pegosAno().indexOf(hd) < 0) ? "• presente de hoje 🎁" : ""; }
+    var n = document.getElementById("btn-natal-n"); if(n){ var hd = diaDez(); var falta = 0; for(var dd = 1; dd <= 25; dd++) if(podePegar(dd) && pegosAno().indexOf(dd) < 0) falta++; n.textContent = falta ? "• " + falta + " presente" + (falta > 1 ? "s" : "") + " 🎁" : ""; }
   }
   window.__natal = { abrir: abrir, ativo: ativo, aplicar: aplicar, tema: tema, GRUPOS: GRUPOS, camisaNatal: camisaNatal, iniciarCopa: iniciarCopa };
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", tema); else tema();
