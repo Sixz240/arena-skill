@@ -29799,7 +29799,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.214", DATA_V = "13/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.215", DATA_V = "17/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -40538,6 +40538,364 @@ if (typeof module !== "undefined") module.exports = Motor;
   window.__beisebol = { abrir:abrir, simular:simular, tabela:tabela, estado:function(){ return S; }, novaTemporada:novaTemporada, avancar:avancar, proximos:proximos, jogar:jogar, REAL:REAL, GRUPOS:GRUPOS, TIMES:TIMES };
 })();
 
+</script>
+<script id="natal-nws">
+/* ===== Natal no NWS 26: tema, presente diário, Copa de Natal e camisas de Natal ===== */
+(function(){
+  // ---------- datas ----------
+  function hoje(){ return new Date(); }
+  function ativoTema(){ if(window.__natalForcar) return true; var d = hoje(), m = d.getMonth(), dia = d.getDate(); return m === 11 || (m === 0 && dia <= 6); }
+  function anoNatal(){ var d = hoje(); return d.getMonth() === 0 ? d.getFullYear() - 1 : d.getFullYear(); }
+  function diaDez(){ var d = hoje(); if(window.__natalDia) return window.__natalDia; return d.getMonth() === 11 ? d.getDate() : (d.getMonth() === 0 ? 99 : 0); }
+
+  // ---------- dados salvos ----------
+  var KEY = "nwsNatal";
+  function ler(){ try{ var o = JSON.parse(localStorage.getItem(KEY) || "{}"); return (o && typeof o === "object") ? o : {}; }catch(e){ return {}; } }
+  function gravar(o){ try{ localStorage.setItem(KEY, JSON.stringify(o)); }catch(e){} }
+  var D = ler(); if(!D.pegos || typeof D.pegos !== "object") D.pegos = {}; if(typeof D.tacas !== "number") D.tacas = 0; if(D.neve === undefined) D.neve = true;
+  function pegosAno(){ var a = String(anoNatal()); if(!Array.isArray(D.pegos[a])) D.pegos[a] = []; return D.pegos[a]; }
+
+  // ---------- CSS ----------
+  var css = document.createElement("style"); css.id = "natal-css";
+  css.textContent =
+    "#natal-neve{position:fixed;inset:0;pointer-events:none;z-index:3}" +
+    "#natal-luzes{display:flex;justify-content:space-around;align-items:flex-start;height:16px;overflow:hidden;pointer-events:none;background:linear-gradient(#0d1117,transparent);position:relative}" +
+    "#natal-luzes:before{content:'';position:absolute;left:0;right:0;top:3px;border-top:2px solid #2d4a2b}" +
+    "#natal-luzes i{display:block;width:7px;height:10px;border-radius:50% 50% 45% 45%;margin-top:4px;animation:natalPisca 1.6s infinite}" +
+    "#natal-luzes i:nth-child(4n+1){background:#ff3b3b;color:#ff3b3b}#natal-luzes i:nth-child(4n+2){background:#ffd23f;color:#ffd23f;animation-delay:.4s}" +
+    "#natal-luzes i:nth-child(4n+3){background:#3ddc5a;color:#3ddc5a;animation-delay:.8s}#natal-luzes i:nth-child(4n){background:#4fa3ff;color:#4fa3ff;animation-delay:1.2s}" +
+    "@keyframes natalPisca{0%,100%{opacity:1;box-shadow:0 0 6px currentColor}50%{opacity:.35;box-shadow:none}}" +
+    ".logo.natal-logo{position:relative}" +
+    "#natal-gorro{position:absolute;left:-7px;top:-13px;width:26px;height:22px;transform:rotate(-22deg);pointer-events:none}" +
+    "#natal-ov{position:fixed;inset:0;z-index:99970;background:#0b1410;overflow:auto;color:#e6edf3}" +
+    "#natal-ov .nt-top{position:sticky;top:0;z-index:2;background:linear-gradient(135deg,#7a0f16,#0f4d27);padding:.7rem .8rem;display:flex;align-items:center;gap:.5rem;box-shadow:0 2px 10px rgba(0,0,0,.4)}" +
+    "#natal-ov .nt-top b{flex:1;font-size:1.1rem}" +
+    "#natal-ov button.nt-x{width:auto;margin:0;padding:.45rem .8rem;background:rgba(0,0,0,.35)}" +
+    "#natal-ov .nt-abas{display:flex;gap:.35rem;padding:.6rem .8rem 0;max-width:760px;margin:0 auto;flex-wrap:wrap}" +
+    "#natal-ov .nt-abas button{flex:1;min-width:30%;margin:0;padding:.5rem .3rem;background:#16241c;border:1px solid #2f4a37;font-size:.85rem}" +
+    "#natal-ov .nt-abas button.on{background:#b3141f;border-color:#ff6b6b}" +
+    "#natal-ov .nt-corpo{padding:.8rem;max-width:760px;margin:0 auto}" +
+    ".nt-cal{display:grid;grid-template-columns:repeat(5,1fr);gap:.4rem}" +
+    ".nt-dia{position:relative;aspect-ratio:1;border-radius:10px;border:1px solid #2f4a37;background:#13201a;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:1.05rem;padding:0;margin:0;width:auto;color:#e6edf3}" +
+    ".nt-dia small{font-size:.58rem;font-weight:700;opacity:.8;line-height:1.1;text-align:center}" +
+    ".nt-dia.hoje{background:linear-gradient(135deg,#c81d25,#8a0f15);border:2px solid #ffd23f;animation:natalPulso 1.4s infinite;cursor:pointer}" +
+    ".nt-dia.pego{background:#0f3a20;border-color:#3ddc5a;opacity:.8}.nt-dia.perdido{opacity:.35}.nt-dia.futuro{opacity:.6}" +
+    ".nt-dia.d25{grid-column:span 5;aspect-ratio:auto;padding:.7rem}" +
+    "@keyframes natalPulso{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}" +
+    ".nt-card{background:#13201a;border:1px solid #2f4a37;border-radius:12px;padding:.8rem;margin-bottom:.7rem}" +
+    ".nt-cams{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:.6rem}" +
+    ".nt-cams div{background:#13201a;border:1px solid #2f4a37;border-radius:12px;padding:.5rem;text-align:center;font-weight:800;font-size:.82rem}" +
+    ".nt-cams img{width:100%;height:auto;display:block}" +
+    "#natal-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:99990;background:#b3141f;color:#fff;border:2px solid #ffd23f;border-radius:12px;padding:.7rem 1rem;font-weight:800;text-align:center;max-width:90vw;box-shadow:0 6px 24px rgba(0,0,0,.5)}";
+  document.head.appendChild(css);
+
+  function toast(h){ var t = document.getElementById("natal-toast"); if(t) t.remove(); t = document.createElement("div"); t.id = "natal-toast"; t.innerHTML = h; document.body.appendChild(t); setTimeout(function(){ t.remove(); }, 3500); }
+
+  // ---------- desenhos ----------
+  var GORRO = '<svg id="natal-gorro" viewBox="0 0 26 22"><path d="M3 17 C6 7 13 2 21 5 L24 12 C19 9 14 11 12 17 Z" fill="#d6202b"/><path d="M21 5 C23 6 24 9 24 12" stroke="#a5141d" stroke-width="1" fill="none"/><rect x="1" y="15.5" width="14" height="5" rx="2.5" fill="#fff"/><circle cx="24" cy="13" r="2.6" fill="#fff"/></svg>';
+  function trofeu(px){
+    return '<svg width="' + px + '" height="' + px + '" viewBox="0 0 64 64" style="vertical-align:middle">' +
+      '<path d="M18 14h28v8c0 10-6 17-14 17S18 32 18 22z" fill="#f4c430" stroke="#b8860b" stroke-width="1.5"/>' +
+      '<path d="M18 17h-6c0 7 3 11 8 12M46 17h6c0 7-3 11-8 12" fill="none" stroke="#f4c430" stroke-width="3"/>' +
+      '<rect x="29" y="38" width="6" height="8" fill="#d4a017"/><rect x="21" y="46" width="22" height="5" rx="1.5" fill="#d4a017"/>' +
+      '<rect x="18" y="51" width="28" height="7" rx="2" fill="#0f6b34"/><text x="32" y="57" font-size="5" font-weight="800" text-anchor="middle" fill="#fff" font-family="sans-serif">NATAL</text>' +
+      '<path d="M19 13c3-8 13-11 21-7l4 6c-7-3-15-2-25 1z" fill="#d6202b"/><rect x="17" y="11" width="29" height="4" rx="2" fill="#fff"/><circle cx="45" cy="9" r="2.6" fill="#fff"/>' +
+      '<path d="M32 22l1.3 2.7 3 .4-2.2 2 .6 3-2.7-1.5-2.7 1.5.6-3-2.2-2 3-.4z" fill="#fff8d0"/></svg>';
+  }
+
+  // ---------- tema ----------
+  var neveCv = null, neveRaf = 0, flocos = [];
+  function neveLigar(on){
+    if(!on){ if(neveCv){ cancelAnimationFrame(neveRaf); neveCv.remove(); neveCv = null; } return; }
+    if(neveCv) return;
+    neveCv = document.createElement("canvas"); neveCv.id = "natal-neve"; document.body.appendChild(neveCv);
+    var cx = neveCv.getContext("2d"), W = 0, H = 0;
+    function tam(){ W = neveCv.width = innerWidth; H = neveCv.height = innerHeight; }
+    tam(); addEventListener("resize", tam);
+    flocos = []; for(var i = 0; i < 45; i++) flocos.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.4, v: .4 + Math.random() * 1.1, o: Math.random() * 6 });
+    var ult = 0;
+    function passo(t){
+      neveRaf = requestAnimationFrame(passo);
+      if(document.hidden || t - ult < 33) return; ult = t;
+      // não neva por cima de telas de jogo em tela cheia
+      cx.clearRect(0, 0, W, H);
+      cx.fillStyle = "rgba(255,255,255,.75)";
+      for(var i = 0; i < flocos.length; i++){ var f = flocos[i]; f.y += f.v; f.o += .02; var x = f.x + Math.sin(f.o) * 12; if(f.y > H + 4){ f.y = -4; f.x = Math.random() * W; }
+        cx.beginPath(); cx.arc(x, f.y, f.r, 0, 6.283); cx.fill(); }
+    }
+    neveRaf = requestAnimationFrame(passo);
+  }
+  function tema(){
+    if(!ativoTema()) return;
+    document.body.classList.add("natal");
+    var lg = document.querySelector("header .logo");
+    if(lg && !document.getElementById("natal-gorro")){ lg.classList.add("natal-logo"); lg.insertAdjacentHTML("afterbegin", GORRO); }
+    var hd = document.querySelector("header");
+    if(hd && !document.getElementById("natal-luzes")){ var l = document.createElement("div"); l.id = "natal-luzes"; var s = ""; for(var i = 0; i < 28; i++) s += "<i></i>"; l.innerHTML = s; hd.parentNode.insertBefore(l, hd.nextSibling); }
+    neveLigar(!!D.neve);
+    botoes();
+  }
+
+  // ---------- presente diário (calendário até o dia 25) ----------
+  function premio(d){
+    if(d === 25) return { m: 2500, r: 100, txt: "2.500 💰 + 100 ⚡" };
+    if(d === 24) return { m: 1000, r: 50, txt: "1.000 💰 + 50 ⚡" };
+    if(d % 5 === 0) return { m: 150 + d * 20, r: 25, txt: (150 + d * 20) + " 💰 + 25 ⚡" };
+    return { m: 100 + d * 15, r: 0, txt: (100 + d * 15) + " 💰" };
+  }
+  function pegar(d){
+    var hojeD = diaDez(), l = pegosAno();
+    if(d !== hojeD){ toast(d < hojeD ? "Esse dia já passou 😢" : "Ainda não chegou esse dia! 🎁"); return; }
+    if(l.indexOf(d) >= 0){ toast("Você já abriu o presente de hoje ✅<br>Volte amanhã!"); return; }
+    var p = premio(d);
+    estado.moedas = (estado.moedas || 0) + p.m;
+    if(p.r){ if(estado.raios == null) estado.raios = 130; estado.raios += p.r; }
+    l.push(d); gravar(D);
+    try{ if(typeof attMoedas === "function") attMoedas(); else if(typeof salvar === "function") salvar(); }catch(e){}
+    toast("🎁 Presente do dia " + d + "!<br>+ " + p.txt + (d === 25 ? "<br>🎅 FELIZ NATAL!" : ""));
+    pintar();
+  }
+  function htmlPresentes(){
+    var hd = diaDez(), l = pegosAno(), h = '<div class="nt-card" style="text-align:center"><div style="font-size:1.6rem">🎁</div><b>Calendário do Advento</b><div style="font-size:.82rem;opacity:.85;margin-top:.2rem">Abra 1 presente por dia, de 1 a 25 de dezembro. Só vale o presente do dia: se perder, não volta!</div>' +
+      '<div style="margin-top:.4rem;font-size:.8rem;color:#ffd23f">Presentes abertos: ' + l.length + '/25</div></div><div class="nt-cal">';
+    for(var d = 1; d <= 25; d++){
+      var cls = l.indexOf(d) >= 0 ? "pego" : (d === hd ? "hoje" : (d < hd ? "perdido" : "futuro")), p = premio(d);
+      var ic = cls === "pego" ? "✅" : (cls === "perdido" ? "❌" : (d === 25 ? "🎅" : (d % 5 === 0 || d === 24 ? "⭐" : "🎁")));
+      h += '<button type="button" class="nt-dia ' + cls + (d === 25 ? " d25" : "") + '" data-nt-dia="' + d + '"><span>' + ic + " " + d + '</span><small>' + (d === 25 ? "NATAL • " : "") + p.txt + '</small></button>';
+    }
+    h += '</div>';
+    if(hd > 25) h += '<div class="nt-card" style="margin-top:.7rem;text-align:center">O calendário acabou. Feliz Ano Novo! 🎆</div>';
+    return h;
+  }
+
+  // ---------- Copa de Natal (usa o mesmo motor do Mundial de Clubes) ----------
+  var GRUPOS = {
+    "A": ["Flamengo","Real Madrid","Inter Miami","Benfica"],
+    "B": ["Palmeiras","Barcelona","Boca Juniors","Borussia Dortmund"],
+    "C": ["Corinthians","Manchester City","Al-Hilal","Milan"],
+    "D": ["São Paulo","Liverpool","River Plate","FC Porto"],
+    "E": ["Santos","Bayern de Munique","Grêmio","Arsenal"],
+    "F": ["Internacional","PSG","Fluminense","Juventus"],
+    "G": ["Atlético-MG","Chelsea","Cruzeiro","Atlético de Madrid"],
+    "H": ["Botafogo","Inter de Milão","Vasco","Manchester United"]
+  };
+  var FORCAS = {
+    "Flamengo":85,"Real Madrid":90,"Inter Miami":79,"Benfica":82,
+    "Palmeiras":85,"Barcelona":89,"Boca Juniors":80,"Borussia Dortmund":83,
+    "Corinthians":80,"Manchester City":89,"Al-Hilal":81,"Milan":83,
+    "São Paulo":80,"Liverpool":89,"River Plate":81,"FC Porto":82,
+    "Santos":78,"Bayern de Munique":89,"Grêmio":78,"Arsenal":88,
+    "Internacional":79,"PSG":89,"Fluminense":80,"Juventus":84,
+    "Atlético-MG":80,"Chelsea":85,"Cruzeiro":80,"Atlético de Madrid":85,
+    "Botafogo":82,"Inter de Milão":86,"Vasco":77,"Manchester United":83
+  };
+  var ALIAS = { "FC Porto":["Porto"], "Atlético-MG":["Atlético Mineiro","Atletico-MG"], "Vasco":["Vasco da Gama"], "Grêmio":["Gremio"], "São Paulo":["Sao Paulo"], "Milan":["AC Milan"], "Manchester United":["Man United"] };
+  function nomes(t){ return [t].concat(ALIAS[t] || []); }
+  function setup(){
+    try{
+      var esc = window._escudosBR || {}, logos = (typeof mundialClubesLogosBase64 !== "undefined") ? mundialClubesLogosBase64 : null;
+      Object.keys(FORCAS).forEach(function(t){
+        var ns = nomes(t);
+        if(logos && !logos[t]){
+          for(var i = 0; i < ns.length && !logos[t]; i++){ var a = ns[i]; if(logos[a]) logos[t] = logos[a]; else { var im = esc[a]; var m = /^data:image\/[a-z+]+;base64,(.+)$/.exec(im && im.src || ""); if(m) logos[t] = m[1]; } }
+        }
+        ns.forEach(function(a){ if(!esc[t] && esc[a]) esc[t] = esc[a]; });
+        try{ if(typeof bandeiras !== "undefined" && !bandeiras[t]){ ns.forEach(function(a){ if(!bandeiras[t] && bandeiras[a]) bandeiras[t] = bandeiras[a]; }); if(!bandeiras[t]) bandeiras[t] = "🎄"; } }catch(e){}
+        try{ window.P3D_KITS = window.P3D_KITS || {}; ns.forEach(function(a){ if(!window.P3D_KITS[t] && window.P3D_KITS[a]) window.P3D_KITS[t] = window.P3D_KITS[a]; }); }catch(e){}
+        if(typeof plantelUCL !== "undefined" && !plantelUCL[t]){
+          ns.forEach(function(a){ if(plantelUCL[t]) return; var src = plantelUCL[a] || (typeof plantelBR !== "undefined" && plantelBR[a]) || (typeof plantelLiga !== "undefined" && plantelLiga[a]) || (typeof plantelLib !== "undefined" && plantelLib[a]); if(src) plantelUCL[t] = src; });
+        }
+      });
+    }catch(e){ console.error(e); }
+  }
+  setup(); setTimeout(setup, 1500); setTimeout(setup, 5000);
+
+  var ORIG_G = null, ORIG_F = null, NOME = "Copa de Natal";
+  function ativo(){ try{ return !!(estado && estado.natalCopa); }catch(e){ return false; } }
+  function aplicar(on){
+    try{
+      if(on) setup();
+      if(!ORIG_G){ ORIG_G = JSON.parse(JSON.stringify(gruposMundialClubes)); ORIG_F = JSON.parse(JSON.stringify(mundialClubesForcas)); }
+      var G = on ? GRUPOS : ORIG_G;
+      Object.keys(gruposMundialClubes).forEach(function(k){ delete gruposMundialClubes[k]; });
+      Object.keys(G).forEach(function(k){ gruposMundialClubes[k] = G[k].slice(); });
+      Object.keys(mundialClubesForcas).forEach(function(k){ delete mundialClubesForcas[k]; });
+      Object.assign(mundialClubesForcas, ORIG_F); if(on) Object.assign(mundialClubesForcas, FORCAS);
+      estado.natalCopa = !!on;
+    }catch(e){ console.error(e); }
+  }
+  try{ if(estado && estado.natalCopa && estado.modo === "mundialclubes") aplicar(true); else if(estado) estado.natalCopa = false; }catch(e){}
+
+  // outro botão do menu desliga a Copa de Natal
+  document.addEventListener("click", function(ev){
+    var t = ev.target; while(t && t !== document){ if(t.id && /^btn-/.test(t.id)) break; t = t.parentNode; }
+    if(!t || t === document || !t.id || t.id === "btn-copa-natal") return;
+    if(!t.classList || !t.classList.contains("menu-btn")) return;
+    if(ativo()) aplicar(false);
+  }, true);
+
+  var re = /Mundial de Clubes/g, reUp = /MUNDIAL DE CLUBES/g;
+  function trocarTextos(root){
+    if(!ativo() || !root) return;
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), n;
+    while((n = w.nextNode())){
+      if(n.parentNode && n.parentNode.closest && n.parentNode.closest("#btn-mundial-clubes,#menu,#btn-simulador")) continue;
+      var v = n.nodeValue; if(v.indexOf("Mundial de Clubes") < 0 && v.indexOf("MUNDIAL DE CLUBES") < 0) continue;
+      n.nodeValue = v.replace(re, NOME).replace(reUp, NOME.toUpperCase());
+    }
+  }
+  var agendado = false;
+  new MutationObserver(function(){ if(!ativo() || agendado) return; agendado = true; setTimeout(function(){ agendado = false; document.querySelectorAll(".screen.active").forEach(trocarTextos); }, 0); })
+    .observe(document.body, { subtree: true, childList: true, characterData: true });
+
+  var fv = window.fimVitoria;
+  if(typeof fv === "function") window.fimVitoria = fimVitoria = function(){
+    if(!(ativo() && estado.modo === "mundialclubes")) return fv.apply(this, arguments);
+    var antes = estado.tacasMundialClubes || 0;
+    var r = fv.apply(this, arguments);
+    estado.tacasMundialClubes = antes;
+    D.tacas = (D.tacas || 0) + 1; gravar(D); estado.tacasNatal = D.tacas;
+    try{
+      var msg = document.getElementById("resultado-msg");
+      if(msg) msg.innerHTML = '<b>' + estado.pais + '</b> conquistou a Copa de Natal! 🎄<br><span style="color:#ffdf00;font-weight:800">Títulos da Copa de Natal: ' + D.tacas + '</span>';
+      var tt = document.getElementById("resultado-titulo");
+      if(tt) tt.innerHTML = '<div>' + trofeu(110) + '</div><h1 style="color:var(--amarelo)">🎅 CAMPEÃO DA COPA DE NATAL!</h1>' + (typeof mundialClubesBadge === "function" ? mundialClubesBadge(estado.pais, 72) : "");
+      if(typeof attTacas === "function") attTacas();
+      if(typeof salvar === "function") salvar();
+    }catch(e){}
+    return r;
+  };
+
+  function iniciarCopa(){
+    try{ if(window.__fortes && window.__fortes.ativo()) window.__fortes.aplicar(false); }catch(e){}
+    try{ if(window.__medios && window.__medios.ativo()) window.__medios.aplicar(false); }catch(e){}
+    aplicar(true);
+    estado.copaCarreira = false; estado.gruposCustom = null;
+    iniciarModo("mundialclubes");
+    var h2 = document.querySelector("#escolha-pais h2"), sub = document.querySelector("#escolha-pais p");
+    if(h2) h2.textContent = "Escolha seu clube • Copa de Natal 🎄";
+    if(sub) sub.textContent = "32 clubes • 8 grupos de 4 • todos jogam com a camisa de Natal • os dois melhores avançam às oitavas.";
+  }
+
+  // ---------- camisas de Natal ----------
+  var cacheNatal = {};
+  function camisaNatal(base){
+    var cv = document.createElement("canvas"); cv.width = 256; cv.height = 256; var c = cv.getContext("2d");
+    c.drawImage(base, 0, 0, 256, 256);
+    c.globalCompositeOperation = "source-atop";
+    // faixa de suéter natalino
+    c.fillStyle = "#b3141f"; c.fillRect(0, 150, 256, 38);
+    c.fillStyle = "#ffffff"; c.fillRect(0, 146, 256, 5); c.fillRect(0, 187, 256, 5);
+    c.fillStyle = "#0f6b34"; for(var x = 4; x < 256; x += 22){ c.beginPath(); c.moveTo(x + 9, 154); c.lineTo(x + 17, 172); c.lineTo(x + 1, 172); c.closePath(); c.fill(); c.fillRect(x + 7, 172, 4, 5); }
+    c.fillStyle = "#ffffff"; for(var x2 = 15; x2 < 256; x2 += 22){ c.beginPath(); c.arc(x2, 162, 1.8, 0, 6.283); c.fill(); c.beginPath(); c.arc(x2, 180, 1.8, 0, 6.283); c.fill(); }
+    c.fillStyle = "#ffd23f"; for(var x3 = 13; x3 < 256; x3 += 22){ c.beginPath(); c.arc(x3, 153.5, 1.6, 0, 6.283); c.fill(); }
+    // flocos de neve
+    c.strokeStyle = "rgba(255,255,255,.55)"; c.lineWidth = 1.4;
+    [[60,50],[200,58],[45,118],[214,122],[128,132],[98,212],[170,206]].forEach(function(p){ for(var k = 0; k < 3; k++){ var a = k * Math.PI / 3; c.beginPath(); c.moveTo(p[0] - Math.cos(a) * 5, p[1] - Math.sin(a) * 5); c.lineTo(p[0] + Math.cos(a) * 5, p[1] + Math.sin(a) * 5); c.stroke(); } });
+    // barra de pelúcia branca
+    c.fillStyle = "#f4f4f4"; c.fillRect(0, 222, 256, 34);
+    for(var x4 = 0; x4 < 256; x4 += 8){ c.beginPath(); c.arc(x4 + 4, 222, 4.5, 0, 6.283); c.fill(); }
+    c.globalCompositeOperation = "source-over";
+    return cv.toDataURL("image/png");
+  }
+  function imagemNatal(nome, j, cb){
+    var cam = window.__camisas; if(!cam) return null;
+    var f = cam._imagemOrig || cam.imagem, r = null; nomes(nome).some(function(x){ r = f(x, "j0"); return !!r; }); if(!r) return null;
+    var key = nome;
+    if(!cacheNatal[key]){
+      var im = new Image(); cacheNatal[key] = im;
+      var fazer = function(){ try{ im.src = camisaNatal(r.img); }catch(e){ im.src = r.img.src; } };
+      if(r.img.complete && r.img.naturalWidth) fazer(); else r.img.addEventListener("load", fazer, { once: true });
+    }
+    return { img: cacheNatal[key], tronco: r.tronco, manga: r.manga, j: "natal" };
+  }
+  function ligarCamisas(){
+    var cam = window.__camisas; if(!cam || cam._imagemOrig) return;
+    cam._imagemOrig = cam.imagem;
+    cam.imagem = function(nome, j){ if(ativo() && estado.modo === "mundialclubes"){ var n = imagemNatal(nome, j); if(n) return n; } return cam._imagemOrig(nome, j); };
+    // na Copa de Natal os dois times vestem a de Natal, então nada de trocar por uniforme 2
+  }
+  ligarCamisas(); setTimeout(ligarCamisas, 2000);
+  function htmlCamisas(){
+    var l = []; Object.keys(GRUPOS).forEach(function(g){ l = l.concat(GRUPOS[g]); });
+    var h = '<div class="nt-card" style="text-align:center"><b>👕🎄 Camisas de Natal</b><div style="font-size:.82rem;opacity:.85;margin-top:.2rem">Na Copa de Natal todos os clubes entram em campo com a camisa de Natal (também no Futebol Físico).</div></div><div class="nt-cams">';
+    l.forEach(function(t){ h += '<div data-nt-cam="' + t.replace(/"/g, "") + '"><img alt=""><span>' + t + '</span></div>'; });
+    return h + '</div>';
+  }
+  function carregarCamisas(box){
+    box.querySelectorAll("[data-nt-cam]").forEach(function(el){
+      var r = imagemNatal(el.getAttribute("data-nt-cam")); var img = el.querySelector("img");
+      if(!r){ el.style.display = "none"; return; }
+      var por = function(){ img.src = r.img.src; }; if(r.img.src) por(); else r.img.addEventListener("load", por, { once: true });
+      if(!r.img.src){ var t = setInterval(function(){ if(r.img.src){ clearInterval(t); por(); } }, 200); setTimeout(function(){ clearInterval(t); }, 8000); }
+    });
+  }
+
+  // ---------- painel 🎄 Natal ----------
+  var aba = "presente";
+  function htmlCopa(){
+    var h = '<div class="nt-card" style="text-align:center">' + trofeu(96) + '<div style="font-weight:800;font-size:1.15rem;margin-top:.2rem">Copa de Natal</div><div style="font-size:.82rem;opacity:.85">32 grandes clubes • 8 grupos • oitavas até a final • todos com camisa de Natal</div>' +
+      '<div style="margin-top:.4rem;color:#ffd23f;font-weight:800">Seus títulos: ' + (D.tacas || 0) + '</div><button type="button" id="nt-jogar" style="margin-top:.6rem;background:#b3141f">🎄 Jogar a Copa de Natal</button></div>';
+    Object.keys(GRUPOS).forEach(function(g){ h += '<div class="nt-card" style="padding:.55rem .7rem"><b>Grupo ' + g + '</b><div style="font-size:.85rem;opacity:.9">' + GRUPOS[g].join(" • ") + '</div></div>'; });
+    return h;
+  }
+  function pintar(){
+    var ov = document.getElementById("natal-ov"); if(!ov) return;
+    ov.querySelectorAll(".nt-abas button").forEach(function(b){ b.classList.toggle("on", b.getAttribute("data-aba") === aba); });
+    var c = ov.querySelector(".nt-corpo");
+    c.innerHTML = aba === "presente" ? htmlPresentes() : (aba === "copa" ? htmlCopa() : htmlCamisas());
+    if(aba === "camisas") carregarCamisas(c);
+    var nb = ov.querySelector("#nt-neve"); if(nb) nb.textContent = D.neve ? "❄️ Neve: ligada" : "❄️ Neve: desligada";
+  }
+  function abrir(qual){
+    if(qual) aba = qual;
+    var ov = document.getElementById("natal-ov");
+    if(!ov){
+      ov = document.createElement("div"); ov.id = "natal-ov";
+      ov.innerHTML = '<div class="nt-top"><b>🎄 Natal no NWS 26</b><button type="button" class="nt-x" id="nt-neve"></button><button type="button" class="nt-x" id="nt-fechar">✕</button></div>' +
+        '<div class="nt-abas"><button type="button" data-aba="presente">🎁 Presente</button><button type="button" data-aba="copa">🏆 Copa de Natal</button><button type="button" data-aba="camisas">👕 Camisas</button></div><div class="nt-corpo"></div>';
+      document.body.appendChild(ov);
+      ov.addEventListener("click", function(ev){
+        var t = ev.target;
+        if(t.closest("#nt-fechar")){ ov.remove(); return; }
+        if(t.closest("#nt-neve")){ D.neve = !D.neve; gravar(D); neveLigar(D.neve); pintar(); return; }
+        var a = t.closest("[data-aba]"); if(a){ aba = a.getAttribute("data-aba"); pintar(); return; }
+        var d = t.closest("[data-nt-dia]"); if(d){ pegar(+d.getAttribute("data-nt-dia")); return; }
+        if(t.closest("#nt-jogar")){ ov.remove(); iniciarCopa(); return; }
+      });
+    }
+    pintar();
+  }
+  function botoes(){
+    if(!ativoTema()) return;
+    var menu = document.getElementById("menu"); if(!menu) return;
+    if(!document.getElementById("btn-natal")){
+      var ref = menu.querySelector(".menu-btn"); if(ref && ref.parentNode){
+        var b = document.createElement("button"); b.type = "button"; b.className = "menu-btn"; b.id = "btn-natal";
+        b.style.setProperty("background", "linear-gradient(135deg,#8a0f15 0%,#b3141f 45%,#0f6b34 100%)", "important");
+        b.style.setProperty("border", "2px solid #ffd23f", "important");
+        b.innerHTML = '<h3>🎄 Feliz Natal! <span id="btn-natal-n" style="color:#ffd23f"></span></h3><p>🎁 Presente diário até o dia 25 • 🏆 Copa de Natal • 👕 Camisas de Natal</p>';
+        b.addEventListener("click", function(ev){ ev.preventDefault(); ev.stopPropagation(); abrir("presente"); });
+        ref.parentNode.insertBefore(b, ref);
+      }
+    }
+    if(!document.getElementById("btn-copa-natal")){
+      var r2 = document.getElementById("btn-mundial-medios") || document.getElementById("btn-mundial-fortes") || document.getElementById("btn-mundial-clubes");
+      if(r2 && r2.parentNode){
+        var c = document.createElement("button"); c.type = "button"; c.className = "menu-btn"; c.id = "btn-copa-natal";
+        c.style.setProperty("background", "linear-gradient(135deg,#0f4d27 0%,#7a0f16 100%)", "important");
+        c.style.setProperty("border", "1px solid #ffd23f", "important");
+        c.innerHTML = '<h3 style="display:flex;align-items:center;gap:.4rem">' + trofeu(34) + ' Copa de Natal</h3><p>32 grandes clubes • camisas de Natal • troféu próprio</p>';
+        c.addEventListener("click", function(ev){ ev.preventDefault(); ev.stopPropagation(); iniciarCopa(); });
+        r2.parentNode.insertBefore(c, r2.nextSibling);
+      }
+    }
+    var n = document.getElementById("btn-natal-n"); if(n){ var hd = diaDez(); n.textContent = (hd >= 1 && hd <= 25 && pegosAno().indexOf(hd) < 0) ? "• presente de hoje 🎁" : ""; }
+  }
+  window.__natal = { abrir: abrir, ativo: ativo, aplicar: aplicar, tema: tema, GRUPOS: GRUPOS, camisaNatal: camisaNatal, iniciarCopa: iniciarCopa };
+  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", tema); else tema();
+  setTimeout(tema, 1200); setInterval(botoes, 3000);
+})();
 </script>
 </body>
 </html>
