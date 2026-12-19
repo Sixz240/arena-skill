@@ -13275,7 +13275,8 @@ function iniciarCampoPenaltis(cfg){
   })();
   const batedores = (cfg.batedores&&cfg.batedores.length)?cfg.batedores.slice():((typeof nomesTimeCampo==="function")?nomesTimeCampo(casa).slice(1,6):["J1","J2","J3","J4","J5"]);
   let flying=false, ended=false;
-  let ball={x:W/2,y:H*0.62}, gk={x:W/2,y:H*0.16}, alvo=null, gkAlvo=null;
+  const BY=Math.max(120,H*0.25), GKY=30; // marca do pênalti e linha do gol
+  let ball={x:W/2,y:BY}, gk={x:W/2,y:GKY}, alvo=null, gkAlvo=null, cpuTimer=null;
   function attPlacar(){
     const extra = sudden ? " • Morte súbita" : (" • cobr "+Math.min(rodada,5)+"/5");
     $("campo-placar").textContent = meus+" x "+deles;
@@ -13289,7 +13290,9 @@ function iniciarCampoPenaltis(cfg){
   [escudoC,escudoF].forEach(function(im){if(im && !im.complete) im.onload=function(){try{draw();}catch(e){}};});
   const nomesC = (typeof nomesTimeCampo==="function") ? nomesTimeCampo(casa) : ["Goleiro","Atacante"];
   const nomesF = (typeof nomesTimeCampo==="function") ? nomesTimeCampo(fora) : ["Goleiro","Atacante"];
-  let batedor = {x:W/2, y:H*0.55, nome: (cfg.salve2022?"Marquinhos":(nomesC[10]||nomesC[1]||"Batedor")), flag:flagC};
+  function batCPU(){ const n=nomesF.length-1; if(n<1) return nomesF[0]||"Batedor"; return nomesF[n-((Math.max(1,rodada)-1)%n)]||nomesF[1]||"Batedor"; }
+  function batEu(){ return (salve&&batedor.nome)?batedor.nome:(batedores[(Math.max(1,rodada)-1)%batedores.length]||nomesC[1]||"Batedor"); }
+  let batedor = {x:W/2, y:BY+26, nome: (cfg.salve2022?"Marquinhos":(nomesC[10]||nomesC[1]||"Batedor")), flag:flagC};
   if(cfg.salve2022){ batedor.nome="Marquinhos"; window._salveStep=1; window._croI=0; }
   function bolinha(x,y,r,fill,flag,nome,sel,escudo){
     ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2);
@@ -13326,7 +13329,7 @@ function iniciarCampoPenaltis(cfg){
     const gkFlag = euCobra ? flagF : flagC;
     const gkNome = euCobra ? (nomesF[0]||"Goleiro") : (nomesC[0]||"Goleiro");
     const btFlag = euCobra ? flagC : flagF;
-    const btNome = (typeof batedor==="object" && batedor.nome && salve) ? batedor.nome : (euCobra ? (batedores[(Math.max(1,rodada)-1)%batedores.length]||nomesC[1]||"Batedor") : (nomesF[10]||nomesF[1]||"Batedor"));
+    const btNome = (typeof batedor==="object" && batedor.nome && salve) ? batedor.nome : (euCobra ? batEu() : batCPU());
     bolinha(gk.x, gk.y, 13, euCobra ? "#e85d4c" : "#f0c419", gkFlag, gkNome, !euCobra, euCobra ? escudoF : escudoC);
     bolinha(batedor.x, batedor.y, 13, euCobra ? "#f0c419" : "#e85d4c", btFlag, btNome, euCobra, euCobra ? escudoC : escudoF);
     ctx.beginPath(); ctx.arc(ball.x,ball.y,7,0,Math.PI*2);
@@ -13339,7 +13342,6 @@ function iniciarCampoPenaltis(cfg){
     if(ganhou){
       estado.moedas = (estado.moedas||0)+50;
       try{ attMoedas(); salvar(); }catch(e){}
-      txt += " • +50 cruzeiros";
     }
     setTimeout(function(){
       $("resultado-titulo").innerHTML="<h2>🥅 Pênaltis</h2>";
@@ -13382,7 +13384,7 @@ function iniciarCampoPenaltis(cfg){
 
   function depoisChute(gol, deQuem){
     flying=false;
-    ball={x:W/2,y:H*0.62}; gk={x:W/2,y:H*0.16}; alvo=null; gkAlvo=null;
+    ball={x:W/2,y:BY}; gk={x:W/2,y:GKY}; alvo=null; gkAlvo=null;
     if(salve){
       if(gol){ if(deQuem==="eu") meus++; else deles++; }
       attPlacar();
@@ -13424,7 +13426,13 @@ function iniciarCampoPenaltis(cfg){
     else { if(gol) deles++; fase="eu"; show(gol?"GOL DELES!":(window._penFora?"PRA FORA DELES!":"VOCÊ DEFENDEU!"),900); rodada++; }
     window._penFora=false;
     attPlacar();
-    if(fase==="eles" && !ended && !salve) setTimeout(chuteCPU, 900);
+    if(fase==="eles" && !ended && !salve){ gkAlvo=null; clearTimeout(cpuTimer); setTimeout(function(){ if(!ended && fase==="eles" && !flying) show("🧤 DEFENDA!", 1800); }, 950); cpuTimer=setTimeout(chuteCPU, 4500); }
+    if(!sudden && !ended){
+      const euBateu = fase==="eles" ? rodada : rodada-1, elesBateu = rodada-1;
+      const restaEu = Math.max(0,5-euBateu), restaEles = Math.max(0,5-elesBateu);
+      if(meus+restaEu < deles){ fim(fora+" venceu nos pênaltis!"); return; }
+      if(deles+restaEles < meus){ fim(casa+" venceu nos pênaltis!"); return; }
+    }
     if(!sudden && rodada>5 && fase==="eu"){
       if(meus!==deles){ fim(meus>deles? casa+" venceu nos pênaltis!" : fora+" venceu nos pênaltis!"); return; }
       sudden=true; show("Morte súbita! Continua até sair um vencedor.",1400);
@@ -13452,17 +13460,17 @@ function iniciarCampoPenaltis(cfg){
     if(ended||flying||fase!=="eu"||window._salveLock) return;
     flying=true;
     const destX = Math.max(W*0.06, Math.min(W*0.94, nx));
-    const destY = (destX < golEsq-4 || destX > golDir+4) ? H*0.07 : H*0.10;
+    const destY = (destX < golEsq-4 || destX > golDir+4) ? 4 : 16;
     gkAlvo = W/2 + (Math.random()-0.5)*W*0.5;
     const t0=performance.now();
     function step(ts){
       const k=Math.min(1,(ts-t0)/520);
       ball.x = W/2 + (destX-W/2)*k;
-      ball.y = H*0.62 + (destY-H*0.62)*k;
+      ball.y = BY + (destY-BY)*k;
       gk.x += (gkAlvo-gk.x)*0.12;
       draw();
       if(k<1){ requestAnimationFrame(step); return; }
-      const gol = resultadoChute(destX, gk.x, batedor.nome, casa, nomesF[0], fora);
+      const gol = resultadoChute(destX, gk.x, batEu(), casa, nomesF[0], fora);
       depoisChute(gol,"eu");
       draw();
     }
@@ -13470,21 +13478,22 @@ function iniciarCampoPenaltis(cfg){
   }
   function chuteCPU(){
     if(ended||flying||fase!=="eles") return;
+    clearTimeout(cpuTimer);
     flying=true;
-    const ovB = ovrPen((nomesF[Math.min(10,rodada)]||nomesF[1]),"ATA",fora);
+    const ovB = ovrPen(batCPU(),"ATA",fora);
     const praFora = Math.random() < Math.max(0.08, Math.min(0.42, 0.38 - ovB/400));
     const destX = praFora ? (Math.random()<0.5 ? W*0.12 : W*0.88) : (W/2 + (Math.random()-0.5)*W*0.28);
-    const destY = praFora ? H*0.06 : H*0.10;
+    const destY = praFora ? 4 : 16;
     if(gkAlvo==null) gkAlvo = W/2;
     const t0=performance.now();
     function step(ts){
       const k=Math.min(1,(ts-t0)/520);
       ball.x = W/2 + (destX-W/2)*k;
-      ball.y = H*0.62 + (destY-H*0.62)*k;
+      ball.y = BY + (destY-BY)*k;
       gk.x += (gkAlvo-gk.x)*0.16;
       draw();
       if(k<1){ requestAnimationFrame(step); return; }
-      depoisChute(resultadoChute(destX, gk.x, nomesF[Math.min(10,rodada)]||nomesF[1], fora, nomesC[0], casa),"eles");
+      depoisChute(resultadoChute(destX, gk.x, batCPU(), fora, nomesC[0], casa),"eles");
       draw();
       if(!ended && fase==="eles") setTimeout(chuteCPU, 700);
     }
@@ -13505,10 +13514,13 @@ function iniciarCampoPenaltis(cfg){
   attPlacar();
   show("Toque no gol pra chutar. Depois defende.", 1600);
   draw();
+  const dica = Array.from(document.querySelectorAll("#tela-campo p")).find(function(x){ return /Goleiro defende sozinho/.test(x.textContent); });
+  const dicaOrig = dica ? dica.textContent : null;
+  if(dica) dica.textContent = "Sua vez: toque no gol pra chutar • Vez deles: toque onde o goleiro vai pular";
   campoGame = {
     raf:0, canvas, onDown,
     stop(){
-      ended=true;
+      ended=true; clearTimeout(cpuTimer); if(dica && dicaOrig) dica.textContent = dicaOrig;
       canvas.removeEventListener("mousedown", onDown);
       canvas.removeEventListener("touchstart", onDown);
     }
@@ -29799,7 +29811,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.219", DATA_V = "19/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.220", DATA_V = "19/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
