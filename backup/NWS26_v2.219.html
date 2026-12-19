@@ -29799,7 +29799,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.218", DATA_V = "19/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.219", DATA_V = "19/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -30676,6 +30676,26 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     "Toluca": P("México", { GOL:["Hugo González","Luis García"], LAT:["Brian García","Jesús Gallardo","Diego Barbosa"], ZAG:["Federico Pereira","Bruno Méndez","Everardo López"], VOL:["Marcel Ruiz","Franco Romero","Nicolás Castro"], MEI:["Jesús Angulo","Alexis Vega","Helinho"], ATA:["Paulinho","Juan Pablo Domínguez","Robert Morales"] })
   };
   var ALIAS = { "Mamelodi Sundowns":"Sundowns" };
+  // ===== Faça seu Intercontinental: troca os times do chaveamento =====
+  var NOME = "Copa Intercontinental 2026", CUSTOM = false, CFG = null;
+  var ORIG = { T:TIMES.slice(), J:JOGOS.map(function(j){ return { a:j.a, b:j.b, n:j.nome, d:j.data }; }), G:JSON.parse(JSON.stringify(GRUPOS)), F:JSON.parse(JSON.stringify(FORCAS)), I:JSON.parse(JSON.stringify(INFO)) };
+  function encher(o, n){ Object.keys(o).forEach(function(k){ delete o[k]; }); Object.keys(n).forEach(function(k){ o[k] = n[k]; }); }
+  function configurar(cfg){
+    // cfg = { po:[a,b], aap:x, der:[a,b], fin:x } ou null para voltar ao oficial
+    CFG = cfg || null;
+    if(!cfg){ CUSTOM = false; NOME = "Copa Intercontinental 2026"; TIMES.length = 0; ORIG.T.forEach(function(x){ TIMES.push(x); }); JOGOS.forEach(function(j, k){ j.a = ORIG.J[k].a; j.b = ORIG.J[k].b; j.nome = ORIG.J[k].n; j.data = ORIG.J[k].d; }); encher(GRUPOS, JSON.parse(JSON.stringify(ORIG.G))); encher(FORCAS, ORIG.F); encher(INFO, ORIG.I); return; }
+    CUSTOM = true; NOME = "Seu Intercontinental";
+    var lst = [cfg.po[0], cfg.po[1], cfg.aap, cfg.der[0], cfg.der[1], cfg.fin];
+    TIMES.length = 0; lst.forEach(function(x){ TIMES.push(x); });
+    var J = {}; JOGOS.forEach(function(j){ J[j.id] = j; });
+    var CN = { po:["Play-off","Jogo 1"], aap:["Copa AAP","Jogo 2"], der:["Derby","Jogo 3"], cha:["Challenger (semifinal)","Jogo 4"], fin:["FINAL","Jogo 5"] };
+    JOGOS.forEach(function(j){ j.nome = CN[j.id][0]; j.data = CN[j.id][1]; });
+    J.po.a = cfg.po[0]; J.po.b = cfg.po[1]; J.aap.a = cfg.aap; J.der.a = cfg.der[0]; J.der.b = cfg.der[1]; J.fin.a = cfg.fin;
+    encher(GRUPOS, { "Play-off":[cfg.po[0], cfg.po[1]], "Copa AAP":[cfg.aap], "Derby":[cfg.der[0], cfg.der[1]], "Final":[cfg.fin] });
+    var F = {}, I = {};
+    lst.forEach(function(x){ F[x] = cfg.forcas && cfg.forcas[x] || ORIG.F[x] || 78; I[x] = ORIG.I[x] || "Escolhido por você"; });
+    encher(FORCAS, F); encher(INFO, I);
+  }
 
   function logos(){ return (typeof mundialClubesLogosBase64 !== "undefined") ? mundialClubesLogosBase64 : null; }
   function setup(){
@@ -30723,7 +30743,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
       else estado.intercont = null;
     }catch(e){ console.error(e); }
   }
-  window.__intercont = { aplicar:aplicar, ativo:ativo, JOGOS:JOGOS };
+  window.__intercont = { aplicar:aplicar, ativo:ativo, JOGOS:JOGOS, configurar:configurar, custom:function(){ return CUSTOM; }, abrir:function(){ escolha(); } };
 
   function badge(t, s){ return (typeof mundialClubesBadge === "function") ? mundialClubesBadge(t, s) : ""; }
   function lado(j, x){ if(x.charAt(0) !== "#") return x; var r = estado.intercont.res[x.slice(1)]; return r ? r.v : null; }
@@ -30774,7 +30794,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     mostrar("simulacao");
     try{ $("prog").innerHTML = ""; }catch(e){}
     if(el){
-      $("titulo-fase").textContent = "Copa Intercontinental 2026 • Eliminado";
+      $("titulo-fase").textContent = NOME + " • Eliminado";
       $("conteudo").innerHTML = '<div class="resultado derrota">' + estado.pais + ' foi eliminado: ' + el.a + ' ' + placarTxt(el) + ' ' + el.b + '</div>' + chaveHTML();
       $("botoes").innerHTML = '<button type="button" data-acao="ic-novo">🔁 Jogar de novo</button> <button type="button" class="sec" data-acao="menu">← Voltar ao Menu</button>';
       return;
@@ -30783,7 +30803,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     estado.adv = times(prox)[0] === estado.pais ? times(prox)[1] : times(prox)[0];
     estado.fase = prox.id === "fin" ? "2" : "4";
     estado.treinoFeito = false;
-    $("titulo-fase").textContent = "Copa Intercontinental 2026 • " + prox.nome.replace("FINAL • Copa Intercontinental", "FINAL");
+    $("titulo-fase").textContent = NOME + " • " + prox.nome.replace("FINAL • Copa Intercontinental", "FINAL");
     var prev = simular(estado.pais, estado.adv);
     $("conteudo").innerHTML = '<div class="match"><div style="font-size:.75rem;opacity:.75;text-align:center;margin-bottom:.35rem">' + prox.data + '</div><div style="display:flex;justify-content:space-between;font-weight:700"><span>' + mundialClubesTimeHTML(estado.pais, 28) + '</span><span>vs</span><span>' + mundialClubesTimeHTML(estado.adv, 28) + '</span></div><div class="chances" style="margin:0.7rem 0"><span><b>' + prev.c.a + '%</b> Vitória</span><span><b>' + prev.c.e + '%</b> Empate</span><span><b>' + prev.c.b + '%</b> Vitória</span></div></div><div id="treino-box" style="margin:0.8rem 0;padding:0.8rem;background:#21262d;border-radius:10px;display:none"></div><div id="res-mata"></div>' + chaveHTML();
     $("botoes").innerHTML = '<button type="button" class="shop" data-acao="treino-mata">🏋️ Fazer Treino</button> <button type="button" class="sec" data-acao="escalacao-mata">✏️ Mudar Escalação</button> <button type="button" data-acao="jogar-mata">Simular jogo →</button> <button type="button" class="sec" data-acao="menu">← Voltar ao Menu</button>';
@@ -30819,6 +30839,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   function campeao(){
     var ic = estado.intercont; if(!ic || ic.campeao) { if(ic && ic.campeao) mostrarCampeao(); return; }
     ic.campeao = true;
+    if(CUSTOM){ var nc = 0; try{ nc = (Number(localStorage.getItem("eaTacasFacaIC")) || 0) + 1; localStorage.setItem("eaTacasFacaIC", String(nc)); }catch(e){} try{ salvar(); }catch(e){} mostrarCampeao(); return; }
     var n = titulos() + 1; estado.tacasIntercont = n;
     try{ localStorage.setItem("eaTacasIntercont", String(n)); }catch(e){}
     try{ salvar(); }catch(e){}
@@ -30827,10 +30848,11 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   }
   function mostrarCampeao(){
     var n = titulos();
-    $("resultado-titulo").innerHTML = '<h1 style="color:var(--amarelo);font-size:clamp(1.3rem,6.2vw,2.1rem);line-height:1.2;word-break:break-word">🏆 CAMPEÃO DA COPA INTERCONTINENTAL!</h1>' + badge(estado.pais, 72) +
+    if(CUSTOM){ try{ n = Number(localStorage.getItem("eaTacasFacaIC")) || 1; }catch(e){ n = 1; } }
+    $("resultado-titulo").innerHTML = '<h1 style="color:var(--amarelo);font-size:clamp(1.3rem,6.2vw,2.1rem);line-height:1.2;word-break:break-word">🏆 ' + (CUSTOM ? 'CAMPEÃO DO SEU INTERCONTINENTAL!' : 'CAMPEÃO DA COPA INTERCONTINENTAL!') + '</h1>' + badge(estado.pais, 72) +
       '<div><img src="' + TACA + '" alt="Taça" style="height:230px;object-fit:contain;margin-top:.5rem;filter:drop-shadow(0 0 14px rgba(255,215,0,.45))"></div>' +
-      '<div style="color:#ffd23f;font-weight:800;margin-top:.35rem">Insígnia da Copa Intercontinental conquistada • Total: ' + n + '</div>';
-    $("resultado-msg").innerHTML = '<b>' + estado.pais + '</b> é campeão da Copa Intercontinental da FIFA 2026 em Doha!' + chaveHTML();
+      '<div style="color:#ffd23f;font-weight:800;margin-top:.35rem">' + (CUSTOM ? 'Títulos do Seu Intercontinental' : 'Insígnia da Copa Intercontinental conquistada') + ' • Total: ' + n + '</div>';
+    $("resultado-msg").innerHTML = '<b>' + estado.pais + '</b> ' + (CUSTOM ? 'é campeão do Intercontinental que você montou!' : 'é campeão da Copa Intercontinental da FIFA 2026 em Doha!') + chaveHTML();
     mostrar("resultado");
   }
 
@@ -30838,13 +30860,13 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     aplicar(true);
     estado.copaCarreira = false; estado.gruposCustom = null;
     iniciarModo("mundialclubes");
-    estado.intercont = { res:{} };
+    estado.intercont = { res:{}, cfg:CFG };
     var h2 = document.querySelector("#escolha-pais h2"), sub = document.querySelector("#escolha-pais p"), div = $("lista-paises-2026");
-    if(h2) h2.textContent = "Escolha seu clube • Copa Intercontinental 2026";
-    if(sub) sub.textContent = "6 campeões continentais • Play-off → Copa Afro-Asiático-Pacífica → Derby das Américas → Challenger → Final contra o PSG.";
+    if(h2) h2.textContent = "Escolha seu clube • " + NOME;
+    if(sub) sub.textContent = CUSTOM ? "Os 6 times que você escolheu • Play-off → Copa AAP → Derby → Challenger → Final. Escolha com qual vai jogar." : "6 campeões continentais • Play-off → Copa Afro-Asiático-Pacífica → Derby das Américas → Challenger → Final contra o PSG.";
     if(div){
       div.innerHTML = "";
-      var L = { "Al-Ahli":"Play-off", "Auckland FC":"Play-off", "Mamelodi Sundowns":"Copa AAP", "Palmeiras":"Derby", "Toluca":"Derby", "PSG":"Final" };
+      var L = {}; L[TIMES[0]] = L[TIMES[1]] = "Play-off"; L[TIMES[2]] = "Copa AAP"; L[TIMES[3]] = L[TIMES[4]] = "Derby"; L[TIMES[5]] = "Final";
       TIMES.forEach(function(t){
         var b = document.createElement("button"); b.type = "button"; b.className = "pais-btn";
         b.innerHTML = '<span style="font-size:.72rem;opacity:.7;min-width:56px">' + L[t] + '</span>' + badge(t, 34) + '<span>' + t + '<br><small style="opacity:.7;font-weight:400">' + INFO[t] + '</small></span>';
@@ -30860,7 +30882,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   function trocarTextos(root){
     if(!ativo() || !root) return;
     var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), n;
-    while((n = w.nextNode())){ var v = n.nodeValue; if(v.indexOf("Mundial de Clubes") < 0 && v.indexOf("MUNDIAL DE CLUBES") < 0) continue; n.nodeValue = v.replace(re1, "Copa Intercontinental").replace(re2, "COPA INTERCONTINENTAL"); }
+    while((n = w.nextNode())){ var v = n.nodeValue; if(v.indexOf("Mundial de Clubes") < 0 && v.indexOf("MUNDIAL DE CLUBES") < 0) continue; n.nodeValue = v.replace(re1, CUSTOM ? "Seu Intercontinental" : "Copa Intercontinental").replace(re2, CUSTOM ? "SEU INTERCONTINENTAL" : "COPA INTERCONTINENTAL"); }
     w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
     while((n = w.nextNode())){ if(/Grupo (Play-off|Copa AAP|Derby|Final)/.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(/Grupo (Play-off|Copa AAP|Derby|Final)/, "Estreia: $1"); }
   }
@@ -30871,7 +30893,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
   document.addEventListener("click", function(ev){
     var t = ev.target; while(t && t !== document && !(t.tagName === "BUTTON")) t = t.parentNode;
     if(!t || t === document) return;
-    if(t.id === "btn-intercont") return;
+    if(t.id === "btn-intercont" || t.id === "btn-faca-ic") return;
     if(t.classList && t.classList.contains("menu-btn")){ if(estado && estado.intercont) aplicar(false); return; }
     if(!ativo()) return;
     var ac = t.getAttribute("data-acao");
@@ -30926,16 +30948,205 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     var b = document.createElement("button"); b.type = "button"; b.className = "menu-btn"; b.id = "btn-intercont";
     var esc = TIMES.map(function(t){ var L = logos(); return L && L[t] ? '<img src="data:image/png;base64,' + L[t] + '" style="width:24px;height:24px;object-fit:contain;margin:0 2px;vertical-align:middle">' : ""; }).join("");
     b.innerHTML = '<h3>🏆 Copa Intercontinental 2026</h3><p>PSG • Palmeiras • Toluca • Mamelodi Sundowns • Al-Ahli • Auckland FC</p><div style="margin-top:.35rem">' + esc + '</div>';
-    b.addEventListener("click", function(ev){ ev.preventDefault(); ev.stopPropagation(); escolha(); });
+    b.addEventListener("click", function(ev){ ev.preventDefault(); ev.stopPropagation(); configurar(null); escolha(); });
     ref.parentNode.insertBefore(b, ref.nextSibling);
   }
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", botao); else botao();
   setTimeout(botao, 1000); setTimeout(botao, 4000);
 
-  try{ if(estado && estado.intercont && estado.modo === "mundialclubes") aplicar(true); else if(estado) estado.intercont = null; }catch(e){}
+  try{ if(estado && estado.intercont && estado.modo === "mundialclubes"){ configurar(estado.intercont.cfg || null); aplicar(true); } else if(estado) estado.intercont = null; }catch(e){}
   setTimeout(function(){ try{ attTacas(); }catch(e){} }, 2500);
 })();
 
+</script>
+<script id="faca-intercontinental">
+/* ===== Faça seu Intercontinental: escolha os 6 times e jogue (Palpite ou com seu time) ===== */
+(function(){
+  var OFIC = { po:["Al-Ahli","Auckland FC"], aap:"Mamelodi Sundowns", der:["Palmeiras","Toluca"], fin:"PSG" };
+  var FOFIC = { "PSG":91, "Palmeiras":86, "Al-Ahli":82, "Toluca":80, "Mamelodi Sundowns":79, "Auckland FC":73 };
+  var SLOTS = [
+    { k:"po0", jogo:"Play-off", txt:"Play-off • Time 1" }, { k:"po1", jogo:"Play-off", txt:"Play-off • Time 2" },
+    { k:"aap", jogo:"Copa AAP", txt:"Copa AAP • espera o vencedor do Play-off" },
+    { k:"der0", jogo:"Derby", txt:"Derby • Time 1" }, { k:"der1", jogo:"Derby", txt:"Derby • Time 2" },
+    { k:"fin", jogo:"Final", txt:"Final • espera o vencedor da Challenger" }
+  ];
+  var JOGOS = [
+    { id:"po", nome:"Play-off", a:"po0", b:"po1" }, { id:"aap", nome:"Copa AAP", a:"aap", b:"#po" },
+    { id:"der", nome:"Derby", a:"der0", b:"der1" }, { id:"cha", nome:"Challenger", a:"#der", b:"#aap" },
+    { id:"fin", nome:"FINAL", a:"fin", b:"#cha" }
+  ];
+  function $(id){ return document.getElementById(id); }
+  function ls(){ try{ return JSON.parse(localStorage.getItem("nwsFacaIC")) || {}; }catch(e){ return {}; } }
+  function lsSet(o){ try{ localStorage.setItem("nwsFacaIC", JSON.stringify(o)); }catch(e){} }
+  function logo(t){
+    try{ var L = mundialClubesLogosBase64; if(L && L[t]) return "data:image/png;base64," + L[t]; }catch(e){}
+    try{ var im = window._escudosBR && window._escudosBR[t]; if(im && im.src) return im.src; }catch(e){}
+    return "";
+  }
+  function esc(t, px){ var s = logo(t); return s ? '<img src="' + s + '" style="width:' + px + 'px;height:' + px + 'px;object-fit:contain;vertical-align:middle">' : '⚽'; }
+  function pool(){
+    var o = {};
+    try{ Object.keys(plantelUCL).forEach(function(t){ if(logo(t)) o[t] = 1; }); }catch(e){}
+    Object.keys(FOFIC).forEach(function(t){ o[t] = 1; });
+    return Object.keys(o).sort(function(a, b){ return a.localeCompare(b, "pt-BR"); });
+  }
+  function forca(t){
+    if(FOFIC[t]) return FOFIC[t];
+    try{ var E = window.__natal && window.__natal.ESPECIAIS; if(E && E[t] && E[t].forca) return E[t].forca; }catch(e){}
+    try{ if(typeof mundialClubesForcas !== "undefined" && mundialClubesForcas[t]) return mundialClubesForcas[t]; }catch(e){}
+    try{ var f = forcaDe(t); if(f) return Math.max(65, Math.min(93, f)); }catch(e){}
+    return 78;
+  }
+  function cfgPadrao(){ var s = ls().cfg; return s && s.po && s.der ? s : JSON.parse(JSON.stringify(OFIC)); }
+  function valor(c, k){ return k === "po0" ? c.po[0] : k === "po1" ? c.po[1] : k === "der0" ? c.der[0] : k === "der1" ? c.der[1] : c[k]; }
+  function lista(c){ return [c.po[0], c.po[1], c.aap, c.der[0], c.der[1], c.fin]; }
+
+  // ---------- tela ----------
+  var css = document.createElement("style");
+  css.textContent = "#fic-ov{position:fixed;inset:0;z-index:9000;background:rgba(5,10,25,.97);overflow:auto;display:none;color:#fff;font-family:inherit}" +
+    "#fic-ov .fic-box{max-width:560px;margin:0 auto;padding:16px 14px 40px}" +
+    "#fic-ov h2{margin:.2rem 0 .3rem;color:#ffd23f;font-size:1.35rem}" +
+    "#fic-ov .fic-slot{display:flex;align-items:center;gap:.5rem;background:#161b22;border:1px solid #30363d;border-radius:10px;padding:.5rem .6rem;margin:.4rem 0}" +
+    "#fic-ov .fic-slot small{display:block;opacity:.75;font-size:.72rem;font-weight:700}" +
+    "#fic-ov select,#fic-ov input[type=number]{background:#0d1117;color:#fff;border:1px solid #444c56;border-radius:8px;padding:.45rem;font-size:1rem}" +
+    "#fic-ov select{width:100%}#fic-ov input[type=number]{width:64px;text-align:center;font-size:1.3rem;font-weight:800}" +
+    "#fic-ov button{border:0;border-radius:10px;padding:.7rem .9rem;font-weight:800;font-size:.95rem;cursor:pointer;margin:.25rem 0;width:100%}" +
+    "#fic-ov .b1{background:#ffd23f;color:#1a1300}#fic-ov .b2{background:#238636;color:#fff}#fic-ov .b3{background:#30363d;color:#fff}" +
+    "#fic-ov .fic-jogo{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:.45rem .6rem;margin:.35rem 0;font-weight:700}" +
+    "#fic-ov .fic-erro{color:#ff7b72;font-weight:700;min-height:1.2em}" +
+    "#btn-faca-ic{border:2px solid #3fb950!important;background:linear-gradient(135deg,#0b2a1a,#0a1a3a)!important}" +
+    "#btn-faca-ic h3{color:#7ee787}";
+  document.head.appendChild(css);
+  function ov(){
+    var o = $("fic-ov");
+    if(!o){ o = document.createElement("div"); o.id = "fic-ov"; o.innerHTML = '<div class="fic-box" id="fic-box"></div>'; document.body.appendChild(o); }
+    o.style.display = "block"; o.scrollTop = 0; return $("fic-box");
+  }
+  function fechar(){ var o = $("fic-ov"); if(o) o.style.display = "none"; }
+
+  function telaMontar(){
+    var c = cfgPadrao(), P = pool(), box = ov();
+    var h = '<h2>🌍 Faça seu Intercontinental</h2><p style="opacity:.85;margin:.1rem 0 .6rem">Escolha os times de cada jogo. Chave: Play-off → Copa AAP → Derby → Challenger → Final.</p>';
+    SLOTS.forEach(function(s){
+      var v = valor(c, s.k);
+      h += '<div class="fic-slot"><span id="fic-img-' + s.k + '">' + esc(v, 34) + '</span><div style="flex:1"><small>' + s.txt + '</small><select id="fic-' + s.k + '">' +
+        P.map(function(t){ return '<option' + (t === v ? ' selected' : '') + '>' + t + '</option>'; }).join("") + '</select></div></div>';
+    });
+    h += '<div class="fic-erro" id="fic-erro"></div>' +
+      '<button class="b3" id="fic-sort">🔀 Sortear times</button> <button class="b3" id="fic-ofic">↩️ Times oficiais</button>' +
+      '<div style="margin:.8rem 0 .3rem;font-weight:800;color:#ffd23f">Como vai ser?</div>' +
+      '<button class="b1" id="fic-palp">🎯 Modo Palpite<br><small style="font-weight:600">Você chuta o placar de cada jogo e ganha pontos</small></button>' +
+      '<button class="b2" id="fic-copa">⚽ Estilo Copa do Mundo (mata-mata)<br><small style="font-weight:600">Escolhe seu time e joga com treino e escalação</small></button>' +
+      '<button class="b3" id="fic-sair">← Voltar ao Menu</button>';
+    box.innerHTML = h;
+    SLOTS.forEach(function(s){ $("fic-" + s.k).onchange = function(){ $("fic-img-" + s.k).innerHTML = esc(this.value, 34); $("fic-erro").textContent = ""; }; });
+    $("fic-sort").onclick = function(){
+      var p = pool().slice(); for(var i = p.length - 1; i > 0; i--){ var r = Math.floor(Math.random() * (i + 1)), x = p[i]; p[i] = p[r]; p[r] = x; }
+      SLOTS.forEach(function(s, i){ $("fic-" + s.k).value = p[i]; $("fic-img-" + s.k).innerHTML = esc(p[i], 34); });
+    };
+    $("fic-ofic").onclick = function(){ var o = OFIC; SLOTS.forEach(function(s){ var v = valor(o, s.k); $("fic-" + s.k).value = v; $("fic-img-" + s.k).innerHTML = esc(v, 34); }); };
+    $("fic-sair").onclick = function(){ fechar(); };
+    $("fic-palp").onclick = function(){ var c2 = ler(); if(c2) iniciarPalpite(c2); };
+    $("fic-copa").onclick = function(){ var c2 = ler(); if(c2) iniciarCopa(c2); };
+  }
+  function ler(){
+    var v = {}; SLOTS.forEach(function(s){ v[s.k] = $("fic-" + s.k).value; });
+    var c = { po:[v.po0, v.po1], aap:v.aap, der:[v.der0, v.der1], fin:v.fin }, l = lista(c), rep = l.filter(function(x, i){ return l.indexOf(x) !== i; });
+    if(rep.length){ $("fic-erro").textContent = "⚠️ " + rep[0] + " está em mais de um lugar. Escolha 6 times diferentes."; return null; }
+    c.forcas = {}; l.forEach(function(t){ c.forcas[t] = forca(t); });
+    var o = ls(); o.cfg = c; lsSet(o);
+    return c;
+  }
+
+  // ---------- Estilo Copa do Mundo: usa o motor da Copa Intercontinental (treino + escalação) ----------
+  function iniciarCopa(c){
+    if(!window.__intercont || !window.__intercont.configurar){ $("fic-erro").textContent = "Modo indisponível."; return; }
+    fechar();
+    window.__intercont.configurar(c);
+    window.__intercont.abrir();
+  }
+
+  // ---------- Modo Palpite ----------
+  var PS = null;
+  function lado(x){ if(x.charAt(0) === "#"){ var r = PS.res[x.slice(1)]; return r ? r.v : null; } return valor(PS.c, x); }
+  function rot(x){ return { "#po":"Vencedor do Play-off", "#aap":"Vencedor da Copa AAP", "#der":"Vencedor do Derby", "#cha":"Vencedor da Challenger" }[x] || x; }
+  function prox(){ for(var i = 0; i < JOGOS.length; i++){ if(!PS.res[JOGOS[i].id]) return JOGOS[i]; } return null; }
+  function gols(fa, fb){ var lam = Math.max(0.25, 1.25 + (fa - fb) * 0.06), L = Math.exp(-lam), k = 0, p = 1; do{ k++; p *= Math.random(); }while(p > L && k < 9); return k - 1; }
+  function sim(a, b){
+    var fa = PS.c.forcas[a] || forca(a), fb = PS.c.forcas[b] || forca(b), ga = gols(fa, fb), gb = gols(fb, fa), r = { a:a, b:b, ga:ga, gb:gb, pen:false };
+    if(ga === gb){ r.pen = true; var ganhaA = Math.random() < 0.5 + (fa - fb) * 0.01; r.pa = ganhaA ? 5 : 3 + Math.floor(Math.random() * 2); r.pb = ganhaA ? 3 + Math.floor(Math.random() * 2) : 5; r.v = ganhaA ? a : b; }
+    else r.v = ga > gb ? a : b;
+    return r;
+  }
+  function placar(r){ return r.ga + " x " + r.gb + (r.pen ? " <small>(pên " + r.pa + "x" + r.pb + ")</small>" : ""); }
+  function chave(){
+    var h = "";
+    JOGOS.forEach(function(j){
+      var r = PS.res[j.id], A = lado(j.a), B = lado(j.b), pp = PS.palp[j.id];
+      h += '<div class="fic-jogo"' + (j.id === "fin" ? ' style="border-color:#ffd23f"' : '') + '><div style="font-size:.7rem;opacity:.7">' + j.nome + (pp ? ' • seu palpite ' + pp.ga + 'x' + pp.gb + ' → ' + (pp.pts ? '+' + pp.pts + ' pts' : '0 pts') : '') + '</div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:.3rem"><span style="flex:1;' + (r && r.v === A ? 'color:#3fb950' : '') + '">' + (A ? esc(A, 22) + ' ' + A : rot(j.a)) + '</span><span style="min-width:64px;text-align:center">' + (r ? placar(r) : 'vs') + '</span>' +
+        '<span style="flex:1;text-align:right;' + (r && r.v === B ? 'color:#3fb950' : '') + '">' + (B ? B + ' ' + esc(B, 22) : rot(j.b)) + '</span></div></div>';
+    });
+    return h;
+  }
+  function iniciarPalpite(c){ PS = { c:c, res:{}, palp:{}, pts:0 }; telaPalpite(); }
+  function telaPalpite(){
+    var box = ov(), j = prox();
+    if(!j){ fimPalpite(); return; }
+    var A = lado(j.a), B = lado(j.b);
+    box.innerHTML = '<h2>🎯 Palpite • ' + j.nome + '</h2><div style="font-weight:800;color:#ffd23f;margin-bottom:.4rem">Pontos: ' + PS.pts + '</div>' +
+      '<div class="fic-jogo" style="padding:.8rem"><div style="display:flex;align-items:center;justify-content:space-between;gap:.4rem">' +
+      '<div style="flex:1;text-align:center">' + esc(A, 48) + '<div>' + A + '</div></div>' +
+      '<input type="number" id="fic-ga" min="0" max="15" value="1" inputmode="numeric"><b>x</b><input type="number" id="fic-gb" min="0" max="15" value="1" inputmode="numeric">' +
+      '<div style="flex:1;text-align:center">' + esc(B, 48) + '<div>' + B + '</div></div></div>' +
+      '<div id="fic-penbox" style="margin-top:.6rem;text-align:center"><small style="opacity:.8">Se empatar, quem passa nos pênaltis?</small><br>' +
+      '<label><input type="radio" name="fic-pen" value="a" checked> ' + A + '</label> &nbsp; <label><input type="radio" name="fic-pen" value="b"> ' + B + '</label></div></div>' +
+      '<div style="font-size:.8rem;opacity:.8;margin:.3rem 0">Placar exato = 3 pts • Acertar quem passa = 1 pt</div>' +
+      '<button class="b1" id="fic-ok">Confirmar palpite e simular →</button><div id="fic-res"></div>' + chave() +
+      '<button class="b3" id="fic-sair2">← Voltar ao Menu</button>';
+    function pen(){ $("fic-penbox").style.display = (Number($("fic-ga").value) === Number($("fic-gb").value)) ? "block" : "none"; }
+    $("fic-ga").oninput = pen; $("fic-gb").oninput = pen; pen();
+    $("fic-sair2").onclick = fechar;
+    $("fic-ok").onclick = function(){
+      var ga = Math.max(0, Math.min(15, parseInt($("fic-ga").value, 10) || 0)), gb = Math.max(0, Math.min(15, parseInt($("fic-gb").value, 10) || 0));
+      var sel = document.querySelector('input[name="fic-pen"]:checked'), passa = ga > gb ? A : gb > ga ? B : (sel && sel.value === "b" ? B : A);
+      var r = sim(A, B), pts = 0, exato = (r.ga === ga && r.gb === gb);
+      if(exato) pts += 3;
+      if(passa === r.v) pts += 1;
+      PS.res[j.id] = r; PS.palp[j.id] = { ga:ga, gb:gb, pts:pts }; PS.pts += pts;
+      this.disabled = true;
+      $("fic-res").innerHTML = '<div class="fic-jogo" style="text-align:center;font-size:1.15rem;border-color:' + (pts ? '#3fb950' : '#ff7b72') + '">' + A + ' ' + placar(r) + ' ' + B + '<div style="font-size:.95rem;margin-top:.3rem">' +
+        (exato ? '🎯 Placar exato! ' : '') + (passa === r.v ? '✅ Acertou quem passa' : '❌ Errou quem passa') + ' • +' + pts + ' pts</div></div>' +
+        '<button class="b2" id="fic-seg">' + (j.id === "fin" ? 'Ver resultado final →' : 'Próximo jogo →') + '</button>';
+      $("fic-seg").onclick = telaPalpite;
+    };
+  }
+  function fimPalpite(){
+    var box = ov(), camp = PS.res.fin.v, o = ls(), rec = o.recorde || 0, novo = PS.pts > rec;
+    if(novo){ o.recorde = PS.pts; lsSet(o); }
+    box.innerHTML = '<h2>🏆 ' + camp + ' é campeão!</h2><div style="text-align:center">' + esc(camp, 90) +
+      (window.IMG_TACA_INTERCONT ? '<div><img src="' + window.IMG_TACA_INTERCONT + '" style="height:150px;object-fit:contain"></div>' : '') +
+      '<div style="font-size:1.4rem;font-weight:800;color:#ffd23f;margin:.4rem 0">Você fez ' + PS.pts + ' de 20 pontos</div>' +
+      '<div style="opacity:.85">' + (novo ? '⭐ Novo recorde!' : 'Recorde: ' + rec + ' pts') + '</div></div>' + chave() +
+      '<button class="b1" id="fic-nov">🔁 Palpitar de novo (mesmos times)</button><button class="b3" id="fic-trocar">✏️ Trocar os times</button><button class="b3" id="fic-sair3">← Voltar ao Menu</button>';
+    $("fic-nov").onclick = function(){ iniciarPalpite(PS.c); };
+    $("fic-trocar").onclick = telaMontar;
+    $("fic-sair3").onclick = fechar;
+  }
+
+  // ---------- botão no menu (logo abaixo da Copa Intercontinental) ----------
+  function botao(){
+    if($("btn-faca-ic")) return;
+    var ref = $("btn-intercont") || $("btn-mundial-clubes"); if(!ref || !ref.parentNode) return;
+    var b = document.createElement("button"); b.type = "button"; b.className = "menu-btn"; b.id = "btn-faca-ic";
+    b.innerHTML = '<h3>🌍 Faça seu Intercontinental</h3><p>Escolha os 6 times • Modo Palpite ou jogar com seu time (treino e escalação)</p>';
+    b.addEventListener("click", function(ev){ ev.preventDefault(); telaMontar(); });
+    ref.parentNode.insertBefore(b, ref.nextSibling);
+  }
+  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", botao); else botao();
+  setTimeout(botao, 1200); setTimeout(botao, 4500);
+  window.__facaIC = { abrir:telaMontar, pool:pool, forca:forca };
+})();
 </script>
 <script id="sul-americana">
 // ===== CONMEBOL Sul-Americana 2026 (mesmo motor da Libertadores: grupos ida e volta, mata-mata ida e volta, final única) =====
