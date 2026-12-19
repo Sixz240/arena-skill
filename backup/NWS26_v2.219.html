@@ -31035,7 +31035,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     h += '<div class="fic-erro" id="fic-erro"></div>' +
       '<button class="b3" id="fic-sort">🔀 Sortear times</button> <button class="b3" id="fic-ofic">↩️ Times oficiais</button>' +
       '<div style="margin:.8rem 0 .3rem;font-weight:800;color:#ffd23f">Como vai ser?</div>' +
-      '<button class="b1" id="fic-palp">🎯 Modo Palpite<br><small style="font-weight:600">Você chuta o placar de cada jogo e ganha pontos</small></button>' +
+      '<button class="b1" id="fic-palp">✍️ Modo Palpite<br><small style="font-weight:600">Você escreve os placares de cada jogo</small></button>' +
       '<button class="b2" id="fic-copa">⚽ Estilo Copa do Mundo (mata-mata)<br><small style="font-weight:600">Escolhe seu time e joga com treino e escalação</small></button>' +
       '<button class="b3" id="fic-sair">← Voltar ao Menu</button>';
     box.innerHTML = h;
@@ -31066,69 +31066,85 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
     window.__intercont.abrir();
   }
 
-  // ---------- Modo Palpite ----------
+  // ---------- Modo Palpite: você escreve os placares (igual ao Modo Palpite do jogo) ----------
   var PS = null;
+  var ETAPAS = [ { nome:"Play-off e Derby", jogos:["po","der"] }, { nome:"Copa AAP", jogos:["aap"] }, { nome:"Challenger (semifinal)", jogos:["cha"] }, { nome:"FINAL", jogos:["fin"] } ];
+  function jg(id){ for(var i = 0; i < JOGOS.length; i++) if(JOGOS[i].id === id) return JOGOS[i]; }
   function lado(x){ if(x.charAt(0) === "#"){ var r = PS.res[x.slice(1)]; return r ? r.v : null; } return valor(PS.c, x); }
   function rot(x){ return { "#po":"Vencedor do Play-off", "#aap":"Vencedor da Copa AAP", "#der":"Vencedor do Derby", "#cha":"Vencedor da Challenger" }[x] || x; }
-  function prox(){ for(var i = 0; i < JOGOS.length; i++){ if(!PS.res[JOGOS[i].id]) return JOGOS[i]; } return null; }
   function gols(fa, fb){ var lam = Math.max(0.25, 1.25 + (fa - fb) * 0.06), L = Math.exp(-lam), k = 0, p = 1; do{ k++; p *= Math.random(); }while(p > L && k < 9); return k - 1; }
-  function sim(a, b){
-    var fa = PS.c.forcas[a] || forca(a), fb = PS.c.forcas[b] || forca(b), ga = gols(fa, fb), gb = gols(fb, fa), r = { a:a, b:b, ga:ga, gb:gb, pen:false };
-    if(ga === gb){ r.pen = true; var ganhaA = Math.random() < 0.5 + (fa - fb) * 0.01; r.pa = ganhaA ? 5 : 3 + Math.floor(Math.random() * 2); r.pb = ganhaA ? 3 + Math.floor(Math.random() * 2) : 5; r.v = ganhaA ? a : b; }
-    else r.v = ga > gb ? a : b;
+  function sortear(a, b){
+    var fa = PS.c.forcas[a] || forca(a), fb = PS.c.forcas[b] || forca(b), ga = gols(fa, fb), gb = gols(fb, fa), r = { ga:ga, gb:gb };
+    if(ga === gb){ var ganhaA = Math.random() < 0.5 + (fa - fb) * 0.01; r.pa = ganhaA ? 5 : 3 + Math.floor(Math.random() * 2); r.pb = ganhaA ? 3 + Math.floor(Math.random() * 2) : 5; }
     return r;
   }
   function placar(r){ return r.ga + " x " + r.gb + (r.pen ? " <small>(pên " + r.pa + "x" + r.pb + ")</small>" : ""); }
   function chave(){
-    var h = "";
+    var h = '<div style="margin-top:.8rem;font-weight:800;color:#ffd23f">Chaveamento</div>';
     JOGOS.forEach(function(j){
-      var r = PS.res[j.id], A = lado(j.a), B = lado(j.b), pp = PS.palp[j.id];
-      h += '<div class="fic-jogo"' + (j.id === "fin" ? ' style="border-color:#ffd23f"' : '') + '><div style="font-size:.7rem;opacity:.7">' + j.nome + (pp ? ' • seu palpite ' + pp.ga + 'x' + pp.gb + ' → ' + (pp.pts ? '+' + pp.pts + ' pts' : '0 pts') : '') + '</div>' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;gap:.3rem"><span style="flex:1;' + (r && r.v === A ? 'color:#3fb950' : '') + '">' + (A ? esc(A, 22) + ' ' + A : rot(j.a)) + '</span><span style="min-width:64px;text-align:center">' + (r ? placar(r) : 'vs') + '</span>' +
-        '<span style="flex:1;text-align:right;' + (r && r.v === B ? 'color:#3fb950' : '') + '">' + (B ? B + ' ' + esc(B, 22) : rot(j.b)) + '</span></div></div>';
+      var r = PS.res[j.id], A = lado(j.a), B = lado(j.b);
+      h += '<div class="fic-jogo"' + (j.id === "fin" ? ' style="border-color:#ffd23f"' : '') + '><div style="font-size:.7rem;opacity:.7">' + j.nome + '</div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:.3rem"><span style="flex:1;' + (r && r.v === A ? 'color:#3fb950' : r ? 'opacity:.55' : '') + '">' + (A ? esc(A, 22) + ' ' + A : rot(j.a)) + '</span><span style="min-width:64px;text-align:center">' + (r ? placar(r) : 'vs') + '</span>' +
+        '<span style="flex:1;text-align:right;' + (r && r.v === B ? 'color:#3fb950' : r ? 'opacity:.55' : '') + '">' + (B ? B + ' ' + esc(B, 22) : rot(j.b)) + '</span></div></div>';
     });
     return h;
   }
-  function iniciarPalpite(c){ PS = { c:c, res:{}, palp:{}, pts:0 }; telaPalpite(); }
+  function iniciarPalpite(c){ PS = { c:c, res:{}, et:0 }; telaPalpite(); }
+  function inp(id, k){ return '<input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="-" id="fic-' + id + '-' + k + '" style="width:52px;text-align:center;font-size:1.3rem;font-weight:800;background:#0d1117;color:#fff;border:1px solid #444c56;border-radius:8px;padding:.35rem">'; }
+  function num(id, k){ var e = $("fic-" + id + "-" + k); if(!e) return null; var v = String(e.value).trim(); return v === "" || isNaN(+v) ? null : Math.max(0, Math.min(99, parseInt(v, 10))); }
   function telaPalpite(){
-    var box = ov(), j = prox();
-    if(!j){ fimPalpite(); return; }
-    var A = lado(j.a), B = lado(j.b);
-    box.innerHTML = '<h2>🎯 Palpite • ' + j.nome + '</h2><div style="font-weight:800;color:#ffd23f;margin-bottom:.4rem">Pontos: ' + PS.pts + '</div>' +
-      '<div class="fic-jogo" style="padding:.8rem"><div style="display:flex;align-items:center;justify-content:space-between;gap:.4rem">' +
-      '<div style="flex:1;text-align:center">' + esc(A, 48) + '<div>' + A + '</div></div>' +
-      '<input type="number" id="fic-ga" min="0" max="15" value="1" inputmode="numeric"><b>x</b><input type="number" id="fic-gb" min="0" max="15" value="1" inputmode="numeric">' +
-      '<div style="flex:1;text-align:center">' + esc(B, 48) + '<div>' + B + '</div></div></div>' +
-      '<div id="fic-penbox" style="margin-top:.6rem;text-align:center"><small style="opacity:.8">Se empatar, quem passa nos pênaltis?</small><br>' +
-      '<label><input type="radio" name="fic-pen" value="a" checked> ' + A + '</label> &nbsp; <label><input type="radio" name="fic-pen" value="b"> ' + B + '</label></div></div>' +
-      '<div style="font-size:.8rem;opacity:.8;margin:.3rem 0">Placar exato = 3 pts • Acertar quem passa = 1 pt</div>' +
-      '<button class="b1" id="fic-ok">Confirmar palpite e simular →</button><div id="fic-res"></div>' + chave() +
+    var box = ov(), et = ETAPAS[PS.et];
+    if(!et){ fimPalpite(); return; }
+    var h = '<h2>✍️ Modo Palpite • ' + et.nome + '</h2><p style="opacity:.85;margin:.1rem 0 .5rem">Escreva o placar de cada jogo. Se empatar, escreva os pênaltis.</p>';
+    et.jogos.forEach(function(id){
+      var j = jg(id), A = lado(j.a), B = lado(j.b);
+      h += '<div class="fic-jogo" style="padding:.7rem"><div style="font-size:.72rem;opacity:.75;margin-bottom:.3rem">' + (id === "fin" ? '🏆 ' : '') + j.nome + '</div>' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:.35rem"><div style="flex:1;text-align:center">' + esc(A, 40) + '<div style="font-size:.9rem">' + A + '</div></div>' +
+        inp(id, "ga") + '<b style="color:#9da7b3">x</b>' + inp(id, "gb") + '<div style="flex:1;text-align:center">' + esc(B, 40) + '<div style="font-size:.9rem">' + B + '</div></div></div>' +
+        '<div id="fic-' + id + '-penbox" style="display:none;text-align:center;margin-top:.5rem"><b style="color:#ffd23f;font-size:.85rem">⚠️ Empate! Escreva os pênaltis</b><div style="display:flex;justify-content:center;align-items:center;gap:.4rem;margin-top:.3rem"><span style="font-size:.8rem">' + A + '</span>' + inp(id, "pa") + '<b style="color:#9da7b3">x</b>' + inp(id, "pb") + '<span style="font-size:.8rem">' + B + '</span></div></div></div>';
+    });
+    h += '<div class="fic-erro" id="fic-erro2"></div><button class="b1" id="fic-conf">✅ Confirmar: ' + et.nome + '</button><button class="b3" id="fic-sort2">🎲 Sortear os vazios</button>' + chave() +
       '<button class="b3" id="fic-sair2">← Voltar ao Menu</button>';
-    function pen(){ $("fic-penbox").style.display = (Number($("fic-ga").value) === Number($("fic-gb").value)) ? "block" : "none"; }
-    $("fic-ga").oninput = pen; $("fic-gb").oninput = pen; pen();
+    box.innerHTML = h;
+    function pen(id){ try{ $("fic-erro2").textContent = ""; }catch(e){} var a = num(id, "ga"), b = num(id, "gb"); $("fic-" + id + "-penbox").style.display = (a != null && b != null && a === b) ? "block" : "none"; }
+    et.jogos.forEach(function(id){ ["ga","gb"].forEach(function(k){ $("fic-" + id + "-" + k).oninput = function(){ pen(id); }; }); });
     $("fic-sair2").onclick = fechar;
-    $("fic-ok").onclick = function(){
-      var ga = Math.max(0, Math.min(15, parseInt($("fic-ga").value, 10) || 0)), gb = Math.max(0, Math.min(15, parseInt($("fic-gb").value, 10) || 0));
-      var sel = document.querySelector('input[name="fic-pen"]:checked'), passa = ga > gb ? A : gb > ga ? B : (sel && sel.value === "b" ? B : A);
-      var r = sim(A, B), pts = 0, exato = (r.ga === ga && r.gb === gb);
-      if(exato) pts += 3;
-      if(passa === r.v) pts += 1;
-      PS.res[j.id] = r; PS.palp[j.id] = { ga:ga, gb:gb, pts:pts }; PS.pts += pts;
-      this.disabled = true;
-      $("fic-res").innerHTML = '<div class="fic-jogo" style="text-align:center;font-size:1.15rem;border-color:' + (pts ? '#3fb950' : '#ff7b72') + '">' + A + ' ' + placar(r) + ' ' + B + '<div style="font-size:.95rem;margin-top:.3rem">' +
-        (exato ? '🎯 Placar exato! ' : '') + (passa === r.v ? '✅ Acertou quem passa' : '❌ Errou quem passa') + ' • +' + pts + ' pts</div></div>' +
-        '<button class="b2" id="fic-seg">' + (j.id === "fin" ? 'Ver resultado final →' : 'Próximo jogo →') + '</button>';
-      $("fic-seg").onclick = telaPalpite;
+    $("fic-sort2").onclick = function(){
+      var n = 0;
+      et.jogos.forEach(function(id){
+        var j = jg(id), A = lado(j.a), B = lado(j.b), a = num(id, "ga"), b = num(id, "gb");
+        if(a == null || b == null){ var r = sortear(A, B); $("fic-" + id + "-ga").value = r.ga; $("fic-" + id + "-gb").value = r.gb; a = r.ga; b = r.gb; n++; }
+        if(a === b && (num(id, "pa") == null || num(id, "pb") == null || num(id, "pa") === num(id, "pb"))){ var ganhaA = Math.random() < 0.5; $("fic-" + id + "-pa").value = ganhaA ? 5 : 4; $("fic-" + id + "-pb").value = ganhaA ? 4 : 5; n++; }
+        pen(id);
+      });
+      $("fic-erro2").textContent = n ? "" : "Todos os jogos já têm placar. Toque em ✅ Confirmar.";
+    };
+    $("fic-conf").onclick = function(){
+      var R = {}, erro = "";
+      et.jogos.forEach(function(id){
+        if(erro) return;
+        var j = jg(id), A = lado(j.a), B = lado(j.b), a = num(id, "ga"), b = num(id, "gb");
+        if(a == null || b == null){ erro = "Falta o placar de " + A + " x " + B + "."; return; }
+        var r = { a:A, b:B, ga:a, gb:b, pen:false };
+        if(a === b){
+          var pa = num(id, "pa"), pb = num(id, "pb");
+          if(pa == null || pb == null){ erro = "Empate em " + A + " x " + B + ": escreva os pênaltis."; return; }
+          if(pa === pb){ erro = "Os pênaltis de " + A + " x " + B + " não podem empatar."; return; }
+          r.pen = true; r.pa = pa; r.pb = pb; r.v = pa > pb ? A : B;
+        } else r.v = a > b ? A : B;
+        R[id] = r;
+      });
+      if(erro){ $("fic-erro2").textContent = "⚠️ " + erro; return; }
+      Object.keys(R).forEach(function(k){ PS.res[k] = R[k]; });
+      PS.et++; telaPalpite();
     };
   }
   function fimPalpite(){
-    var box = ov(), camp = PS.res.fin.v, o = ls(), rec = o.recorde || 0, novo = PS.pts > rec;
-    if(novo){ o.recorde = PS.pts; lsSet(o); }
+    var box = ov(), f = PS.res.fin, camp = f.v, vice = f.v === f.a ? f.b : f.a;
     box.innerHTML = '<h2>🏆 ' + camp + ' é campeão!</h2><div style="text-align:center">' + esc(camp, 90) +
       (window.IMG_TACA_INTERCONT ? '<div><img src="' + window.IMG_TACA_INTERCONT + '" style="height:150px;object-fit:contain"></div>' : '') +
-      '<div style="font-size:1.4rem;font-weight:800;color:#ffd23f;margin:.4rem 0">Você fez ' + PS.pts + ' de 20 pontos</div>' +
-      '<div style="opacity:.85">' + (novo ? '⭐ Novo recorde!' : 'Recorde: ' + rec + ' pts') + '</div></div>' + chave() +
-      '<button class="b1" id="fic-nov">🔁 Palpitar de novo (mesmos times)</button><button class="b3" id="fic-trocar">✏️ Trocar os times</button><button class="b3" id="fic-sair3">← Voltar ao Menu</button>';
+      '<div style="font-weight:800;color:#ffd23f;margin:.4rem 0">Campeão do Seu Intercontinental!</div><div style="opacity:.9">🥈 ' + vice + '</div></div>' + chave() +
+      '<button class="b1" id="fic-nov">🔁 Jogar de novo (mesmos times)</button><button class="b3" id="fic-trocar">✏️ Trocar os times</button><button class="b3" id="fic-sair3">← Voltar ao Menu</button>';
     $("fic-nov").onclick = function(){ iniciarPalpite(PS.c); };
     $("fic-trocar").onclick = telaMontar;
     $("fic-sair3").onclick = fechar;
