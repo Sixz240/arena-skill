@@ -29799,7 +29799,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.216", DATA_V = "19/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.217", DATA_V = "19/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -40854,7 +40854,7 @@ if (typeof module !== "undefined") module.exports = Motor;
   function ligarCamisas(){
     var cam = window.__camisas; if(!cam || cam._imagemOrig) return;
     cam._imagemOrig = cam.imagem;
-    cam.imagem = function(nome, j){ if(ativo() && estado.modo === "mundialclubes"){ var n = imagemNatal(nome, j); if(n) return n; } return cam._imagemOrig(nome, j); };
+    cam.imagem = function(nome, j){ if((ativo() && estado.modo === "mundialclubes") || ESPECIAIS[nome]){ var n = imagemNatal(nome, j); if(n) return n; } return cam._imagemOrig(nome, j); };
     // na Copa de Natal os dois times vestem a de Natal, então nada de trocar por uniforme 2
   }
   ligarCamisas(); setTimeout(ligarCamisas, 2000);
@@ -40936,6 +40936,25 @@ if (typeof module !== "undefined") module.exports = Motor;
     }
     var n = document.getElementById("btn-natal-n"); if(n){ var hd = diaDez(); var falta = 0; for(var dd = 1; dd <= 25; dd++) if(podePegar(dd) && pegosAno().indexOf(dd) < 0) falta++; n.textContent = falta ? "• " + falta + " presente" + (falta > 1 ? "s" : "") + " 🎁" : ""; }
   }
+  // times especiais liberados também na Batalha Livre e nos Pênaltis (categoria Especiais e Todos)
+  function ligarBatalha(){
+    if(typeof timesCategoriaBatalha !== "function" || timesCategoriaBatalha._natal) return;
+    var orig = timesCategoriaBatalha;
+    var novo = function(cat){
+      var l = orig.apply(this, arguments) || [];
+      try{
+        if(!cat || cat === "todos" || cat === "especiais"){
+          setupEspeciais();
+          var add = Object.keys(ESPECIAIS).filter(function(t){ return liberado(t) && l.indexOf(t) < 0; });
+          if(add.length){ l = l.concat(add); if(!cat || cat === "todos") l.sort(); }
+        }
+      }catch(e){}
+      return l;
+    };
+    novo._natal = true;
+    window.timesCategoriaBatalha = timesCategoriaBatalha = novo;
+  }
+  ligarBatalha(); setTimeout(ligarBatalha, 2000);
   window.__natal = { abrir: abrir, ativo: ativo, aplicar: aplicar, tema: tema, GRUPOS: GRUPOS, gruposAtuais: gruposAtuais, ESPECIAIS: ESPECIAIS, camisaNatal: camisaNatal, iniciarCopa: iniciarCopa };
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", tema); else tema();
   setTimeout(tema, 1200); setInterval(botoes, 3000);
