@@ -7648,6 +7648,7 @@ function voltarDaEscalacao(){
       const path = sala.host ? "host" : "guest";
       const nomesEditados = nomesTimeCampo(sala.pais);
       if(sala.ref && nomesEditados.length) sala.ref.child(path).update({ nomes: nomesEditados, formacao: (estado.escalacao && estado.escalacao._formacao) || "433" });
+      if(sala.ref && sala.meuSlot && nomesEditados.length) sala.ref.child("slots/"+sala.meuSlot).update({ nomes: nomesEditados });
     } catch(e){ console.warn("Falha ao sincronizar escalação", e); }
     $("sala-msg").textContent = "Escalação salva e enviada! Quando estiver pronto, clique em Estou Pronto.";
     if($("btn-sala-pronto") && sala.pais) $("btn-sala-pronto").disabled = false;
@@ -29811,7 +29812,7 @@ window.MLS_DATA={"logos": {"Minnesota United": "data:image/png;base64,iVBORw0KGg
 <script id="nws-config">
 // ===== ⚙️ Configurações do NWS 26 • gráficos 3D, escudos e informações do jogo =====
 (function(){
-  var VERSAO = "2.220", DATA_V = "19/12/2026", KEY = "eaConfig";
+  var VERSAO = "2.221", DATA_V = "19/12/2026", KEY = "eaConfig";
   var PAD = { g3d: "alto", escQ: "alta", escT: 100, verTopo: true };
   function ler(){ var c = {}; try{ c = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(e){} for(var k in PAD) if(c[k] == null) c[k] = PAD[k]; return c; }
   var CFG = ler();
@@ -41224,6 +41225,78 @@ if (typeof module !== "undefined") module.exports = Motor;
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", tema); else tema();
   setTimeout(tema, 1200); setInterval(botoes, 3000);
 })();
+</script>
+<script id="sala-nomes-reais">
+/* ===== Nomes reais dos jogadores (sem "LinhaZ1", "JogadorLinha"), principalmente na Batalha com Código ===== */
+(function(){
+  var POS = ["GOL","LAT","ZAG","VOL","MEI","ATA"];
+  function falso(n){ n = String(n || "").trim(); return !n || /^(Linha[A-Z0-9]|JogadorLinha)/i.test(n) || (typeof nomeParecePosicao === "function" && nomeParecePosicao(n)); }
+  function obj(nome){ try{ return window[nome] || eval("typeof " + nome + "!=='undefined'?" + nome + ":null"); }catch(e){ return null; } }
+  function plantel(t){
+    var f = ["plantelUCL", "plantelLib", "plantelBR", "plantelLiga"];
+    for(var i = 0; i < f.length; i++){ var o = obj(f[i]); if(o && o[t]) return o[t]; }
+    return null;
+  }
+  // seleções sem elenco: junta os jogadores daquele país que estão nos clubes do jogo
+  var NAC = null;
+  function nacionais(pais){
+    if(!NAC){
+      NAC = {};
+      ["plantelUCL", "plantelLib", "plantelBR", "plantelLiga", "FORTES_ATUAIS"].forEach(function(f){
+        var o = obj(f); if(!o) return;
+        var ESP = {}; try{ ESP = (window.__natal && window.__natal.ESPECIAIS) || {}; }catch(e){}
+        Object.keys(o).forEach(function(t){ var el = o[t]; if(!el || ESP[t]) return;
+          POS.forEach(function(k){ (el[k] || []).forEach(function(j){ if(!j || !j.n || !j.p || falso(j.n)) return; var d = NAC[j.p] = NAC[j.p] || { _v:{} }; if(d._v[j.n]) return; d._v[j.n] = 1; (d[k] = d[k] || []).push({ n:j.n, p:j.p }); }); });
+        });
+      });
+    }
+    var d = NAC[pais]; if(!d) return null;
+    var el = {}; POS.forEach(function(k){ el[k] = (d[k] || []).slice(); });
+    function ovr(j, k){ try{ return ovrJogador(j.n, k, pais) || 70; }catch(e){ return 70; } }
+    POS.forEach(function(k){ el[k].sort(function(a, b){ return ovr(b, k) - ovr(a, k); }); });
+    return el;
+  }
+  function fonte(t){ return plantel(t) || nacionais(t); }
+  function elencoVazio(el){ if(!el) return true; var n = 0; POS.forEach(function(k){ (el[k] || []).forEach(function(j){ if(!falso(j && (j.n || j))) n++; }); }); return n < 6; }
+  if(typeof getElencoPais === "function"){
+    var gep = getElencoPais;
+    window.getElencoPais = getElencoPais = function(pf){
+      var r = gep.apply(this, arguments);
+      try{
+        if(estado && estado.modo === "sala" && elencoVazio(r)){
+          var t = pf || (typeof sala !== "undefined" && sala && sala.pais) || estado.pais, pl = fonte(t);
+          if(pl && !elencoVazio(pl)) return pl;
+        }
+      }catch(e){}
+      return r;
+    };
+  }
+  if(typeof nomesTimeCampo === "function"){
+    var ntc = nomesTimeCampo;
+    window.nomesTimeCampo = nomesTimeCampo = function(t){
+      var r = ntc.apply(this, arguments);
+      try{
+        if(!Array.isArray(r) || !r.some(falso)) return r;
+        var visto = {};
+        r.forEach(function(n){ if(!falso(n)) visto[String(n).toLowerCase()] = 1; });
+        var pl = fonte(t), gols = [], linha = [];
+        if(pl){
+          gols = (pl.GOL || []).map(function(j){ return j && (j.n || j); });
+          var ordem = typeof xiDoPlantel === "function" ? xiDoPlantel({ x:pl }, "x") : [];
+          ["LAT","ZAG","VOL","MEI","ATA"].forEach(function(k){ (pl[k] || []).forEach(function(j){ var n = j && (j.n || j); if(n && ordem.indexOf(n) < 0) ordem.push(n); }); });
+          linha = ordem.filter(function(n){ return n && !falso(n) && gols.indexOf(n) < 0 && !visto[String(n).toLowerCase()]; });
+        }
+        return r.map(function(n, i){
+          if(!falso(n)) return n;
+          if(i === 0){ var g = gols.filter(function(x){ return x && !visto[String(x).toLowerCase()]; })[0]; if(g){ visto[g.toLowerCase()] = 1; return g; } return "Camisa 1"; }
+          var nx = linha.shift(); if(nx){ visto[nx.toLowerCase()] = 1; return nx; }
+          return "Camisa " + (i + 1);
+        });
+      }catch(e){ return r; }
+    };
+  }
+})();
+
 </script>
 </body>
 </html>
