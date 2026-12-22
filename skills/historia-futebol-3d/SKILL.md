@@ -57,3 +57,8 @@ mangas curtas bufantes, braços/pernas tubos finos escuros, mãos esferas pretas
 - Rosto: textura equiretangular 2048x1024, frente em u 0.25, olhos ±0.33 rad, boca +0.4 rad.
 - Grama: 70 mil cones finos instanciados perto da câmera (cor HSL 0.26-0.30), sobre a textura grassHD.
 - A torcida do fundo pode continuar em cartões 2D (`boneco.ts`): fica desfocada.
+
+## v3: boneco ORIGINAL da skill com a variante `pqv` (toon.ts, `Outfit.pqv = true`)
+Campos extras: shorts, socks, collar, laces, legSkin. Cabeça redonda a 150 (antes feijão 118), tronco-pílula
+tw 0.86 / torso 0.78 HH, pernas 0.8 HH, contorno 3u (antes 5u), braços pretos 3.6u, mãos 6.5u, mangas bufantes,
+olhos ovais com brilho. `MODO_SKILL` em Still.tsx escolhe entre esta variante (cartões 2D) e boneco3d.ts.

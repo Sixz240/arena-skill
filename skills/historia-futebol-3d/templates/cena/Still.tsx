@@ -93,25 +93,29 @@ function buildWorld(root: THREE.Group) {
   const hedge = new THREE.Mesh(new THREE.BoxGeometry(200, 5, 2), leaf[4]); hedge.position.set(0, 1.5, -40); root.add(hedge);
 }
 
-type Person = { r: Roupa; op: BOpts; x: number; y: number; z: number };
+type Person = { r?: Roupa; op?: BOpts; o?: Outfit; fo?: Record<string, unknown>; x: number; y: number; z: number };
 const PELES = ["#f2c49b", "#e5ad7f", "#c98a5a", "#8d5a37", "#6b4128"];
 const PALESTRA: Roupa = { pele: PELES[1], cabelo: "liso", camisa: "#1f6b3e", gola: "cordao", corGola: "#f1efe6", calcao: "#f1efe6", meiao: "#1f6b3e", chuteira: "#3a2414" };
 const MATE: Roupa = { ...PALESTRA, pele: PELES[3], cabelo: "crespo" };
 const ternos = ["#3a3a44", "#4a3a2a", "#2e3440", "#56483a", "#3d4a3a", "#5a4a5a"];
+const MODO_SKILL = true; // true = boneco original da skill (toon.ts) com a variante pqv
 function cast(): Person[] {
   const out: Person[] = []; let i = 0;
-  const caras: Cara[] = ["sorriso", "dentes", "surpreso", "normal", "grito", "sorriso"];
+  const ex: Expr[] = ["grin", "laugh", "cheer", "relief_open", "smile_closed", "shock"];
   for (let r = 0; r < 6; r++) {
     const y = 0.35 + r * 0.35, z = -7.0 - r * 1.1;
     for (let c = 0; c < 26; c++) {
       const x = -9.5 + c * 0.75 + (r % 2) * 0.37 + (rnd(i, 8) - 0.5) * 0.2;
-      const cab = rnd(i, 9) < 0.6 ? "palha" : rnd(i, 10) < 0.6 ? "boina" : "grisalho";
-      const ro: Roupa = { pele: PELES[Math.floor(rnd(i, 11) * 5)], cabelo: cab as Roupa["cabelo"], camisa: "#fff", calcao: "#333", meiao: "#333",
-        terno: { cor: ternos[i % 6], gravata: rnd(i, 17) < 0.5 ? "#7a2430" : "#2a2a30" }, bigode: rnd(i, 12) < 0.3 ? "#2a1d16" : undefined };
-      out.push({ r: ro, op: { cara: caras[Math.floor(rnd(i, 13) * 6)], pose: rnd(i, 14) < 0.3 ? "dois" : "baixo", olhar: rnd(i, 16) - 0.5 }, x, y, z });
+      const hat = rnd(i, 9) < 0.6 ? "boater" : rnd(i, 10) < 0.6 ? "cap" : "hair";
+      const o: Outfit = { pqv: true, jacket: ternos[i % 6], pants: "#33333a", boots: "#2a2020", hat, cap: "#5e6064", hair: "#9a9aa0", skin: PELES[Math.floor(rnd(i, 11) * 5)],
+        collar: "#f1efe6", moustache: rnd(i, 12) < 0.3 ? "#2a1d16" : undefined };
+      out.push({ o, fo: { mode: "stand", expr: ex[Math.floor(rnd(i, 13) * 6)], wave: rnd(i, 14) < 0.3 ? 0.7 : undefined, seed: (i % 7) + 1, look: rnd(i, 16) - 0.5 }, x, y, z });
       i++;
     }
   }
+  const time: Outfit = { pqv: true, jacket: "#1f6b3e", pants: "#f1efe6", shorts: "#f1efe6", boots: "#3a2414", hat: "hair", hair: "#1c1a20", collar: "#f1efe6", laces: true, legSkin: true, socks: "#1f6b3e", skin: PELES[1] };
+  out.push({ o: { ...time, skin: PELES[3], hair: "#241a14" }, fo: { mode: "stand", expr: "smile_closed", seed: 4, facing: -1, look: -0.6 }, x: 1.15, y: 0, z: -1.2 });
+  out.push({ o: time, fo: { mode: "stand", expr: "cheer", wave: 1, seed: 2 }, x: 0, y: 0, z: 0 });
   return out;
 }
 
@@ -156,7 +160,7 @@ const Inner: React.FC = () => {
       const a = new Actor(R);
       const d = CAM.distanceTo(new THREE.Vector3(p.x, p.y + 1.2, p.z));
       const [w, h, k] = tier(d);
-            a.r = pool.req(`${JSON.stringify(p.r)}|${JSON.stringify(p.op)}`, w, h, k, (pen) => desenhaBoneco(pen, p.r, p.op));
+            a.r = p.o ? pool.req(`${JSON.stringify(p.o)}|${JSON.stringify(p.fo)}`, w, h, k, (pen) => bodyFront(pen, p.o!, { ...(p.fo as object), light })) : pool.req(`${JSON.stringify(p.r)}|${JSON.stringify(p.op)}`, w, h, k, (pen) => desenhaBoneco(pen, p.r!, p.op!));
       a.mesh.visible = true; a.mesh.position.set(p.x, p.y, p.z);
       a.mesh.rotation.set(0, Math.atan2(CAM.x - p.x, CAM.z - p.z), 0);
       used.push(a);
@@ -173,9 +177,9 @@ const Inner: React.FC = () => {
     // heróis em 3D de verdade
     const noInk = (o: THREE.Object3D) => o.traverse((c) => c.layers.set(NOINK));
     const heroi = criaBoneco({ pele: "#e5ad7f", cabelo: "liso", camisa: "#1f6b3e", gola: "#f1efe6", cordao: true, calcao: "#f1efe6", meiao: "#1f6b3e", perna: "#e5ad7f", tenis: "#3a2414" }, "dentes", "comemora");
-    heroi.rotation.y = Math.atan2(CAM.x, CAM.z) * 0.6; noInk(heroi); R.add(heroi);
+    heroi.rotation.y = Math.atan2(CAM.x, CAM.z) * 0.6; noInk(heroi); if (!MODO_SKILL) R.add(heroi);
     const mate = criaBoneco({ pele: "#8d5a37", cabelo: "crespo", camisa: "#1f6b3e", gola: "#f1efe6", cordao: true, calcao: "#f1efe6", meiao: "#1f6b3e", perna: "#8d5a37", tenis: "#3a2414" }, "sorriso", "cintura");
-    mate.position.set(1.05, 0, -1.3); mate.rotation.y = -0.3; noInk(mate); R.add(mate);
+    mate.position.set(1.05, 0, -1.3); mate.rotation.y = -0.3; noInk(mate); if (!MODO_SKILL) R.add(mate);
     // grama de fios perto da câmera
     const fio = new THREE.ConeGeometry(0.012, 0.09, 3); fio.translate(0, 0.045, 0);
     const fm = new THREE.MeshLambertMaterial({ color: "#5d8f34" });

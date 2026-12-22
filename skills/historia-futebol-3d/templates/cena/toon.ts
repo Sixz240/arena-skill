@@ -18,6 +18,8 @@ export type Outfit = {
   jacket: string; pants: string; boots: string; hat?: string | null; belt?: string | null; buttons?: string; rifle?: boolean;
   sash?: string; sword?: boolean; moustache?: string; skin?: string; head?: number; cap?: string; hair?: string; dress?: string;
   build?: Build;
+  /** variante 'história do futebol': cabeça redonda, tronco-pílula largo, calção, mangas bufantes, contorno fino */
+  pqv?: boolean; shorts?: string; socks?: string; collar?: string; laces?: boolean; legSkin?: boolean;
 };
 type P2 = [number, number];
 
@@ -301,8 +303,8 @@ const mouth = (p: Pen, kind: MouthK, mx: number, my: number, u: number, k = 1) =
       for (const j of [-1, 0, 1]) p.stroke([[mx + j * 6 * u * k, my - 4 * u], [mx + j * 6 * u * k, my + 4 * u]], 1.5 * u);
       break;
     case "teethBig": {
-      const tw = 20 * u * k, th = 12 * u;
-      p.poly([[mx - tw, my - th], [mx + tw, my - th], [mx + tw * 0.92, my + th], [mx - tw * 0.92, my + th]], WHITE, 3.2 * u);
+      const tw = 14 * u * k, th = 8 * u;
+      p.poly([[mx - tw, my - th], [mx + tw, my - th], [mx + tw * 0.92, my + th], [mx - tw * 0.92, my + th]], WHITE, 2.4 * u);
       for (const j of [-2, -1, 0, 1, 2]) p.stroke([[mx + j * tw / 3, my - th], [mx + j * tw / 3, my + th]], 2 * u);
       p.stroke([[mx - tw, my], [mx + tw, my]], 2 * u);
       break;
@@ -314,13 +316,14 @@ const mouth = (p: Pen, kind: MouthK, mx: number, my: number, u: number, k = 1) =
 /** face v2 (front / 3-4). u = 1 % of the head path width W. Eyes 26u apart on the centre line, brows 20u up, mouth 20u
  *  down, everything slid toward the facing side. No blush, no catchlights. */
 const faceFront = (p: Pen, cx: number, cy: number, W: number, expr: Expr, facing: number, look: number, lid: number, brim: boolean,
-  skin: string, moustache?: string, stout = false) => {
+  skin: string, moustache?: string, stout = false, pqv = false) => {
   const u = W / 100, F = FACE[expr], fx = cx + 7 * u * facing;
   const ex = (F.eye[0] === "shock" ? 12 : 13) * u, ey = cy;
   for (const side of [-1, 1]) {
     const x = fx + side * ex;
     const kind = eyeKind(F.eye[(facing ? side === facing : side > 0) ? 1 : 0], lid);
-    eye(p, kind, x, ey, u, side, look, skin);
+    if (pqv && (kind === "dot" || kind === "small" || kind === "lid")) { p.ell(x + look * 3 * u, ey, 4.6 * u, 7 * u, INK, 0); p.ell(x + look * 3 * u + 1.4 * u, ey - 3 * u, 1.5 * u, 1.5 * u, WHITE, 0); }
+    else eye(p, kind, x, ey, u, side, look, skin);
     const [dI, dO] = F.brow, by = ey - (brim ? 17 : 20) * u;
     if (kind === "shock" || kind === "shockHalf") p.arc(x, by - 6 * u, 9 * u, 3 * u, 200, 340, 4 * u);
     else taper(p, [x - side * 8.5 * u, by + dI * u], [x + side * 8.5 * u, by + dO * u], 5 * u, 2.5 * u);
@@ -474,15 +477,18 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   const { phase = 0, expr = "neutral", mode = "march", look = 0, blink = false, lift = 60, prop = null, tilt = 0, headTilt = 0, wave,
     light = DEF_LIGHT, facing = 0, seed = 1 } = opts;
   const Bd = BUILD[o.build ?? "adult"], skin = o.skin ?? SKIN, two = Math.PI * 2, lid = lidOf(blink);
-  const H = headBlob(seed, Bd.a, facing), W = 2 * H.a, HH = 2 * H.b, u = W / 100;
-  const tall = (1 + Bd.torso + Bd.legs) * HH, sole = 975;
+  const Hb = headBlob(seed, Bd.a, facing);
+  const H: Blob = o.pqv ? { ...Hb, a: 150, b: 147, nTop: 2.05, nBot: 2.1, egg: 0, asym: 0, rot: 0 } : Hb;
+  const W = 2 * H.a, HH = 2 * H.b, u = W / 100;
+  const Bq = o.pqv ? { a: 150, torso: 0.78, legs: 0.8, tw: 0.86 } : Bd;
+  const tall = (1 + Bq.torso + Bq.legs) * HH, sole = 975;
   // body bob 5 % (march) / 3 % (stroll) of the height, lowest at contact (phase 0 and 0.5)
   const bob = mode === "march" ? 0.025 * tall * Math.cos(2 * two * phase) : mode === "stroll" ? 0.015 * tall * Math.cos(2 * two * phase) : 0;
-  const torsoBot = mode === "sit" ? sole - 0.2 * HH : sole - Bd.legs * HH + bob;
-  const chin = torsoBot - Bd.torso * HH, hc = chin - H.b, crown = hc - H.b, hipY = torsoBot - 0.12 * HH;
-  const thick = thickAngle(light), ow = 5 * u;
-  const legCol = mix(o.pants, INK, 0.55), armCol = mix(o.jacket, INK, 0.5), footCol = o.boots;
-  const legW = 5.8 * u, footW = 7.5 * u;
+  const torsoBot = mode === "sit" ? sole - 0.2 * HH : sole - Bq.legs * HH + bob;
+  const chin = torsoBot - Bq.torso * HH, hc = chin - H.b, crown = hc - H.b, hipY = torsoBot - 0.12 * HH;
+  const thick = thickAngle(light), ow = (o.pqv ? 3 : 5) * u;
+  const legCol = o.pqv ? (o.legSkin ? (o.skin ?? SKIN) : INK) : mix(o.pants, INK, 0.55), armCol = o.pqv ? INK : mix(o.jacket, INK, 0.5), footCol = o.boots;
+  const legW = (o.pqv ? 4.4 : 5.8) * u, footW = (o.pqv ? 10 : 7.5) * u;
   // ---- legs + feet (not rotated) ----
   p.rot = null;
   if (mode === "sit") {
@@ -512,7 +518,9 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
       const up = Math.max(0, Math.sin(two * (phase + ph))) * L;
       const hx = 300 + side * 15 * u, fx = 300 + side * 22 * u, fy = sole - 4 * u - up;
       const k: P2 = [(hx + fx) / 2 + side * (1.5 * u + up * 0.16), (hipY + fy) / 2 - up * 0.08];
+      if (o.pqv && o.legSkin) p.stroke(curve([hx, hipY], k, [fx, fy]), legW + 2.6 * u, INK);
       p.stroke(curve([hx, hipY], k, [fx, fy]), legW, legCol);
+      if (o.pqv && o.socks) { const s0 = lerp2([hx, hipY], [fx, fy], 0.45); p.stroke([s0, [fx, fy - 2 * u]], legW + 3.2 * u, INK); p.stroke([s0, [fx, fy - 2 * u]], legW + 1.2 * u, o.socks); }
       footStroke(p, [fx - side * 3 * u, fy], [fx + side * 13 * u, fy + 0.5 * u], footW, footCol);
     }
   }
@@ -521,7 +529,7 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   const A = tilt + sway;
   p.rot = A ? [rad(A), 300, hipY] : null;
   const dress = !!o.dress && mode !== "sit" && mode !== "fall";
-  const T: Blob = { a: ((Bd.tw / 2) * W) / 1.06, b: 0.5 * (torsoBot - (chin - 0.25 * HH)), nTop: 2.2, nBot: 2.6, egg: o.build === "stout" ? 0.17 : 0.12,
+  const T: Blob = { a: ((Bq.tw / 2) * W) / 1.06, b: 0.5 * (torsoBot - (chin - 0.25 * HH)), nTop: o.pqv ? 3.2 : 2.2, nBot: o.pqv ? 2.6 : 2.6, egg: o.pqv ? 0.05 : o.build === "stout" ? 0.17 : 0.12,
     asym: 0.04 * facing, rot: 0, noise: 0.006, seed: seed + 7 };
   const tcx = 300 + 3 * u * facing, tcy = torsoBot - T.b, tp = blobPts(tcx, tcy, T);
   const sh = (side: number): P2 => [tcx + side * 0.85 * T.a, chin + 0.12 * HH];
@@ -556,7 +564,7 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
       arms.push({ pts: [S, E, Hd], front: true });
     } else arms.push({ pts: hang(1, sw), front: false });
   }
-  const drawArm = (a: Arm) => { p.stroke(curve(a.pts[0], a.pts[1], a.pts[2]), 5.2 * u, armCol); p.dot(a.pts[2][0], a.pts[2][1], 5.5 * u); };
+  const drawArm = (a: Arm) => { p.stroke(curve(a.pts[0], a.pts[1], a.pts[2]), (o.pqv ? 3.6 : 5.2) * u, armCol); p.dot(a.pts[2][0], a.pts[2][1], (o.pqv ? 6.5 : 5.5) * u); };
   // behind the body: rifle, sword, arms
   if (rifle) {
     p.band([R0, R1], "#7a4b2a", 5 * u, 1.5 * u, "round");
@@ -580,13 +588,24 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   } else {
     p.gradFill(tp, o.jacket, mul(o.jacket, SH_CLOTH), light);
     p.clip(tp, () => {
+      if (o.pqv && o.shorts) {
+        const sy = torsoBot - 0.3 * HH;
+        p.poly([[tcx - 2 * T.a, sy], [tcx + 2 * T.a, sy], [tcx + 2 * T.a, torsoBot + 20 * u], [tcx - 2 * T.a, torsoBot + 20 * u]], o.shorts, 0);
+        p.stroke([[tcx - 2 * T.a, sy], [tcx + 2 * T.a, sy]], 2.6 * u);
+        p.stroke([[tcx, torsoBot - 0.12 * HH], [tcx, torsoBot + 4 * u]], 2 * u);
+      }
+      if (o.pqv && o.collar) {
+        const cy0 = chin - 0.06 * HH;
+        for (const s of [-1, 1]) p.poly([[tcx + s * 2 * u, cy0], [tcx + s * 30 * u, cy0 - 2 * u], [tcx + s * 24 * u, cy0 + 13 * u], [tcx + s * 4 * u, cy0 + 10 * u]], o.collar, 2.2 * u);
+        if (o.laces) for (let k = 0; k < 3; k++) { const y = cy0 + 14 * u + k * 7 * u; p.stroke([[tcx - 4 * u, y], [tcx + 4 * u, y + 4 * u]], 1.6 * u, o.collar); p.stroke([[tcx + 4 * u, y], [tcx - 4 * u, y + 4 * u]], 1.6 * u, o.collar); }
+      }
       if (o.belt) {
         for (const s of [-1, 1]) p.band([[tcx - s * 0.75 * T.a, chin - 0.05 * HH], [tcx + s * 0.8 * T.a, torsoBot - 0.1 * HH]], o.belt!, 5.5 * u, 1.8 * u);
         const xc = tcx + 0.025 * T.a, yc = chin - 0.05 * HH + (torsoBot - 0.1 * HH - (chin - 0.05 * HH)) * (0.75 / 1.55);
         p.poly([[xc - 3.5 * u, yc - 3.5 * u], [xc + 3.5 * u, yc - 3.5 * u], [xc + 3.5 * u, yc + 3.5 * u], [xc - 3.5 * u, yc + 3.5 * u]], "#d9dde0", 1.5 * u);
       }
       if (o.sash) p.band([[tcx - 1.3 * T.a, torsoBot - 0.32 * HH], [tcx + 1.3 * T.a, torsoBot - 0.32 * HH]], o.sash, 0.13 * HH, 1.8 * u);
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < (o.pqv ? 0 : 4); i++) {
         const y = chin + 0.12 * HH + i * 0.2 * HH;
         if (o.sash && Math.abs(y - (torsoBot - 0.32 * HH)) < 0.08 * HH) continue;
         p.dot(tcx + 2 * u * facing, y, 2.2 * u + 0.8 * u, INK); p.dot(tcx + 2 * u * facing, y, 2.2 * u, o.buttons ?? shade(o.jacket, 0.7));
@@ -594,6 +613,12 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
     });
     if (o.sash) { const s = facing || 1; p.poly([[tcx + s * 0.55 * T.a, torsoBot - 0.3 * HH], [tcx + s * 0.75 * T.a, torsoBot + 0.05 * HH], [tcx + s * 0.45 * T.a, torsoBot + 0.02 * HH]], o.sash, 1.6 * u); }
     p.inkRing(tp, ow, thick);
+    if (o.pqv) for (const side of [-1, 1]) { // mangas bufantes
+      const S = sh(side), up = arms.find((a) => Math.sign(a.pts[1][0] - tcx) === side)?.pts[1] ?? [S[0] + side * 20 * u, S[1] + 40 * u];
+      const ang = Math.atan2(up[1] - S[1], up[0] - S[0]), cxm = S[0] + Math.cos(ang) * 10 * u, cym = S[1] + Math.sin(ang) * 10 * u;
+      const sl = ellPts(cxm, cym, 13 * u, 9.5 * u, 0, 360, ang);
+      p.gradFill(sl, o.jacket, mul(o.jacket, SH_CLOTH), light); p.poly(sl, null, ow);
+    }
   }
   // in front of the body: hands holding props
   for (const a of arms) if (a.front) {
@@ -626,7 +651,7 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   p.inkRing(hp, ow, thick);
   hatOn(p, o, hp, H, 300, hc, light, seed, facing, false);
   const brim = !!o.hat && o.hat !== "hair" && o.hat !== "bonnet" && o.hat !== "cap";
-  faceFront(p, 300, hc, W, expr, facing, look, lid, brim, skin, o.moustache, o.build === "stout");
+  faceFront(p, 300, hc + (o.pqv ? 4 * u : 0), W, expr, facing, look, lid, brim, skin, o.moustache, o.build === "stout", o.pqv);
   p.rot = null;
 };
 
