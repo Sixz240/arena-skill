@@ -445,7 +445,7 @@ function posInicial(saida) { // saida: time que dá a saída
   else { const at = J.jog.find((j) => j.t === saida && j.i === 9); at.p.set(-0.4 * gx(saida), 0, 0); darBola(at); }
   J.parado = 0.8; J.ctrl = J.jog.find((j) => j.t === 0 && (J.treino || j.i === 9)) || J.jog[0];
 }
-function darBola(j) { const b = J.bola; J.receptor = null; if (J.st) { J.st.posse[j.t]++; if (j.gk) J.st.gk++; if (J.st.ultPasse) { J.st[J.st.ultPasse[0] === j.t ? 'certos' : 'errados'] = (J.st[J.st.ultPasse[0] === j.t ? 'certos' : 'errados'] || 0) + 1; J.st.ultPasse = null; } } b.dono = j; b.ultimo = j; b.ultimoTime = j.t; b.v.set(0, 0, 0); }
+function darBola(j) { const b = J.bola; J.receptor = null; if (J.st) { J.st.posse[j.t]++; if (j.gk) J.st.gk++; if (J.st.ultPasse) { J.st[J.st.ultPasse[0] === j.t ? 'certos' : 'errados'] = (J.st[J.st.ultPasse[0] === j.t ? 'certos' : 'errados'] || 0) + 1; J.st.ultPasse = null; } } b.dono = j; b.ultimo = j; b.ultimoTime = j.t; b.v.set(0, 0, 0); if (j.gk) { j.dir.set(gx(j.t), 0, 0); j.v.set(0, 0, 0); j.p.x = Math.max(-HX + 0.6, Math.min(HX - 0.6, j.p.x)); } }
 function avisa(txt, dur = 1.6) { const a = document.getElementById("aviso"); a.textContent = txt; a.style.opacity = 1; J.aviso = dur; }
 
 // chutes/passes
@@ -568,7 +568,7 @@ function passo(dt) {
       const ameaca = !b.dono && b.v.x * -d > 4 && Math.abs(b.p.x - lx) < 24;
       if (ameaca) { const tt = Math.abs((lx - b.p.x) / (b.v.x || 1)); alvo.z = Math.max(-GOLW / 2, Math.min(GOLW / 2, b.p.z + b.v.z * tt)); vmax = 7.5 * Math.min(1.15, J.dif); }
       else if (!b.dono && b.p.distanceTo(j.p) < 9 && Math.abs(b.p.x - lx) < 14) { alvo = b.p.clone(); vmax = 6.5; }
-      if (temBola) { j.segura = (j.segura || 0) + dt; alvo = j.p.clone(); if (j.segura > 1.1) { j.segura = 0; if (!passe(j)) chuta(j, new V3(0, 0, 0), 24, 9); } }
+      if (temBola) { j.dir.set(gx(j.t), 0, 0); j.segura = (j.segura || 0) + dt; alvo = j.p.clone(); if (j.segura > 1.1) { j.segura = 0; if (!passe(j)) chuta(j, new V3(0, 0, 0), 24, 9); } }
       desejo.copy(alvo.sub(j.p)); const l = desejo.length(); desejo.multiplyScalar(l > 0.3 ? Math.min(vmax, l * 4) / l : 0);
     } else {
       // jogador de linha IA
@@ -608,11 +608,12 @@ function passo(dt) {
   for (const j of J.jog) {
     for (const o of J.jog) if (o !== j) { const r = j.p.clone().sub(o.p); const l = r.length(); if (l < 0.75 && l > 0.001) j.p.add(r.multiplyScalar(((0.75 - l) / l) * 0.5)); }
     j.p.addScaledVector(j.v, dt); j.p.x = Math.max(-HX - 3, Math.min(HX + 3, j.p.x)); j.p.z = Math.max(-HZ - 3, Math.min(HZ + 3, j.p.z));
-    if (j.v.lengthSq() > 0.3) j.dir.lerp(j.v.clone().normalize(), Math.min(1, dt * 10)).normalize();
+    if (j.gk) j.p.x = Math.max(-HX + 0.4, Math.min(HX - 0.4, j.p.x));
+    if (j.v.lengthSq() > 0.3 && !(j.gk && b.dono === j)) j.dir.lerp(j.v.clone().normalize(), Math.min(1, dt * 10)).normalize();
   }
   // bola
   if (b.dono) {
-    const j = b.dono, frente = j.dir.clone().multiplyScalar(0.62 + Math.min(0.5, j.v.length() * 0.05));
+    const j = b.dono, frente = (j.gk ? new V3(gx(j.t), 0, 0) : j.dir.clone()).multiplyScalar(0.62 + Math.min(0.5, j.v.length() * 0.05));
     b.p.set(j.p.x + frente.x, R_BOLA, j.p.z + frente.z); b.v.copy(j.v);
   } else {
     b.v.y -= 9.8 * dt; b.p.addScaledVector(b.v, dt);
@@ -725,7 +726,7 @@ function loop(t) {
   renderer.render(scene, camera);
 }
 requestAnimationFrame(loop);
-window.__teste = { J: () => J, sim(seg) { if (!J) return; J.auto = true; J.st = J.st || { chutes: 0, passes: 0, posse: [0, 0], gk: 0 }; for (let i = 0; i < seg * 60; i++) { if (!J || J.fim) break; passo(1 / 60); } if (!J) return 'fim'; return { gols: J.gols, tempo: Math.round(J.tempo), st: J.st, bola: J.bola.p.toArray().map(Math.round), dono: J.bola.dono && [J.bola.dono.t, J.bola.dono.i] }; } };
+window.__teste = { J: () => J, passo(n) { J.auto = false; for (let i = 0; i < n; i++) { if (!J || J.pend) break; passo(1 / 60); } }, sim(seg) { if (!J) return; J.auto = true; J.st = J.st || { chutes: 0, passes: 0, posse: [0, 0], gk: 0 }; for (let i = 0; i < seg * 60; i++) { if (!J || J.fim) break; passo(1 / 60); } if (!J) return 'fim'; return { gols: J.gols, tempo: Math.round(J.tempo), st: J.st, bola: J.bola.p.toArray().map(Math.round), dono: J.bola.dono && [J.bola.dono.t, J.bola.dono.i] }; } };
 
 // ================== telas ==================
 function mostra(id) {
