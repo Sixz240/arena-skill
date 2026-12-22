@@ -15,12 +15,13 @@ import { TONE, CHAR, twoTone, untone } from "./shade";
 import { Pool, Actor } from "./cast";
 import { bodyFront, fxContact, Outfit, Expr, INK, SKINS } from "./toon";
 import { grassHD } from "./paint";
+import { criaBoneco } from "./boneco3d";
 import { desenhaBoneco, Roupa, Opts as BOpts, Cara } from "./boneco";
 
 const L = { ...LIGHTS.day, az: 125, el: 42 }, K = LOOK.day;
 const rnd = (i: number, s = 0) => { const v = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return v - Math.floor(v); };
 
-const CAM = new THREE.Vector3(0.25, 1.05, 3.4), LOOKAT = new THREE.Vector3(0.05, 1.25, 0), FOV = 40;
+const CAM = new THREE.Vector3(0.25, 1.1, 3.9), LOOKAT = new THREE.Vector3(0.15, 1.2, 0), FOV = 40;
 
 const mat = (c: string) => twoTone(new THREE.MeshLambertMaterial({ color: c }));
 const tex = (m: THREE.MeshLambertMaterial, t: THREE.Texture) => { m.map = t; return m; };
@@ -46,7 +47,7 @@ function buildWorld(root: THREE.Group) {
   (g.material as THREE.MeshLambertMaterial).color.set("#6f7d4a");
   g.rotation.x = -Math.PI / 2; g.receiveShadow = true; root.add(g);
   const dirt = new THREE.Mesh(new THREE.CircleGeometry(1.6, 40), mat("#7a6a48"));
-  dirt.rotation.x = -Math.PI / 2; dirt.position.set(-0.4, 0.01, 0.6); dirt.scale.set(1.3, 0.8, 1); dirt.receiveShadow = true; root.add(dirt);
+  void dirt;
 
   // bank behind the fence where the crowd stands (rising terraces of earth)
   const bankM = mat("#7a6a44");
@@ -111,8 +112,6 @@ function cast(): Person[] {
       i++;
     }
   }
-  out.push({ r: MATE, op: { cara: "sorriso", pose: "cintura", olhar: -0.6 }, x: 1.6, y: 0, z: 0.9 });
-  out.push({ r: PALESTRA, op: { cara: "dentes", pose: "comemora" }, x: 0, y: 0, z: 0 });
   return out;
 }
 
@@ -171,6 +170,23 @@ const Inner: React.FC = () => {
       }
     }
     pool.flush(); for (const a of used) a.bind();
+    // heróis em 3D de verdade
+    const noInk = (o: THREE.Object3D) => o.traverse((c) => c.layers.set(NOINK));
+    const heroi = criaBoneco({ pele: "#e5ad7f", cabelo: "liso", camisa: "#1f6b3e", gola: "#f1efe6", cordao: true, calcao: "#f1efe6", meiao: "#1f6b3e", perna: "#e5ad7f", tenis: "#3a2414" }, "dentes", "comemora");
+    heroi.rotation.y = Math.atan2(CAM.x, CAM.z) * 0.6; noInk(heroi); R.add(heroi);
+    const mate = criaBoneco({ pele: "#8d5a37", cabelo: "crespo", camisa: "#1f6b3e", gola: "#f1efe6", cordao: true, calcao: "#f1efe6", meiao: "#1f6b3e", perna: "#8d5a37", tenis: "#3a2414" }, "sorriso", "cintura");
+    mate.position.set(1.05, 0, -1.3); mate.rotation.y = -0.3; noInk(mate); R.add(mate);
+    // grama de fios perto da câmera
+    const fio = new THREE.ConeGeometry(0.012, 0.09, 3); fio.translate(0, 0.045, 0);
+    const fm = new THREE.MeshLambertMaterial({ color: "#5d8f34" });
+    const N = 70000, gi = new THREE.InstancedMesh(fio, fm, N), mm = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), cor = new THREE.Color();
+    for (let i = 0; i < N; i++) {
+      const x = (rnd(i, 30) - 0.5) * 9, z = 2.8 - rnd(i, 31) * 8.5;
+      e.set((rnd(i, 32) - 0.5) * 0.6, rnd(i, 33) * 6.28, (rnd(i, 34) - 0.5) * 0.6); q.setFromEuler(e);
+      const k = 0.7 + rnd(i, 35) * 0.9; mm.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(k, k, k)); gi.setMatrixAt(i, mm);
+      gi.setColorAt(i, cor.setHSL(0.26 + rnd(i, 36) * 0.04, 0.5, 0.25 + rnd(i, 37) * 0.15));
+    }
+    gi.receiveShadow = true; gi.layers.set(NOINK); R.add(gi);
     void fxContact;
     return R;
   }, [scene, cam]);

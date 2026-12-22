@@ -44,3 +44,16 @@ colados em cartões 3D virados para a câmera; o cenário é 3D com contorno (in
 Seguir o pipeline da skill cartoon-3d-short (roteiro → voz → story.ts → renders). Legendas: uma palavra branca,
 fonte arredondada (Nunito Black), contorno preto, centralizada a ~65 % da altura.
 Sem GPU um vídeo de 60 s leva ~20 h; rodar num computador com placa de vídeo.
+
+## v2: bonecos 3D de verdade (`boneco3d.ts`, `criaBoneco(roupa, cara, pose)`) — USAR ESTE para os personagens da frente
+Análise das capas 1080x1920 do canal de referência: os personagens NÃO são desenhos colados, são modelos 3D
+(provavelmente Blender): cabeça esfera com rosto pintado como textura, corpo em pílula brilhante (reflexo especular),
+mangas curtas bufantes, braços/pernas tubos finos escuros, mãos esferas pretas, tênis 3D, contorno preto fino
+(casca invertida). Grama de fios 3D, sombras reais, desfoque de lente da câmera.
+- Cabeça HEAD 0.4 m, corpo cápsula r 0.31 / L 0.2 (achatada z 0.82), quadril 0.6 m. Contorno = inverted hull
+  (normal × 0.012-0.016 m). Personagens 3D vão na camada NOINK (o contorno é a casca, não o ink pass).
+- Textura do corpo: CapsuleGeometry (Lathe) — frente = u 0.5 com rotation.y = π; a frente visível da camisa fica
+  em y 250-500 do canvas 1024 (o topo do canvas é o polo de cima). Calção = faixa de baixo (v < 0.3).
+- Rosto: textura equiretangular 2048x1024, frente em u 0.25, olhos ±0.33 rad, boca +0.4 rad.
+- Grama: 70 mil cones finos instanciados perto da câmera (cor HSL 0.26-0.30), sobre a textura grassHD.
+- A torcida do fundo pode continuar em cartões 2D (`boneco.ts`): fica desfocada.
