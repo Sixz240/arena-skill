@@ -890,6 +890,15 @@ function fimDeJogo() {
 }
 
 carregaEscudos();
+// ---- dentro do NWS 26 (modo Animation 2D Football): já começa a partida e avisa o NWS ao sair ----
+if (window.EMBED) {
+  document.title = "Animation 2D Football";
+  const sai = () => { try { parent.postMessage({ anim2d: "fim", gols: J ? J.gols.slice() : null }, "*"); } catch (e) {} };
+  const abrir0 = abrir;
+  abrir = (ir) => { if (ir === "rapida" || ir === "menu" || ir === "carreira" || ir === "sonhos") { limpaPartida(); torcidaLiga(false); sai(); return; } abrir0(ir); };
+  mostra("hud");
+  novaPartida(TIMES[0], TIMES[1]);
+}
 </script>
 </body>
 </html>
