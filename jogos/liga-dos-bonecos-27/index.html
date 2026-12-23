@@ -446,7 +446,7 @@ function posInicial(saida) { // saida: time que dá a saída
   else { const at = J.jog.find((j) => j.t === saida && j.i === 9); at.p.set(-0.4 * gx(saida), 0, 0); darBola(at); }
   J.parado = 0.8; J.ctrl = J.jog.find((j) => j.t === 0 && (J.treino || j.i === 9)) || J.jog[0];
 }
-function darBola(j) { const b = J.bola; J.receptor = null; if (J.st) { J.st.posse[j.t]++; if (j.gk) J.st.gk++; if (J.st.ultPasse) { J.st[J.st.ultPasse[0] === j.t ? 'certos' : 'errados'] = (J.st[J.st.ultPasse[0] === j.t ? 'certos' : 'errados'] || 0) + 1; J.st.ultPasse = null; } } b.dono = j; b.ultimo = j; b.ultimoTime = j.t; b.v.set(0, 0, 0); if (j.gk) { j.dir.set(gx(j.t), 0, 0); j.v.set(0, 0, 0); j.p.x = Math.max(-HX + 0.6, Math.min(HX - 0.6, j.p.x)); } }
+function darBola(j) { const b = J.bola; J.receptor = null; if (J.st) { J.st.posse[j.t]++; if (j.gk) J.st.gk++; if (J.st.ultPasse) { J.st[J.st.ultPasse[0] === j.t ? 'certos' : 'errados'] = (J.st[J.st.ultPasse[0] === j.t ? 'certos' : 'errados'] || 0) + 1; J.st.ultPasse = null; } } b.dono = j; b.ultimo = j; b.ultimoTime = j.t; b.v.set(0, 0, 0); J.protPosse = 0.7; if (j.gk) { j.dir.set(gx(j.t), 0, 0); j.v.set(0, 0, 0); j.p.x = Math.max(-HX + 0.6, Math.min(HX - 0.6, j.p.x)); } }
 function avisa(txt, dur = 1.6) { const a = document.getElementById("aviso"); a.textContent = txt; a.style.opacity = 1; J.aviso = dur; }
 
 // chutes/passes
@@ -528,6 +528,7 @@ function leEntrada() {
 // ================== IA e física ==================
 function maisPerto(t, p, excl) { let m = null, dm = 1e9; for (const j of J.jog) if (j.t === t && j !== excl && !j.gk) { const d = j.p.distanceTo(p); if (d < dm) { dm = d; m = j; } } return m; }
 function passo(dt) {
+  J.protPosse = Math.max(0, (J.protPosse || 0) - dt);
   const b = J.bola, ent = leEntrada();
   if (J.aviso > 0) { J.aviso -= dt; if (J.aviso <= 0) document.getElementById("aviso").style.opacity = 0; }
   if (J.pend) { J.pend.t -= dt; if (J.pend.t <= 0) { const f = J.pend.f; J.pend = null; f(); } atualizaModelos(dt); return; }
@@ -549,13 +550,16 @@ function passo(dt) {
   const persegue2 = [maisPerto(0, b.p, persegue[0]), maisPerto(1, b.p, persegue[1])];
   for (const j of J.jog) {
     j.cool = Math.max(0, j.cool - dt); j.chuteAnim = Math.max(0, j.chuteAnim - dt);
+    // goleiro controlado por você: o tempo da ponte também corre, e ele levanta (a IA cuida do dela mais abaixo)
+    if (j.gk && j.mergulho > 0 && j === J.ctrl && !J.auto) { j.mergulho = Math.max(0, j.mergulho - dt); if (j.mergulho > 0) { if (j.mergulho <= 0.5) j.v.multiplyScalar(0.8); continue; } }
     if (j.queda > 0) { j.queda -= dt; j.v.multiplyScalar(0.9); continue; }
     let alvo = null, vmax = j.vel, desejo = new V3();
     const temBola = b.dono === j, timeComBola = b.dono ? b.dono.t : -1;
     if (j === J.ctrl && !J.auto) {
       desejo.copy(ent.d).multiplyScalar(ent.corre ? j.vel * 1.38 : j.vel);
+      if (temBola && j.gk) { j.segura = (j.segura || 0) + dt; if (j.segura > 2.2 && !IN.passe && !IN.chuteSolta) { j.segura = 0; if (!passe(j)) chuta(j, new V3(0, 0, 0), 24, 9); } }
       if (temBola) {
-        if (IN.passe) passe(j, ent.d);
+        if (IN.passe) { j.segura = 0; passe(j, ent.d); }
         else if (IN.chuteSolta) { const mira = ent.d.lengthSq() > 0.05 ? Math.max(-1, Math.min(1, ent.d.z * gx(0) * -1 * (camPortrait() ? -1 : 1) + ent.d.z)) : null; chute(j, J.chuteCarga, mira === null ? null : Math.max(-1, Math.min(1, ent.d.z))); }
       } else {
         if (IN.passe && b.dono && b.dono.t !== j.t && j.p.distanceTo(b.dono.p) < 1.9) desarme(j, b.dono, 0.55);
@@ -601,7 +605,7 @@ function passo(dt) {
         const chaser = persegue[meuTime] === j && !(meuTime === 0 && J.ctrl && J.ctrl !== j && J.ctrl.p.distanceTo(b.p) < j.p.distanceTo(b.p) + 4);
         if ((!ofensiva && (chaser || (persegue2[meuTime] === j && b.p.distanceTo(j.p) < 12))) || (!b.dono && chaser)) {
           alvo = b.p.clone().add(b.v.clone().multiplyScalar(0.25)); alvo.y = 0; vmax = j.vel * (b.dono ? (chaser ? 1.0 : 0.9) : 1.2) * (meuTime === 1 ? J.dif : 1);
-          if (b.dono && b.dono.t !== meuTime && j.p.distanceTo(b.dono.p) < 1.5) { j.tenta = (j.tenta || 0) - dt; if (j.tenta <= 0) { j.tenta = 1.0 / (meuTime === 1 ? J.dif : 1); desarme(j, b.dono, meuTime === 1 ? 0.2 * J.dif : 0.22); } }
+          if (b.dono && b.dono.t !== meuTime && j.p.distanceTo(b.dono.p) < 1.25) { j.tenta = (j.tenta || 0) - dt; if (j.tenta <= 0) { j.tenta = 1.4 / (meuTime === 1 ? J.dif : 1); desarme(j, b.dono, meuTime === 1 ? 0.14 * J.dif : 0.15); } }
         } else {
           alvo = casa(j, ofensiva);
           if (ofensiva && j.f.p === "ATA") alvo.x += gx(meuTime) * 5;
@@ -638,10 +642,11 @@ function passo(dt) {
     let melhor = null, dm = 1e9;
     for (const j of J.jog) {
       if (j.cool > 0 || j.queda > 0) continue;
-      const voando = j.gk && j.mergulho > 0.5, alcance = j.gk ? (Math.abs(b.p.x) > HX - 17 ? (voando ? 2.1 : 1.5) : 0) : 0.95, altura = j.gk ? (voando ? 3.0 : 2.5) : 1.0;
+      const voando = j.gk && j.mergulho > 0.5, alcance = j.gk ? (Math.abs(b.p.x) > HX - 17 ? (voando ? 2.1 : 1.5) : 0) : (J.receptor === j ? 0.95 : 0.75), altura = j.gk ? (voando ? 3.0 : 2.5) : 1.0;
       const d = Math.hypot(j.p.x - b.p.x, j.p.z - b.p.z);
       if (d < alcance && b.p.y < altura && d < dm) {
         if (j.gk && b.v.length() > 14) { const chance = 0.5 + j.nota * 0.004 - b.v.length() * 0.012; if (Math.random() > chance * (j.t === 1 ? J.dif : 1)) { b.v.x *= -0.35; b.v.z = (Math.random() - 0.5) * 12; b.v.y = 3; j.cool = 0.4; somChute(0.7); continue; } }
+        if (!j.gk && J.receptor !== j && b.v.length() > 12 && Math.random() < 0.035 * (b.v.length() - 10)) { j.cool = 0.35; continue; }
         dm = d; melhor = j;
       }
     }
@@ -664,6 +669,7 @@ function passo(dt) {
   atualizaModelos(dt);
 }
 function desarme(j, dono, chance, carrinho = false) {
+  if (dono.gk || (J.protPosse || 0) > 0) { if (carrinho) j.queda = 0.9; return; }
   if (Math.random() < chance * (1 + (j.nota - dono.nota) * 0.02)) {
     const b = J.bola; b.dono = null; dono.cool = 0.6; if (carrinho) dono.queda = 0.5;
     b.v.copy(j.dir.clone().multiplyScalar(5 + Math.random() * 3)); b.v.y = 0.5; b.ultimo = j; b.ultimoTime = j.t; somChute(0.5);
